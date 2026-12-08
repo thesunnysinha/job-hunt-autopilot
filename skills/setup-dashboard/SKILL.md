@@ -1,0 +1,38 @@
+---
+name: setup-dashboard
+description: Creates the user's Job Hunt Control Panel artifact, the single place for platforms, logins, applications, answers and profile. Use when the user says "set up my job dashboard", "create the control panel", "start job hunt" with no dashboard yet, or when other job-hunt skills find no dashboard id.
+---
+
+# Set up the Job Hunt Control Panel
+
+The panel is a private artifact backed by its own database. It is the source of truth for everything the job-hunt skills use. Collections:
+
+- `platforms/{id}`: name, searchUrl (template with `{keywords}` and `{location}`), loginUrl, enabled, loginStatus (`ok`, `login_required`, `failed`, `unknown`), lastChecked, lastError, applyMode (`easy`, `board`, `manual`), notes, order
+- `applications/{id}`: company, role, platform, status (`applied`, `blocked`, `failed`, `skipped`, `resolved`), date, reason, link; optional detail fields the panel shows when present: stage, ats, retries, confirmation, notes, driveFolder, resumeFile, coverFile
+- `answers/{id}`: question, answer, source (`stated` or `estimate`), updated
+- `profile/main`: contact, targets, experience, CTC fixed/variable/total/expected/minimum, notice days, deal-breakers, avoidAts, plus automation and storage settings (tailorResume, resumeFormat, resumeMaxPages, maxRetries, standingUploadApproval, trackerEnabled, trackerMode, driveRootId, baseResumeFileId, trackerSheetId). Unknown extra keys are kept and shown under Other saved facts
+
+## Steps
+
+1. Check whether a dashboard already exists: look in the user's connected folder for `job-hunt-config.md` holding an artifact slug. If it exists and the artifact opens, reuse it. Do not create a second one.
+2. Load the artifact tools (publish from files, declare capabilities, db read and write) with ToolSearch if they are deferred.
+3. Copy `references/dashboard.html` from this skill into the working folder and publish it as a new artifact titled "Job Hunt Control Panel" from the file. Do not rewrite the page.
+4. Declare capabilities `{"db": {}, "user": {}}` using the version returned by the publish.
+5. Seed the database with `db_write` in one call, no `ifVersion` for new documents. Seed only platforms, never invented facts:
+   - LinkedIn (applyMode easy, searchUrl `https://www.linkedin.com/jobs/search/?keywords={keywords}&f_AL=true&f_TPR=r86400&location={location}`, loginUrl `https://www.linkedin.com/login`)
+   - Naukri, Foundit, Hirist, Instahyre (applyMode board, loginUrl each site's login page)
+   - All with `loginStatus: "unknown"`, `enabled: true`, increasing `order`.
+6. Save the artifact slug to `job-hunt-config.md` in the user's connected folder (one line: `dashboard: <slug>`). If no folder is connected, ask the user to connect one.
+7. Tell the user in plain words: the panel shows what needs their attention, the platforms list is editable (add any site, turn sites off), and Claude keeps statuses current after every run. Then run `setup-job-profile` to fill the profile.
+
+## The panel design is part of the plugin
+
+`references/dashboard.html` is the one source of the design: left sidebar (Overview, Needs attention, Applications, Documents, Platforms, Answers, Profile), overview charts, platform health, a detail drawer per application, Drive and tracker links, grouped profile settings, light and dark themes. Never hand-write a different page, and never edit the design inside a published artifact only, or it is lost on the next install.
+
+- To change the design: edit `references/dashboard.html`, run `python3 scripts/validate.py` and `python3 -m pytest -q tests`, then preview with `?demo` (sample data, nothing saved) before publishing.
+- To apply a newer design to an existing panel: read its slug from `job-hunt-config.md`, call `get_artifact` for the live version, then publish `references/dashboard.html` as `index.html` to the same slug with that `base_version`. The database is separate, so no data is touched and the link stays the same.
+
+## Rules
+
+- Never put passwords or card numbers in the panel.
+- The panel is private to the user until they share it. Do not share it.

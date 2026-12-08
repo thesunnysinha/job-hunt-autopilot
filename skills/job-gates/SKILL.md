@@ -1,0 +1,34 @@
+---
+name: job-gates
+description: Runs the typed gates that decide whether to apply, whether an answer is allowed, whether an action is safe, and whether a status change is valid. Use before applying to a job, before entering a screening answer, before a sensitive action, and before writing an application status.
+user-invocable: false
+---
+
+# Gates
+
+Seven typed checks written with Pydantic live in `${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.py`. Each reads JSON on stdin and prints a Decision: `{allow, reasons, flags}`. Exit code 0 = allow, 3 = deny, 2 = invalid input. Invalid input counts as deny. Never override a deny; follow the reason (skip, ask the user, or hand off).
+
+Run with: `echo '<json>' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.py <gate>`. Python 3.10+ and `pip install pydantic` are needed. If they are missing, tell the user once and apply the same rules by hand from `references/gate-rules.md`.
+
+## When to call which gate
+
+| Gate | Call it | Input |
+|---|---|---|
+| `fit` | before opening Apply on a job | `profile`, `job`, `applied` (list of `company|role` keys in lowercase from the panel) |
+| `answer` | before typing any screening answer | `profile`, `proposal` (question, kind, topic, skill, value, source) |
+| `safety` | before submit, account creation, messages, uploads, terms, follow, or anything near passwords and CAPTCHAs | `action`, `hunt_authorized`, `user_approved` |
+| `tailor` | before saving a tailored resume or cover letter | `base_resume_text`, `tailored_resume_text`, skills lists, `cover_letter_text`, `pages`, `max_pages` |
+| `lint` | after humanizing any text | `text` |
+| `drivepath` | before creating Drive folders or files | `root`, `company`, `role`, `candidate` |
+| `transition` | before writing an application status to the panel | `current`, `new`, `reason` |
+
+## Building the inputs
+
+- `profile`: map the panel's `profile/main` fields. `total_exp` and the CTC fields are numbers in LPA. Put per-skill years from saved answers into `skill_years` (lowercase keys). Copy deal-breakers and locations as lists.
+- `source` on an answer is `stated` only if the number comes from the profile or a saved stated answer. Any judgment call is `estimate`; the gate flags it so the report says so.
+- `hunt_authorized` is true only when the user started or scheduled the hunt. `user_approved` is true only for an explicit yes in chat.
+- Save a denied job as `skipped` with the gate's reason, so it is not re-checked next run.
+
+## Limits
+
+The gates enforce rules only when this skill is followed. They are not a sandbox. The safety gate always denies typing passwords or codes, solving CAPTCHAs and bypassing bot checks, even with approval.

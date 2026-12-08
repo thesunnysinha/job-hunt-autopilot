@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Validate plugin structure and block personal data before commit or release."""
+import json, re, sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parent.parent
+errors = []
+KEBAB = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+
+manifest = root / ".claude-plugin" / "plugin.json"
+try:
+    meta = json.loads(manifest.read_text())
+    if not KEBAB.match(meta.get("name", "")):
+        errors.append("plugin.json: name must be kebab-case")
+    if not re.match(r"^\d+\.\d+\.\d+$", meta.get("version", "")):
+        errors.append("plugin.json: version must be semver")
+    icon = meta.get("icon")
+    if icon and not (root / icon).is_file():
+        errors.append(f"plugin.json: icon file not found: {icon}")
+except Exception as e:
+    errors.append(f"plugin.json unreadable: {e}")
+
+for skill_dir in sorted((root / "skills").iterdir()):
+    if not skill_dir.is_dir():
+        continue
+    md = skill_dir / "SKILL.md"
+    if not md.exists():
+        errors.append(f"{skill_dir.name}: missing SKILL.md")
+        continue
+    text = md.read_text()
+    m = re.match(r"^---\nname: (.+)\ndescription: (.+)\n(?:[A-Za-z-]+: .+\n)*---\n", text)
+    if not m:
+        errors.append(f"{skill_dir.name}: SKILL.md needs frontmatter with name and description")
+        continue
+    if m.group(1).strip() != skill_dir.name:
+        errors.append(f"{skill_dir.name}: frontmatter name must match folder")
+    if len(m.group(2)) > 400:
+        errors.append(f"{skill_dir.name}: description too long (max 400 chars)")
+
+for agent in sorted((root / "agents").glob("*.md")) if (root / "agents").is_dir() else []:
+    m = re.match(r"^---\nname: (.+)\ndescription: (.+)\n(?:[A-Za-z-]+: .+\n)*---\n", agent.read_text())
+    if not m or m.group(1).strip() != agent.stem:
+        errors.append(f"agents/{agent.name}: frontmatter name must match file name")
+
+hooks = root / "hooks" / "hooks.json"
+if hooks.exists():
+    try:
+        json.loads(hooks.read_text())
+    except Exception as e:
+        errors.append(f"hooks/hooks.json unreadable: {e}")
+    for sh in (root / "scripts").glob("*.sh"):
+        if not sh.stat().st_mode & 0o111:
+            errors.append(f"scripts/{sh.name} must be executable")
+
+for case in sorted((root / "evals").glob("*/")) if (root / "evals").is_dir() else []:
+    if not (case / "prompt.md").exists() or not list((case / "graders").glob("*.md")):
+        errors.append(f"evals/{case.name}: needs prompt.md and at least one grader")
+
+
+dash = root / "skills" / "setup-dashboard" / "references" / "dashboard.html"
+if not dash.is_file():
+    errors.append("setup-dashboard: references/dashboard.html missing")
+else:
+    html = dash.read_text()
+    for need in ('id="nav"', 'id="main"', "claude.use(\"db\")", "prefers-color-scheme", "data-theme"):
+        if need not in html:
+            errors.append(f"dashboard.html: missing {need}")
+    if re.search(r"<script[^>]+src=|<link[^>]+href=\"http|@import", html):
+        errors.append("dashboard.html: must be self-contained (no external scripts, styles or fonts)")
+    if "\u2014" in html:
+        errors.append("dashboard.html: no em dashes")
+
+patterns = {
+    "email address": re.compile(r"[\w.+-]+@(?!example\.com)[A-Za-z][\w-]*\.[A-Za-z][\w.]*"),
+    "phone number": re.compile(r"(?<!\d)(\+?91[- ]?)?[6-9]\d{9}(?!\d)"),
+    "artifact link": re.compile(r"claude\.ai/artifact/[A-Za-z0-9]+"),
+    "password assignment": re.compile(r"(?i)password\s*[:=]\s*\S+"),
+}
+skip = {"LICENSE", "validate.py"}
+for f in root.rglob("*"):
+    if not f.is_file() or f.name in skip or ".git" in f.parts or f.suffix in {".plugin", ".zip"}:
+        continue
+    try:
+        text = f.read_text()
+    except UnicodeDecodeError:
+        continue
+    for label, pat in patterns.items():
+        if pat.search(text):
+            errors.append(f"{f.relative_to(root)}: looks like it contains a {label}")
+
+if errors:
+    print("FAILED")
+    for e in errors:
+        print(" -", e)
+    sys.exit(1)
+print("OK")

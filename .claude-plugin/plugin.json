@@ -1,0 +1,28 @@
+{
+  "name": "job-hunt-autopilot",
+  "version": "0.9.0",
+  "description": "Applies to jobs for you on LinkedIn, Naukri, Foundit, Hirist and Instahyre, with a live control panel for platforms, logins, applications and answers, and reports every answer afterwards.",
+  "author": {
+    "name": "Sunny Kumar Sinha"
+  },
+  "keywords": [
+    "jobs",
+    "applications",
+    "linkedin",
+    "naukri",
+    "automation"
+  ],
+  "icon": "./assets/logo.png",
+  "displayName": "Job Hunt Autopilot",
+  "license": "MIT",
+  "network": {
+    "hosts": [
+      "www.linkedin.com",
+      "www.naukri.com",
+      "www.foundit.in",
+      "www.hirist.tech",
+      "www.instahyre.com",
+      "www.googleapis.com"
+    ]
+  }
+}

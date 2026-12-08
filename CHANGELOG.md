@@ -1,0 +1,89 @@
+# Changelog
+
+Keep a Changelog format. Newest first.
+
+## [0.9.0]
+
+### Added
+- Control panel redesign shipped as the plugin's single dashboard template: left sidebar, overview KPIs, daily applications chart with table view, outcome mix, platform bars, platform health, application detail drawer, Documents section (Drive and tracker links), grouped profile settings, light and dark themes, `?demo` preview with sample data.
+- `tailor-resume` skill: the base resume is the only fact source; humanize, lint gate, then tailor gate.
+- `avoid_ats` rule in the fit gate (for example skip PyjamaHR jobs).
+- Answer gate handles dropdown options and requires a stated fact for choice and text answers.
+- Dashboard tests and validator checks (structure, self-contained, JS parses).
+
+## [Unreleased]
+
+## [0.8.0]
+### Added
+- Modular package `scripts/jobhunt/`: `common`, `models`, one module per gate under `gates/`, `workflow`, `cli`, `bootstrap`. `jobhunt_gates.py` and `jobhunt_workflow.py` stay as thin, stable entry points.
+- SessionStart hook (`hooks/hooks.json`, `scripts/ensure-deps.sh`) installs pydantic into the plugin data folder; `bootstrap` finds it. A missing pydantic fails closed with a clear message.
+- Eval suite `evals/` (5 cases: years over experience, CAPTCHA and password, tailoring without fabrication, cover letter style, fit deal-breaker).
+- `.claude-plugin/marketplace.json`, `network.hosts`, agent `maxTurns` and `color`, `fit-triager` limited to Bash and Read.
+- `docs/optional-google-mcp.md`: why Google's Workspace MCP servers are not bundled and how to add them yourself.
+### Changed
+- `start-job-hunt` is `disable-model-invocation: true` (it creates a schedule); run it with `/job-hunt-autopilot:start-job-hunt`.
+- `validate.py` also checks hooks, script permissions and eval cases.
+
+## [0.7.3]
+### Fixed
+- Skills and agents called the gate scripts by a relative or placeholder path that does not resolve from a user's project. They now use `${CLAUDE_PLUGIN_ROOT}/scripts/...`, which Claude Code substitutes inline.
+### Changed
+- `job-gates`, `humanize-text` and `browser-fallback` are `user-invocable: false` (background knowledge, not actions).
+- `plugin.json` gains `displayName` and `license`; `claude plugin validate --strict` now passes with no errors.
+
+## [0.7.2]
+### Changed
+- The humanizer step is bundled as `humanize-text`, so it installs with the plugin. New `lint` gate backs it deterministically (dashes and contrast frames deny; stock words flag).
+
+## [0.7.1]
+### Changed
+- Cover letters, tailored resume wording and free-text answers go through the `humanizer` skill before the gates; the workflow requires `humanized` before the tailor stage can advance.
+
+## [0.7.0]
+### Added
+- Drive and Sheets tracking: `setup-drive-tracker` skill, `sheet-tracker` agent (live row updates with the Sheets connector, dated snapshot without it).
+- Tailoring agents: `resume-tailor`, `cover-letter-writer`, `drive-organizer`; files saved as Job Hunt / Company / Role.
+- `tailor` gate (no new skills, no new numbers, no placeholders, page limit; job gaps are flagged, never added) and `drivepath` gate.
+- Bounded retry loop: per-ticket `max_retries` (1 to 10, default 3), attempts counted per stage and reset on progress.
+- New `tailor` stage and sheet-logged evidence; a record failure never un-applies a job.
+
+### Changed
+- `job-scout` reads each job's detail pane and link; `fit-triager` returns jobs with missing facts as `needs_detail` (found in the dry run).
+- `run-pipeline` documents the loop and the stage table; the reporter logs through `sheet-tracker`.
+
+## [0.6.1]
+### Added
+- `icon` in `plugin.json` points to `assets/logo.png` for directory listings.
+
+## [0.6.0]
+### Added
+- Logo: `assets/logo.svg`, `assets/logo-lockup.svg` and PNG exports.
+- Multi-agent workflow: `run-pipeline` orchestrator and six agents (`job-scout`, `fit-triager`, `answer-preparer`, `applicator`, `verifier`, `reporter`).
+- `scripts/jobhunt_workflow.py`: typed Ticket and stage machine, evidence required per stage, lane planner, 9 tests.
+- Verifier stage: nothing is recorded as applied without confirmation.
+
+## [0.5.0]
+### Added
+- `job-gates` skill and `scripts/jobhunt_gates.py`: Pydantic gates for fit, answers, safety and status transitions, with 23 tests.
+- Skills now call the gates before applying, answering, submitting and writing statuses.
+
+## [0.4.0]
+### Added
+- Bundled Playwright MCP and Chrome DevTools MCP (pinned versions) and a `browser-fallback` skill with explicit limits.
+
+## [0.3.0]
+### Added
+- Contribution files: LICENSE, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, issue and PR templates, validation script and CI workflow.
+- Platform playbook template and architecture doc.
+
+### Changed
+- Removed a personal salary figure from an example in the LinkedIn skill.
+
+## [0.2.0]
+### Added
+- Job Hunt Control Panel (dashboard) with Needs attention, Platforms, Applications, Answers and Profile tabs.
+- `setup-dashboard`, `run-platforms`, `stop-job-hunt` skills. Platforms are user configurable.
+
+## [0.1.0]
+### Added
+- Initial skills: profile setup, LinkedIn Easy Apply, job boards, start-job-hunt.

@@ -1,0 +1,31 @@
+---
+name: setup-job-profile
+description: One-time setup of a job seeker's profile before applying. Use when the user says "set up my job profile", "start job hunt", "configure job search", or when any apply skill finds no job-profile.md.
+---
+
+# Set up the job profile
+
+Save the interview result to the Job Hunt Control Panel database as `profile/main` (run `setup-dashboard` first if no dashboard exists). Every apply skill reads it. It is the only source of screening-form answers. The user can also edit it in the panel's Profile tab. Keep a copy as `job-profile.md` in the connected folder only if the user asks.
+
+## Steps
+
+1. Read `profile/main` from the dashboard. If it has data, show a short summary and ask what to change. Do not overwrite silently.
+2. If no folder is connected, ask the user to connect one (Add folder in the Claude desktop app), then continue.
+3. Interview in at most two rounds using AskUserQuestion, then free text for numbers. Collect:
+   - Name, email, phone, current city, LinkedIn URL, portfolio/GitHub
+   - Target roles (3 to 6 titles) and search keywords
+   - Locations: home city, other cities, remote, abroad with visa sponsorship (yes/no)
+   - Total experience in years, plus years per skill that forms commonly ask about (Python, Java, cloud, AI, etc.)
+   - Current CTC (fixed and variable separately), expected CTC, minimum acceptable CTC, and whether MNCs may be relaxed
+   - Notice period in days, whether negotiable, "can join immediately" answer
+   - Work authorization, willingness to relocate, hybrid/on-site comfort
+   - Resume file name to use per role family
+   - Deal-breakers (night shifts, US shifts, staffing agencies, unpaid trials)
+4. Write `profile/main` using the field list in `references/profile-template.md` (fields as strings). Save facts the user states as `stated` documents in `answers` where a form is likely to ask them. Never fill a field the user did not give; leave it empty.
+5. Tell the user the one rule that protects them: forms are answered only from this file. For any `unknown` item the apply skills skip the job or phrase around the gap honestly, and list it in the report.
+6. Offer to run `start-job-hunt` next.
+
+## Rules
+
+- Do not infer salary, experience or skills from a resume. Ask.
+- Never store passwords, government IDs or card numbers.

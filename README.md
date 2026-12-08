@@ -1,0 +1,40 @@
+<p align="center"><img src="assets/logo-lockup.svg" alt="Job Hunt Autopilot" width="420"></p>
+
+# Job Hunt Autopilot
+
+Applies to jobs for you on any job platform you list, then reports every application and screening answer. A private Job Hunt Control Panel shows what needs you.
+
+## Skills
+
+- **setup-dashboard**: creates your control panel (a private page with its own saved data).
+- **setup-job-profile**: one-time interview; saves your facts to the panel. Forms are answered only from these.
+- **run-platforms**: one pass over every enabled platform in the panel. Detects login walls and failures and records them.
+- **apply-linkedin**, **apply-job-boards**: playbooks for Easy Apply and for Naukri-style boards with company-site redirects.
+- Writing quality: cover letters, tailored summaries and free-text answers pass through the bundled `humanize-text` skill and a deterministic `lint` gate. Nothing extra to install.
+- **run-pipeline**: multi-agent staged workflow: scout, triage, prepare, apply, verify, report, with a typed ticket state machine.
+- **setup-drive-tracker**: creates a Drive folder and a Google Sheet tracker; saves tailored resumes and cover letters under Company/Role.
+- **job-gates**: Pydantic-typed checks for fit, answers, safety and status changes. Fails closed, with tests.
+- **browser-fallback**: switches to Playwright or Chrome DevTools MCP when the main browser cannot upload, open tabs or explain a failing form. Never used to bypass CAPTCHAs or blocks.
+- **start-job-hunt**: runs a pass and can schedule it every few hours.
+- **stop-job-hunt**: pauses or deletes the schedule.
+
+## Control panel tabs
+
+- Needs attention: platforms needing login, failed platforms, blocked or failed jobs, with Mark logged in and Mark resolved buttons
+- Platforms: add, edit, enable or disable any job site; search URL template, login URL, apply method, notes
+- Applications: every job with status, filters and search
+- Answers: saved screening answers, each marked stated or estimate
+- Profile: the facts forms are answered from
+
+## Needs
+
+- Claude desktop app open on your computer, with a folder connected.
+- You signed in to each job site in the built-in browser. Claude never types passwords or solves CAPTCHAs.
+- Resume uploads are not possible from the built-in browser; keep your resume already uploaded on each site, or let `browser-fallback` use Playwright for it.
+- Install: `/plugin install job-hunt-autopilot --marketplace <owner>/<repo>` (after you add this repo as a marketplace).
+- Python 3.10+. pydantic installs itself on session start (hook); without it the gates fall back to a manual checklist.
+- Optional: Node.js, so the bundled Playwright and Chrome DevTools MCP servers can start. They use their own browser profile, so sign in there once.
+
+## Privacy
+
+Your profile includes salary details. It lives in your private panel and is only used to fill forms you authorized. Do not share the panel unless you mean to.

@@ -1,0 +1,153 @@
+"""Typed workflow for one job moving through the hunt pipeline.
+
+A Ticket carries a job through ordered stages. `advance` only moves it forward
+when the evidence for the stage being left is present, so a stage cannot be
+skipped. The CLI lives in cli.py.
+"""
+from __future__ import annotations
+
+from enum import Enum
+
+from pydantic import Field
+
+from .common import Strict
+
+
+class Stage(str, Enum):
+    DISCOVER = "discover"
+    TRIAGE = "triage"
+    PREPARE = "prepare"
+    TAILOR = "tailor"
+    APPLY = "apply"
+    VERIFY = "verify"
+    RECORD = "record"
+    DONE = "done"
+    DROPPED = "dropped"
+
+
+ORDER = [Stage.DISCOVER, Stage.TRIAGE, Stage.PREPARE, Stage.TAILOR, Stage.APPLY, Stage.VERIFY, Stage.RECORD, Stage.DONE]
+
+
+class Evidence(Strict):
+    """Facts the previous agent must hand over before the ticket moves on."""
+
+    fit_allowed: bool | None = Field(None, description="fit gate result")
+    answers_checked: int = Field(0, ge=0, description="answers that passed the answer gate")
+    answers_total: int = Field(0, ge=0, description="questions found on the form")
+    safety_allowed: bool | None = Field(None, description="safety gate result for the submit action")
+    submitted: bool | None = Field(None, description="submit control was used")
+    confirmation: str | None = Field(None, description="confirmation text, status badge or 200 response seen")
+    tailor_required: bool = Field(False, description="resume and cover letter must be made for this job")
+    humanized: bool | None = Field(None, description="humanizer ran on the text before the gate")
+    tailor_allowed: bool | None = Field(None, description="tailor gate result")
+    drive_uploaded: bool | None = Field(None, description="files saved under Company/Role in Drive")
+    sheet_required: bool = Field(False, description="tracker sheet is enabled")
+    sheet_logged: bool | None = Field(None, description="row written to the tracker sheet")
+    drop_reason: str | None = None
+
+
+class Ticket(Strict):
+    key: str = Field(..., min_length=3, description="company|role, lowercase")
+    platform: str = Field(..., min_length=1)
+    stage: Stage = Stage.DISCOVER
+    attempts: int = Field(0, ge=0, description="failed tries at the current stage")
+    max_retries: int = Field(3, ge=1, le=10, description="tries allowed per stage before the job is dropped")
+
+
+class Result(Strict):
+    ok: bool
+    stage: Stage
+    reasons: list[str] = Field(default_factory=list)
+    next_agent: str | None = None
+    attempts: int = 0
+
+
+AGENT_FOR = {
+    Stage.DISCOVER: "job-scout",
+    Stage.TRIAGE: "fit-triager",
+    Stage.PREPARE: "answer-preparer",
+    Stage.TAILOR: "resume-tailor",
+    Stage.APPLY: "applicator",
+    Stage.VERIFY: "verifier",
+    Stage.RECORD: "reporter",
+}
+
+
+def _exit_requirements(t: Ticket, e: Evidence) -> list[str]:
+    s = t.stage
+    if s == Stage.DISCOVER:
+        return []
+    if s == Stage.TRIAGE and e.fit_allowed is not True:
+        return ["fit gate must allow before preparing"]
+    if s == Stage.PREPARE:
+        if e.answers_total and e.answers_checked < e.answers_total:
+            return [f"{e.answers_total - e.answers_checked} answers have not passed the answer gate"]
+    if s == Stage.TAILOR and e.tailor_required:
+        out = []
+        if e.humanized is not True:
+            out.append("run the humanizer on the text before the tailor gate")
+        if e.tailor_allowed is not True:
+            out.append("tailor gate must allow the resume and cover letter")
+        if e.drive_uploaded is not True:
+            out.append("tailored files are not saved in Drive yet")
+        return out
+    if s == Stage.APPLY:
+        out = []
+        if e.safety_allowed is not True:
+            out.append("safety gate must allow the submit")
+        if e.submitted is not True:
+            out.append("submit has not happened")
+        return out
+    if s == Stage.VERIFY and not (e.confirmation or "").strip():
+        return ["no confirmation seen; an unconfirmed submit is not applied"]
+    if s == Stage.RECORD and e.sheet_required and e.sheet_logged is not True:
+        return ["tracker sheet row not written"]
+    return []
+
+
+def advance(t: Ticket, e: Evidence) -> Result:
+    """Move one step forward, or drop, or refuse. Never skips a stage."""
+    if t.stage in (Stage.DONE, Stage.DROPPED):
+        return Result(ok=False, stage=t.stage, reasons=["ticket is closed"])
+    if e.drop_reason:
+        return Result(ok=True, stage=Stage.DROPPED, reasons=[e.drop_reason])
+    missing = _exit_requirements(t, e)
+    if missing:
+        tries = t.attempts + 1
+        if tries >= t.max_retries and t.stage == Stage.RECORD:
+            return Result(ok=True, stage=Stage.DONE, reasons=["applied, but logging failed: " + "; ".join(missing)], attempts=tries)
+        if tries >= t.max_retries:
+            return Result(ok=True, stage=Stage.DROPPED, reasons=[f"{t.max_retries} tries used at {t.stage.value}: " + "; ".join(missing)], attempts=tries)
+        return Result(ok=False, stage=t.stage, reasons=missing, next_agent=AGENT_FOR.get(t.stage), attempts=tries)
+    nxt = ORDER[ORDER.index(t.stage) + 1]
+    return Result(ok=True, stage=nxt, next_agent=AGENT_FOR.get(nxt))
+
+
+class Platform(Strict):
+    name: str
+    needs_browser: bool = True
+    logged_in: bool = True
+
+
+class PlanInput(Strict):
+    platforms: list[Platform]
+    shared_browser: bool = Field(True, description="one logged-in browser for all platforms")
+
+
+class Plan(Strict):
+    serial_browser_lane: list[str]
+    parallel_lane: list[str]
+    skipped: list[str]
+    notes: list[str]
+
+
+def plan(i: PlanInput) -> Plan:
+    """Split work: browser-bound stages share one lane, pure prep can fan out."""
+    skipped = [p.name for p in i.platforms if not p.logged_in]
+    active = [p for p in i.platforms if p.logged_in]
+    browser = [p.name for p in active if p.needs_browser]
+    other = [p.name for p in active if not p.needs_browser]
+    notes = ["triage and prepare stages run as parallel subagents; discover, apply and verify use the browser"]
+    if i.shared_browser:
+        notes.append("one shared browser: browser stages run one platform at a time")
+    return Plan(serial_browser_lane=browser, parallel_lane=other, skipped=skipped, notes=notes)

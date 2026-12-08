@@ -1,0 +1,60 @@
+---
+name: run-pipeline
+description: Runs the job hunt as a staged multi-agent workflow with a bounded retry loop (discover, triage, prepare, tailor, apply, verify, record). Use when the user says "run the pipeline", "multi-agent hunt", "workflow run", or when a scheduled hunt starts.
+---
+
+# Orchestrator
+
+You coordinate; specialist agents (in `agents/`) do each stage. Each job is a Ticket that only advances when the previous stage hands over evidence, and every stage retries a limited number of times.
+
+## Setup
+
+1. Load config and panel data exactly as `run-platforms` does (slug from `job-hunt-config.md`, enabled platforms, profile, answers, applications).
+2. If `trackerEnabled` is true, call `sheet-tracker` in read mode and add its keys to the applied list. If `trackerEnabled` is unset and the Drive connector exists, offer `setup-drive-tracker` once in the report.
+3. Build the plan: `echo '{"platforms":[...]}' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_workflow.py plan`. Platforms whose `loginStatus` is not `ok` are skipped and reported.
+4. `max_retries` for every ticket is the profile's `maxRetries` (default 3, range 1 to 10).
+
+## Stages
+
+| # | Agent | Browser | Parallel | Hands over |
+|---|---|---|---|---|
+| 1 | `job-scout` | yes | no | candidate jobs with detail-pane facts |
+| 2 | `fit-triager` | no | per platform | keep list, drop reasons |
+| 3 | `answer-preparer` | no | per job | gate-checked answers |
+| 4 | `resume-tailor`, then `cover-letter-writer`, then `drive-organizer` | no | per job | tailored files saved in Drive under Company/Role, `tailor` gate allow |
+| 5 | `applicator` | yes | no | submit result, safety result |
+| 6 | `verifier` | yes | no | confirmation text |
+| 7 | `reporter` (calls `sheet-tracker`) | no | no | panel and sheet writes, report |
+
+In stage 4 the text goes through the bundled `humanize-text` skill (then the `lint` gate) before the `tailor` gate (write, humanize, gate, save). Free-text answers in stage 3 are humanized too; numbers and yes/no answers never are. Stage 4 binds only when `tailor_required` is true: profile `tailorResume` is `always`, or `needed` and the job asks for skills the base resume leads with differently. If `tailorResume` is `never` or the Drive setup is missing, pass `tailor_required: false` and the stage passes straight through.
+
+## The loop (per ticket, bounded)
+
+```
+ticket = new Ticket(stage=discover, attempts=0, max_retries=profile.maxRetries)
+while ticket.stage not in (done, dropped):
+    agent  = AGENT_FOR[ticket.stage]
+    result = run agent with ticket + feedback from the last refusal
+    check  = workflow advance(ticket, evidence from result)
+    if check.ok:   ticket.stage = check.stage; ticket.attempts = 0   # progress resets the counter
+    else:          ticket.attempts = check.attempts                   # retry same stage with check.reasons as feedback
+```
+
+- `advance` exit 0 with stage `dropped` means the retry budget is used: record the job as `failed` or `skipped` with the reasons, never retry further.
+- Exit 3 means retry the same agent, passing the refusal reasons so it fixes exactly those items (for example "1 answers have not passed the answer gate", "numbers in cover letter not in the base resume").
+- Never retry a gate deny that is policy, not a defect: a `safety` deny, a CAPTCHA or password wall, or a fit deny. Drop immediately with `drop_reason`.
+- Before retrying the apply stage, ask the verifier whether the job already shows as applied. A retry must never submit twice.
+- If the record stage exhausts retries, the ticket ends `done` with "applied, but logging failed": the application stays applied and the report lists the failed log.
+- Tailoring failures only cost the tailored resume: after the budget is used on stage 4, you may continue with the user's existing resume if the user allowed it in the profile; otherwise drop the job as `skipped` with "tailoring failed".
+
+Handoffs are structured data, not chat. Pass each agent only what it needs. Save the ticket's stage and attempts on the panel `applications` document after every transition so a stopped run resumes where it left off.
+
+## Rules
+
+- Agents never override gates. A deny is final.
+- One failing job never stops the run.
+- Browser stages share one logged-in browser, so they run one at a time.
+- If subagents are unavailable, run the same stages yourself in order, still calling the workflow CLI between them.
+- If Python is unavailable, follow the table and loop by hand and say so in the report.
+
+End with the reporter's report: sent per platform, tailored packs saved (Drive folder links), tracker mode and any rows not logged, retries used, jobs dropped and why, answers flagged as estimates, gaps the job asked for that the resume lacks.

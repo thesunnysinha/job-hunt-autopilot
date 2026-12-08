@@ -1,0 +1,45 @@
+"""The control panel design is plugin content: guard its structure and that its script parses."""
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+DASH = Path(__file__).resolve().parent.parent / "skills" / "setup-dashboard" / "references" / "dashboard.html"
+HTML = DASH.read_text()
+SECTIONS = ["overview", "attention", "applications", "documents", "platforms", "answers", "profile"]
+
+
+def test_sections_present():
+    for s in SECTIONS:
+        assert f'["{s}",' in HTML, s
+
+
+def test_self_contained_and_themed():
+    assert not re.search(r"<script[^>]+src=|<link[^>]+href=\"http|@import", HTML)
+    assert "prefers-color-scheme" in HTML and 'data-theme="dark"' in HTML
+    assert "—" not in HTML
+
+
+def test_no_innerhtml_on_data():
+    # data from the database must reach the DOM through textContent only
+    uses = re.findall(r"innerHTML", HTML)
+    assert len(uses) == 1  # the static icon table only
+
+
+def test_urls_are_https_gated():
+    assert "safeUrl" in HTML and "https:" in HTML
+
+
+def test_profile_save_preserves_unknown_keys():
+    assert "ref.update(d)" in HTML and "Other saved facts" in HTML
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_script_parses(tmp_path):
+    js = re.search(r"<script>(.*)</script>", HTML, re.S).group(1)
+    f = tmp_path / "d.js"
+    f.write_text(js)
+    r = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr

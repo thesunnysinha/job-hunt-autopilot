@@ -1,0 +1,110 @@
+import sys, pathlib
+import pytest
+from pydantic import ValidationError
+from jobhunt.workflow import Ticket, Evidence, Stage, advance, plan, PlanInput, Platform
+
+
+def T(stage, attempts=0):
+    return Ticket(key="acme|ai engineer", platform="linkedin", stage=stage, attempts=attempts)
+
+
+def test_discover_moves_to_triage():
+    r = advance(T(Stage.DISCOVER), Evidence())
+    assert r.ok and r.stage == Stage.TRIAGE and r.next_agent == "fit-triager"
+
+
+def test_triage_needs_fit_allow():
+    assert not advance(T(Stage.TRIAGE), Evidence()).ok
+    assert not advance(T(Stage.TRIAGE), Evidence(fit_allowed=False)).ok
+    assert advance(T(Stage.TRIAGE), Evidence(fit_allowed=True)).stage == Stage.PREPARE
+
+
+def test_prepare_blocks_unchecked_answers():
+    r = advance(T(Stage.PREPARE), Evidence(answers_total=4, answers_checked=3))
+    assert not r.ok and "1 answers" in r.reasons[0]
+    assert advance(T(Stage.PREPARE), Evidence(answers_total=4, answers_checked=4)).stage == Stage.TAILOR
+
+
+def test_apply_needs_safety_and_submit():
+    assert not advance(T(Stage.APPLY), Evidence(submitted=True)).ok
+    assert not advance(T(Stage.APPLY), Evidence(safety_allowed=True)).ok
+    assert advance(T(Stage.APPLY), Evidence(safety_allowed=True, submitted=True)).stage == Stage.VERIFY
+
+
+def test_unconfirmed_submit_is_not_applied():
+    assert not advance(T(Stage.VERIFY), Evidence(confirmation="  ")).ok
+    assert advance(T(Stage.VERIFY), Evidence(confirmation="Application sent")).stage == Stage.RECORD
+
+
+def test_full_walk_never_skips():
+    seen, t = [], T(Stage.DISCOVER)
+    ev = Evidence(fit_allowed=True, answers_total=1, answers_checked=1, safety_allowed=True, submitted=True, confirmation="ok")
+    while t.stage != Stage.DONE:
+        r = advance(t, ev)
+        assert r.ok
+        seen.append(r.stage)
+        t = t.model_copy(update={"stage": r.stage})
+    assert seen == [Stage.TRIAGE, Stage.PREPARE, Stage.TAILOR, Stage.APPLY, Stage.VERIFY, Stage.RECORD, Stage.DONE]
+
+
+def test_drop_and_attempt_cap_and_closed():
+    assert advance(T(Stage.TRIAGE), Evidence(drop_reason="CAPTCHA")).stage == Stage.DROPPED
+    assert advance(T(Stage.APPLY, attempts=3), Evidence()).stage == Stage.DROPPED
+    assert not advance(T(Stage.DONE), Evidence()).ok
+
+
+def test_strict_inputs():
+    with pytest.raises(ValidationError):
+        Evidence(surprise=1)
+    with pytest.raises(ValidationError):
+        Ticket(key="x", platform="p")
+
+
+def test_plan_lanes():
+    p = plan(PlanInput(platforms=[Platform(name="linkedin"), Platform(name="naukri", logged_in=False), Platform(name="api-board", needs_browser=False)]))
+    assert p.serial_browser_lane == ["linkedin"] and p.parallel_lane == ["api-board"] and p.skipped == ["naukri"]
+
+
+def test_tailor_stage_only_binds_when_required():
+    assert advance(T(Stage.TAILOR), Evidence()).stage == Stage.APPLY
+    need = Evidence(tailor_required=True)
+    unhumanized = Evidence(tailor_required=True, tailor_allowed=True, drive_uploaded=True)
+    r = advance(T(Stage.TAILOR), unhumanized)
+    assert not r.ok and "humanizer" in r.reasons[0]
+    assert not advance(T(Stage.TAILOR), need).ok
+    assert not advance(T(Stage.TAILOR), Evidence(tailor_required=True, tailor_allowed=True)).ok
+    ok = Evidence(tailor_required=True, humanized=True, tailor_allowed=True, drive_uploaded=True)
+    assert advance(T(Stage.TAILOR), ok).stage == Stage.APPLY
+
+
+def test_retry_loop_counts_and_drops():
+    t = T(Stage.TRIAGE)
+    for expected in (1, 2):
+        r = advance(t, Evidence())
+        assert not r.ok and r.attempts == expected and r.next_agent == "fit-triager"
+        t = t.model_copy(update={"attempts": r.attempts})
+    r = advance(t, Evidence())
+    assert r.ok and r.stage == Stage.DROPPED and "3 tries" in r.reasons[0]
+
+
+def test_custom_max_retries_and_reset_on_success():
+    t = Ticket(key="a|b", platform="p", stage=Stage.TRIAGE, max_retries=1)
+    assert advance(t, Evidence()).stage == Stage.DROPPED
+    t2 = T(Stage.TRIAGE, attempts=2)
+    r = advance(t2, Evidence(fit_allowed=True))
+    assert r.stage == Stage.PREPARE and r.attempts == 0
+
+
+def test_max_retries_bounds():
+    with pytest.raises(ValidationError):
+        Ticket(key="a|b", platform="p", max_retries=0)
+    with pytest.raises(ValidationError):
+        Ticket(key="a|b", platform="p", max_retries=11)
+
+
+def test_record_failure_never_unapplies():
+    t = T(Stage.RECORD, attempts=2)
+    r = advance(t, Evidence(sheet_required=True))
+    assert r.stage == Stage.DONE and "applied" in r.reasons[0]
+    assert not advance(T(Stage.RECORD), Evidence(sheet_required=True)).ok
+    assert advance(T(Stage.RECORD), Evidence(sheet_required=True, sheet_logged=True)).stage == Stage.DONE

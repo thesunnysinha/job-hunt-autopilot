@@ -1,0 +1,35 @@
+---
+name: apply-linkedin
+description: Applies to LinkedIn Easy Apply jobs using the saved job profile. Use when the user says "apply on LinkedIn", "run Easy Apply", "apply to jobs for me", or "continue the LinkedIn hunt".
+---
+
+# LinkedIn Easy Apply loop
+
+This is the LinkedIn playbook used by `run-platforms` for platforms with applyMode `easy`. Read the profile and saved answers from the Job Hunt Control Panel database (`profile/main`, `answers`). If there is no dashboard, run `setup-dashboard` first. Use the browser the user prefers; the built-in browser works for this. The user must already be signed in. If LinkedIn shows a login page, ask the user to sign in and wait.
+
+## Find jobs
+
+Open a search URL per target keyword:
+`https://www.linkedin.com/jobs/search/?keywords=<keyword>&f_AL=true&f_TPR=r86400&location=<location>`
+(`f_AL=true` = Easy Apply only, `f_TPR=r86400` = last 24 hours.) Skip jobs already marked "Applied", roles clearly outside the profile targets, roles needing far more experience than the profile (more than about 2 years above), and anything matching deal-breakers.
+
+## Apply
+
+1. Select the job, then click Easy Apply. If the button does not open the modal, locate it with JavaScript by exact text "Easy Apply" and click it. If a "may not be the best fit" dialog appears, choose Continue applying.
+2. Contact page: confirm email and phone match the profile. Next.
+3. Resume page: keep the pre-selected resume unless the profile names a different one. Next. Browser tools cannot upload files; never try to.
+4. Additional questions: answer only from the profile and saved answers, and run the `answer` gate from `job-gates` for each one. A deny means skip the job or ask the user; never type a denied answer.
+   - Numeric fields take numbers only ("12.5", not "12.5 LPA"). Click elsewhere to clear stale "Invalid input".
+   - Radio questions: pick the profile answer. Check pre-selected radios; LinkedIn prefills from old answers and they can be wrong (for example "start immediately").
+   - Years of experience: use the profile's per-skill years, never above total experience.
+   - If the profile has `unknown` for a required field, do not invent. Phrase around it honestly if free text, or answer the conservative option, and record it as an estimate in the report. If the answer would be a lie either way, skip the job.
+5. Review page: untick "Follow company" unless the user wants follows. Submit application. Confirm "Your application was sent", then dismiss.
+6. Never apply when the form asks for a password, payment, an essay on a topic outside the profile, or when a CAPTCHA appears. Skip and list it.
+
+## Avoid
+
+Skip postings that route to unknown third-party forms asking for dates the profile lacks, and staffing-agency spam the user listed as a deal-breaker.
+
+## Report
+
+After each batch, send a short report: every application (company, role, location), every screening answer given, which answers were estimates, and what was skipped or blocked. No em dashes, concise, plain language.

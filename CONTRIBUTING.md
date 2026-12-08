@@ -1,0 +1,34 @@
+# Contributing
+
+Thanks for helping other job seekers. This plugin is instructions (skills) plus one dashboard page. There is no build step.
+
+## What to contribute
+
+- **Platform playbooks**: how to search and apply on a job site. Copy `skills/apply-job-boards/references/platforms/_TEMPLATE.md`, name it after the site (`wellfound.md`), fill every section from a real run.
+- **Fixes to existing skills**: wrong clicks, broken selectors, missing edge cases (new dialogs, new question types).
+- **Dashboard improvements**: edit `skills/setup-dashboard/references/dashboard.html`.
+- **New skills**: open an issue first so we agree on scope.
+
+## Ground rules (these are enforced in review and by `scripts/validate.py`)
+
+1. **No personal data.** No names, emails, phone numbers, salaries, employers, résumés or artifact links in any file or example. Use neutral placeholders such as `12.5`.
+2. **No passwords, ever.** Skills must never type, store or generate passwords or one-time codes, and must never create accounts without handing the password step to the user.
+3. **Never fabricate.** Skills answer forms only from the user's saved profile and answers. Unknown means skip or phrase around it, and the report flags estimates.
+4. **Do not bypass protections.** No CAPTCHA solving, no bot-check workarounds, no scraping that a site's terms forbid.
+5. **Browser tools are for technical limits only.** Never add a way around CAPTCHAs, bot checks or refused approvals.
+6. **Submitting an application is authorized only when the user started a hunt.** Sending messages, purchases and account creation need explicit approval.
+6. **Skills are instructions for Claude.** Imperative voice, short, specific. Put long detail in `references/`.
+7. Keep site-specific selectors and quirks in the platform playbook, not in the shared skills.
+
+## How to test
+
+1. Run `pip install -r requirements.txt`, then `python3 scripts/validate.py` (must print `OK`) and `python3 -m pytest -q tests` and `claude plugin validate --strict .`.
+2. Zip the plugin (`zip -r job-hunt-autopilot.plugin . -x ".git/*"`) and install it in your Claude desktop app.
+3. Run `setup-dashboard`, then `run-platforms` on a throwaway search with one platform enabled.
+4. In your PR, say which platform and flow you tested and what the report showed. Do not paste screenshots or a panel link that show your own data.
+
+## Pull requests
+
+- One change per PR. Fill in the PR template.
+- Bump `CHANGELOG.md` under Unreleased. Maintainers bump the version.
+- Be kind in review. See `CODE_OF_CONDUCT.md`.
