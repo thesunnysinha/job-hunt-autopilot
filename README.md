@@ -31,7 +31,7 @@ Applies to jobs for you on any job platform you list, then reports every applica
 - Claude desktop app open on your computer, with a folder connected.
 - You signed in to each job site in the built-in browser. Claude never types passwords or solves CAPTCHAs.
 - Resume uploads are not possible from the built-in browser; keep your resume already uploaded on each site, or let `browser-fallback` use Playwright for it.
-- Install: `/plugin install job-hunt-autopilot --marketplace <owner>/<repo>` (after you add this repo as a marketplace).
+- Install: `/plugin install job-hunt-autopilot --marketplace thesunnysinha/job-hunt-autopilot` (after you add this repo as a marketplace).
 - Python 3.10+. pydantic installs itself on session start (hook); without it the gates fall back to a manual checklist.
 - Optional: Node.js, so the bundled Playwright and Chrome DevTools MCP servers can start. They use their own browser profile, so sign in there once.
 
