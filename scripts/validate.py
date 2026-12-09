@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Validate plugin structure and block personal data before commit or release."""
-import json, re, sys
+import json
+import sys, re, sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
@@ -69,7 +70,7 @@ if hooks.exists():
     except Exception as e:
         errors.append(f"hooks/hooks.json unreadable: {e}")
     for sh in (root / "scripts").glob("*.sh"):
-        if not sh.stat().st_mode & 0o111:
+        if sys.platform != "win32" and not sh.stat().st_mode & 0o111:
             errors.append(f"scripts/{sh.name} must be executable")
 
 if hooks.exists():

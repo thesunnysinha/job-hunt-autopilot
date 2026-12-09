@@ -1,0 +1,8 @@
+{
+  "name": "job-hunt-autopilot-marketplace",
+  "interface": { "displayName": "Job Hunt Autopilot" },
+  "plugins": [{
+    "name": "job-hunt-autopilot",
+    "source": { "source": "local", "path": "./" }
+  }]
+}

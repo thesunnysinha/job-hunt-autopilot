@@ -1,0 +1,13 @@
+{
+  "name": "job-hunt-autopilot",
+  "version": "0.20.1",
+  "description": "Run and track your job search from Codex desktop.",
+  "skills": "./codex-skills/",
+  "hooks": "./codex-hooks/hooks.json",
+  "interface": {
+    "displayName": "Job Hunt Autopilot",
+    "shortDescription": "Prepare and track job applications from Codex.",
+    "developerName": "Sunny Kumar Sinha",
+    "logo": "./assets/logo.png"
+  }
+}
