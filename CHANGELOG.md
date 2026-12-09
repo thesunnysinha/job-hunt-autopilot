@@ -4,6 +4,11 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-09
+
+### Added
+- Opportunity mail: the Gmail handler now spots recruiter and job-alert mail with a role, drafts a reply that carries the latest resume as a Drive link, and saves apply links as `leads`. The orchestrator runs the link validator, then the apply agents on each lead, so mail, link check and applying work as one team. Panel Inbox shows the apply links and resume; Job queue shows "Found in your email".
+
 ## [0.18.0] - 2026-12-09
 
 ### Added

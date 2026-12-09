@@ -11,17 +11,26 @@ Gmail is reached through the Gmail connector, by the `gmail-handler` agent. Mail
 
 1. Read `inboxLookbackDays` from `profile/main` (default 7). Search with `search_threads`, for example `newer_than:7d (interview OR application OR recruiter OR assessment OR "next steps" OR offer OR schedule) -category:promotions -category:social`. Also search the senders and companies from `applications`.
 2. Skip threads already in the panel `inbox` collection (doc id = thread id) unless a newer message arrived.
-3. For each new thread use `get_thread`. Classify: `interview_invite`, `assessment`, `recruiter_message`, `offer`, `rejection`, `followup_needed`, `other`. Verification codes and sign-in links are not inbox items: use `handoff-to-user`.
+3. For each new thread use `get_thread`. Classify: `interview_invite`, `assessment`, `opportunity`, `recruiter_message`, `offer`, `rejection`, `followup_needed`, `other`. Verification codes and sign-in links are not inbox items: use `handoff-to-user`.
 4. Write `inbox/{threadId}` with `db_write`: `from`, `fromName`, `subject`, `category`, `company`, `role`, `receivedAt`, `excerpt` (at most 500 characters, no codes, no passwords), `gmailLink`, `draft`, `draftStatus` (`proposed` or `none`), `handled: false`.
 5. If an email states an interview or call time, fill `schedule`: `start` (ISO with offset), `tz`, `mode`, `link` (https only), `location`. Use only what the email says. If no time is stated, leave `schedule` out. Optionally compare with Google Calendar free time and say so in `draftNote`.
 
+## 1b. Opportunities and apply links
+
+An `opportunity` is mail that offers or advertises a role: a recruiter reaching out about a position, a referral, or a job alert with a role that matches the profile targets.
+
+1. Collect apply links in the mail: https only, skip unsubscribe, tracking-only, preference and shortened links. Save them in `inbox/{threadId}.applyLinks`.
+2. For each link not already in `applications`, `queue` or `leads`, write `leads/{id}` (id = a slug of company and role): `url`, `company`, `role`, `source: "gmail"`, `threadId`, `status: "new"`, `foundAt`. Never write `queue` for this: the queue is only the user's own links. Put the ids in `inbox/{threadId}.leadIds`.
+3. Do not open the link and do not apply. The orchestrator takes `new` leads: `link-validator` first (third party links are fine only when genuine), then the `fit` gate on the page facts, then the platform lane or `applicator`. It sets the lead `validated`, `in_progress`, `applied`, `blocked` or `skipped` with `result`, and sets the inbox doc `handled: true` once applied.
+
 ## 2. Draft (every draft goes through the humanizer)
 
-Draft a reply only for `interview_invite`, `assessment`, `recruiter_message` that asks something, and `followup_needed`. No draft for rejections, offers (ask the user first) or automated mail.
+Draft a reply only for `opportunity`, `interview_invite`, `assessment`, `recruiter_message` that asks something, and `followup_needed`. No draft for rejections, offers (ask the user first) or automated mail.
 
 1. Write short, plain text from facts in the panel profile and answers only. Never invent availability, pay, dates or experience. If a fact is missing, ask for it politely instead of guessing, or leave the item `none` with a `draftNote` telling the user what is missing.
 2. Run the draft through the `humanize-text` skill, then the `lint` gate (`${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.py lint`). Retry up to the profile `maxRetries` if it denies. No em or en dashes ever.
-3. Save as `draft` with `draftStatus: "proposed"`. Never write `approved`: only the user does, in the panel.
+3. For an `opportunity`, write a short interested reply that names the role, states only facts from the profile (notice period, location, expected CTC only if the mail asks), and includes the latest resume as a Drive link: the newest tailored pack for that company in `applications.resumeFile`, else `baseResumeFileId` from `profile/main`. Save the link in `inbox/{threadId}.resumeLink`. Never share or change permissions on a file; if you cannot tell that the link opens for the recruiter, say so in `draftNote`. If the profile has no resume link, leave the line out and say so in `draftNote`.
+4. Save as `draft` with `draftStatus: "proposed"`. Never write `approved`: only the user does, in the panel.
 
 ## 3. Send (only approved drafts)
 

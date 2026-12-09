@@ -12,7 +12,8 @@ The panel is a private artifact backed by its own database. It is the source of 
 - `claims/{runId}_{company}_{role}`: runId, laneId, claimedAt. Written by lanes with no ifVersion so a second lane's write is refused (an atomic claim against double applying)
 - `shots/{applicationId}`: appId, dataUrl (small JPEG data URL from `shotprep.py`), capturedAt
 - `queue/{id}`: url (https, set by the user), note, status (`pending`, `in_progress`, `applied`, `blocked`, `failed`, `skipped`), addedAt, startedAt, finishedAt, result, applicationId. Runs take `pending` items first
-- `inbox/{threadId}`: from, fromName, subject, category, company, role, receivedAt, excerpt, schedule {start,tz,mode,link,location}, draft, draftStatus (`none`, `proposed`, `approved`, `rejected`, `sent`), approvedBody, handled, gmailLink
+- `leads/{id}`: url, company, role, source (`gmail`), threadId, status (`new`, `validated`, `in_progress`, `applied`, `blocked`, `skipped`), verdict, result, foundAt. Apply links found in recruiter mail; written by `gmail-handler`, never by the user queue
+- `inbox/{threadId}`: `applyLinks`, `leadIds`, `resumeLink` (Drive link in the suggested reply), from, fromName, subject, category (adds `opportunity`), company, role, receivedAt, excerpt, schedule {start,tz,mode,link,location}, draft, draftStatus (`none`, `proposed`, `approved`, `rejected`, `sent`), approvedBody, handled, gmailLink
 - `platforms/{id}.sync`: `{checkedAt, items:[{key, state (synced|stale|manual|unknown|na), evidence, note}]}` for keys login, resume, headline, summary, skills, experience, preferences, contact (written by `sync-platforms`)
 - `accounts/{domain-with-dashes}`: company, domain, url, email, status (`needs_user`, `verify_pending`, `created`, `verified`, `exists`, `blocked`), note, createdAt, updatedAt. Never a password or code
 - `handoffs/{id}`: kind, company, role, url, note, code, status (`open`, `done`)

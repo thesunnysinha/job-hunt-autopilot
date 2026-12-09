@@ -120,3 +120,15 @@ def test_explore_settings_wired():
     agent = (root / "agents/explorer.md").read_text()
     assert "Never click Apply" in agent and "link" in agent and "disabled" in (root / "skills/explore-sources/SKILL.md").read_text() or "enabled: false" in (root / "skills/explore-sources/SKILL.md").read_text()
     assert "explorer" in (root / "skills/run-pipeline/SKILL.md").read_text()
+
+
+def test_mail_opportunity_team_flow():
+    root = Path(__file__).resolve().parent.parent
+    chk = (root / "skills/check-inbox/SKILL.md").read_text()
+    for n in ("opportunity", "leads/{id}", "resumeLink", "Never write `queue`", "Never share or change permissions"):
+        assert n in chk, n
+    assert "leads" in (root / "skills/run-pipeline/SKILL.md").read_text() and "link-validator" in (root / "skills/run-pipeline/SKILL.md").read_text()
+    html = (root / "skills/setup-dashboard/references/dashboard.html").read_text()
+    for n in ("Found in your email", 'listen(db,"leads","leads")', "applyLinks", "opportunity:"):
+        assert n in html, n
+    assert "never opens an apply link" in (root / "agents/gmail-handler.md").read_text() or "never open an apply link" in (root / "agents/gmail-handler.md").read_text()
