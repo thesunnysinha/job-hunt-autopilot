@@ -265,7 +265,7 @@ function chip(s){return h("span",{class:"chip "+(s||"unknown")},STATUS_LABEL[s]|
 function link(u,t){return safeUrl(u)?h("a",{href:u,target:"_blank",rel:"noopener"},t):null}
 function driveFolder(id){return id?"https://drive.google.com/drive/folders/"+encodeURIComponent(id):null}
 function sheetUrl(id){return id?"https://docs.google.com/spreadsheets/d/"+encodeURIComponent(id):null}
-async function save(coll,id,data,merge){if(S.demo){toast("Sample data: changes are not saved");return}if(!S.dbh){toast("Saving is not available right now");return}try{const ref=S.dbh.collection(coll).doc(id);merge?await ref.update(data):await ref.set(data)}catch(e){toast("Could not save: "+(e&&e.message||e))}}
+async function save(coll,id,data,merge){if(S.demo){toast("Sample data: changes are not saved");return false}if(!S.dbh){toast("Saving is not available right now");return false}try{const ref=S.dbh.collection(coll).doc(id);merge?await ref.update(data):await ref.set(data);return true}catch(e){toast("Could not save: "+(e&&e.message||e));return false}}
 async function del(coll,id){if(S.demo||!S.dbh)return;try{await S.dbh.collection(coll).doc(id).delete()}catch(e){toast("Could not delete")}}
 function confirmDel(n){if(pendingDel===n){pendingDel=null;return true}pendingDel=n;toast("Press again to delete "+n);setTimeout(()=>{if(pendingDel===n)pendingDel=null},4000);return false}
 
@@ -344,7 +344,7 @@ function lightbox(u){const o=h("div",{class:"lightbox",role:"dialog","aria-label
 function replyBox(a){const note=h("textarea",{id:"replynote",rows:3,maxlength:1000,placeholder:"Comment for Claude: what you did, or the answer it needs",value:a.userNote||""});
 note.value=a.userNote||"";
 const send=(action)=>{const t=note.value.trim();if(action==="info"&&!t){toast("Write the information in the comment first");return}
-const d={userAction:action,userNote:t,userReplyAt:new Date().toISOString(),replyHandled:false};if(action==="skip")d.status="skipped";save("applications",a.id,d,true).then(()=>toast("Reply saved. Claude reads it on the next run."))};
+const d={userAction:action,userNote:t,userReplyAt:new Date().toISOString(),replyHandled:false};if(action==="skip")d.status="skipped";save("applications",a.id,d,true).then(saved=>{if(saved)toast("Reply saved. Claude reads it on the next run.")})};
 const page=a.blockedUrl||a.link;
 return h("div",{class:"card"},h("h2",{},"What is blocking this"),h("p",{class:"help"},(a.blockedKind?a.blockedKind+": ":"")+(a.reason||"Needs you.")),
 a.screenshotId||a.demoShot?shotImg(a):h("p",{class:"help"},"No screenshot was captured. Open the page to see the issue."),

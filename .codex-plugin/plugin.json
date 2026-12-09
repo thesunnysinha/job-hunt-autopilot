@@ -1,6 +1,6 @@
 {
   "name": "job-hunt-autopilot",
-  "version": "0.20.1",
+  "version": "0.21.0",
   "description": "Run and track your job search from Codex desktop.",
   "skills": "./codex-skills/",
   "hooks": "./codex-hooks/hooks.json",

@@ -110,6 +110,9 @@ export function createWorker(page) {
       }
       if (!data || typeof data !== "object" || Array.isArray(data)) return reply({ error: "Expected an object" }, 400);
       if (request.method === "PATCH") data = { ...JSON.parse(current.data), ...data };
+      if (collection === "schedule" && data.mode !== undefined && data.mode !== "dry") {
+        return reply({ error: "The Codex preview supports dry runs only" }, 400);
+      }
       if (collection === "handoffs") {
         if (data.code) return reply({ error: "Remove the verification code" }, 400);
         delete data.code;

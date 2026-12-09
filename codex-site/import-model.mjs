@@ -25,6 +25,7 @@ export function parseSnapshot(file) {
     if (row.collection === "schedule") {
       for (const key of ["triggerId", "nextRunAt", "lastRunAt", "syncedAt"]) delete data[key];
       data.enabled = false;
+      data.mode = "dry";
     }
     if (row.collection === "handoffs") delete data.code;
     if (row.collection === "accounts") {

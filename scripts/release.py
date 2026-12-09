@@ -16,6 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / ".claude-plugin" / "plugin.json"
+CODEX_MANIFEST = ROOT / ".codex-plugin" / "plugin.json"
 CHANGELOG = ROOT / "CHANGELOG.md"
 VER = re.compile(r'("version"\s*:\s*")(\d+)\.(\d+)\.(\d+)(")')
 
@@ -60,6 +61,9 @@ def main(argv: list[str]) -> int:
     if a.dry_run:
         return 0
     MANIFEST.write_text(VER.sub(lambda mm: f"{mm.group(1)}{new}{mm.group(5)}", manifest, count=1))
+    if CODEX_MANIFEST.is_file():
+        CODEX_MANIFEST.write_text(VER.sub(lambda mm: f"{mm.group(1)}{new}{mm.group(5)}",
+                                         CODEX_MANIFEST.read_text(), count=1))
     CHANGELOG.write_text(out)
     print(f"Next: git add -A && git commit -m 'Release {new}' && git tag v{new} && git push origin main --tags")
     return 0

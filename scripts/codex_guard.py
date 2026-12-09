@@ -18,16 +18,8 @@ def reason_for(name: str, arguments: dict) -> str | None:
     for prefix in ("mcp__codex_apps__gmail_", "mcp__gmail__"):
         if name.startswith(prefix):
             action = name.removeprefix(prefix)
-            if action.startswith("forward") or action == "send_draft":
-                return "Use the approved plain-text reply workflow."
-            if action == "send_email":
-                payload = arguments.get("payload") or {}
-                body = (payload.get("body") or {}).get("content")
-                if (payload.get("mime_type") != "text/plain" or not isinstance(body, str)
-                        or payload.get("parts") or arguments.get("attachment_files")
-                        or arguments.get("cc") or arguments.get("bcc") or not arguments.get("reply_message_id")):
-                    return "Only a plain-text reply to the original message can pass the job hunt reply gate."
-                return check_tool("Gmail__reply", {"body": body})
+            if action.startswith(("send", "forward", "reply")):
+                return "Send replies yourself in Gmail during the Codex preview."
     return check_tool(name, arguments)
 
 

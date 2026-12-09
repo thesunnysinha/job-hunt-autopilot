@@ -4,6 +4,14 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-10
+
+### Added
+- Codex desktop preview with a private Control Panel, one-time import from Claude, and a LinkedIn dry run.
+
+### Changed
+- Both Control Panels use a section picker on narrow screens and show setup shortcuts before the first application.
+
 ## [0.20.1] - 2026-12-09
 
 ### Changed

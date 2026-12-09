@@ -75,6 +75,16 @@ test("the runner cannot approve drafts, add queue entries or store handoff codes
   assert.equal((await call("PUT", pathname("handoffs"), { code: "1234" }, options)).status, 400);
 });
 
+test("neither a runner nor the owner can schedule a live run during the preview", async () => {
+  const call = fixture();
+  const path = pathname("schedule");
+  assert.equal((await call("PUT", path, { mode: "live" }, { ...runner, create: true })).status, 400);
+  const created = await call("PUT", path, { mode: "dry" }, { ...owner, create: true });
+  assert.equal(created.status, 201);
+  const { revision } = await created.json();
+  assert.equal((await call("PATCH", path, { mode: "live" }, { ...owner, revision })).status, 400);
+});
+
 test("import drops live scheduler and approval state, classifies duplicates, and rejects duplicate IDs", () => {
   const rows = [
     { collection: "claims", id: "1", data: {} },
@@ -84,7 +94,7 @@ test("import drops live scheduler and approval state, classifies duplicates, and
   ];
   const parse = records => parseSnapshot(JSON.stringify({ version: 1, records }));
   assert.deepEqual(parse(rows).map(row => row.data),
-    [{ enabled: false, cron: "retained" }, { status: "open" }, { draftStatus: "proposed", draft: "old" }]);
+    [{ enabled: false, cron: "retained", mode: "dry" }, { status: "open" }, { draftStatus: "proposed", draft: "old" }]);
   assert.equal(classifyImport(null, { enabled: false }), "new");
   assert.equal(classifyImport({ b: 2, a: 1 }, { a: 1, b: 2 }), "identical");
   assert.equal(classifyImport({ a: 1 }, { a: 2 }), "conflict");

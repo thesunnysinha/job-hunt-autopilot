@@ -32,7 +32,7 @@ def test_codex_hook_denies_a_password_field_in_this_project():
     assert json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
-def test_codex_mail_requires_and_consumes_exact_approval(monkeypatch, tmp_path):
+def test_codex_preview_refuses_mail_even_if_a_body_is_approved(monkeypatch, tmp_path):
     monkeypatch.setenv("JOBHUNT_LEDGER_DIR", str(tmp_path))
     configure_ledger()
     message = {
@@ -42,7 +42,6 @@ def test_codex_mail_requires_and_consumes_exact_approval(monkeypatch, tmp_path):
     name = "mcp__codex_apps__gmail_send_email"
     assert reason_for(name, message)
     ledger_allow("Thank you.")
-    assert reason_for(name, message) is None
     assert reason_for(name, message)
     assert reason_for("mcp__codex_apps__gmail_send_draft", {"draft_id": "one"})
     assert reason_for("mcp__codex_apps__gmail_forward_emails", {"message_ids": ["one"]})
