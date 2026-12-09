@@ -9,7 +9,11 @@ Setup is not finished until a schedule exists or the user has clearly said they 
 
 ## 1. Check first
 
-Read panel `schedule/main`. If it has a `triggerId`, list scheduled tasks and confirm it still exists. If it does, show interval, next run and end date, and ask only whether to change it. Do not create a second task.
+Read panel `schedule/main`. If it has a `triggerId`, list scheduled tasks and confirm that exact id is in the list.
+
+- It exists: show interval, next run and end date, refresh its saved prompt (step 3b) and ask only whether to change the interval. Do not create a second task.
+- The id is not in the list (deleted, or the list is empty): the schedule is gone even though the panel says enabled. Do not trust the panel. Recreate the task with the interval, duration and hours already in `schedule/main` without asking again, and write the new id back (step 4). Say plainly that it had disappeared.
+- More than one task named "Job hunt": keep the one matching `triggerId`, tell the user about the others and do not delete them without asking.
 
 ## 2. Ask (one AskUserQuestion call, three questions)
 
@@ -23,8 +27,12 @@ Use the user's timezone from the conversation. If unknown, ask for it. If the us
 
 1. Find the scheduling tools with ToolSearch (`create_trigger`, `list_triggers`, `update_trigger`). If none exist in this session, say so plainly, do not pretend a schedule was set, and tell the user to open the session where scheduled tasks are available.
 2. Build the cron with the user's zone and a minute offset such as 7: every N hours is `CRON_TZ=<zone> 7 */N * * *`; daytime only is `CRON_TZ=<zone> 7 9-21/N * * *`; daily is `CRON_TZ=<zone> 7 9 * * *`.
-3. Create the task named "Job hunt every N hours" with `requires_local_device: true` (it drives the user's signed-in browser) and this standalone prompt: "Read the dashboard slug from job-hunt-config.md. If panel schedule/main has endsAt in the past, disable this scheduled task, write enabled:false, tell the user the run period ended, and stop. Otherwise run the job-hunt-autopilot run-pipeline skill: memory first, platform sync, inbox, queue links first, then discovery. Skip jobs already applied. Answer only from the profile. Never type passwords or codes, never solve CAPTCHAs, never create an account or send mail without approval; write hand-offs instead. End with a short report."
+3. Create the task named "Job hunt every N hours" with `requires_local_device: true` (it drives the user's signed-in browser) and, as its prompt, the exact text of `${CLAUDE_PLUGIN_ROOT}/skills/setup-schedule/references/scheduled-prompt.md` (read the file; do not retype it from memory). That one file is the single source of what a scheduled run does: it names the platform-syncer, inbox and leads, parallel lanes, exploring and the safety rules.
 4. List scheduled tasks again and confirm the new task is present and enabled. If not, report the error and retry once.
+
+## 3b. Keep the saved prompt current
+
+A scheduled task keeps the prompt it was created with, so it silently misses steps added by later plugin versions. After creating a task, and whenever `upgrade-plugin` or the user runs this skill on an existing one, compare the task's saved prompt with `references/scheduled-prompt.md`. If they differ, call `update_trigger` with the file's text (it may need the user's approval on the linked computer; if it is refused, say the saved prompt is outdated and which steps it lacks). Then list tasks again and confirm the prompt shows the new text.
 
 ## 4. Record and tell
 

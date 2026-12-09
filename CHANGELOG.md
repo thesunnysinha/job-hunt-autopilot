@@ -4,6 +4,11 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-09
+
+### Changed
+- `setup-schedule` keeps the scheduled prompt in one file (`references/scheduled-prompt.md`: syncer, inbox and leads, parallel lanes, exploring), recreates a task the panel says exists but the task list does not, and refreshes the saved prompt of an existing task. `upgrade-plugin` now does that refresh after an update so scheduled runs never lag behind the plugin.
+
 ## [0.20.0] - 2026-12-09
 
 ### Added

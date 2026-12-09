@@ -142,3 +142,14 @@ def test_platform_syncer_runs_every_run():
     pipe = (root / "skills/run-pipeline/SKILL.md").read_text()
     assert "`platform-syncer` agent, on every run" in pipe and "syncRan" in pipe and "once a day" not in pipe.split("## Every run")[1].split("## Parallel")[0].replace('never "once a day"', "")
     assert "once a day" not in (root / "skills/sync-platforms/SKILL.md").read_text()
+
+
+def test_schedule_prompt_single_source_and_refresh():
+    root = Path(__file__).resolve().parent.parent
+    prompt = (root / "skills/setup-schedule/references/scheduled-prompt.md").read_text()
+    for n in ("platform-syncer", "gmail-handler", "mail leads", "parallelPlatforms", "keepExploring", "endsAt", "Never type passwords"):
+        assert n in prompt, n
+    sk = (root / "skills/setup-schedule/SKILL.md").read_text()
+    assert "scheduled-prompt.md" in sk and "update_trigger" in sk and "is not in the list" in sk
+    assert "Read the dashboard slug" not in sk
+    assert "3b" in (root / "skills/upgrade-plugin/SKILL.md").read_text()

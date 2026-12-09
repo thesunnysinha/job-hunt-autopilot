@@ -16,6 +16,7 @@ The user's data lives in the panel database and `job-hunt-config.md`, not in the
    - `dashboard`: `get_artifact`, then publish `skills/setup-dashboard/references/dashboard.html` as `index.html` to the same slug with that `base_version`. Re-declare capabilities if the page needs new ones. The link and the data stay.
    - collection steps need no write: the panel creates documents on first use.
 5. Ask the user only for steps with `needs_user: true`, and only that question (for the schedule, run `setup-schedule`). Everything else is already known: use the profile and answers as they are, and fill a new profile field only if the user wants to.
+5b. If a schedule exists, run step 3b of `setup-schedule` (refresh the scheduled task's saved prompt from `references/scheduled-prompt.md`) so scheduled runs use the new steps. Do not change its interval, end date or enabled state.
 6. Write `meta/main {pluginVersion, upgradedAt}` (the panel shows this version in its sidebar) with a merge update, then run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_migrate.py mark` so the session notice stops.
 7. Tell the user in one or two sentences what is new and what, if anything, you need from them. Then carry on with what they asked.
 
