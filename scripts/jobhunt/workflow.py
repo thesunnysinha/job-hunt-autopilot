@@ -131,7 +131,8 @@ class Platform(Strict):
 
 class PlanInput(Strict):
     platforms: list[Platform]
-    shared_browser: bool = Field(True, description="one logged-in browser for all platforms")
+    shared_browser: bool = Field(True, description="one logged-in browser window for all platforms (each lane still gets its own tab)")
+    max_parallel: int = Field(3, ge=1, le=6, description="platform lanes that may run at the same time; 1 means one platform after another")
 
 
 class Plan(Strict):
@@ -139,6 +140,9 @@ class Plan(Strict):
     parallel_lane: list[str]
     skipped: list[str]
     notes: list[str]
+    lanes: list[str] = Field(default_factory=list, description="one lane agent per platform, in start order")
+    max_parallel: int = 3
+    waves: list[list[str]] = Field(default_factory=list, description="start order in groups of max_parallel; start the next lane as soon as one finishes")
 
 
 def plan(i: PlanInput) -> Plan:
@@ -147,7 +151,12 @@ def plan(i: PlanInput) -> Plan:
     active = [p for p in i.platforms if p.logged_in]
     browser = [p.name for p in active if p.needs_browser]
     other = [p.name for p in active if not p.needs_browser]
-    notes = ["triage and prepare stages run as parallel subagents; discover, apply and verify use the browser"]
-    if i.shared_browser:
-        notes.append("one shared browser: browser stages run one platform at a time")
-    return Plan(serial_browser_lane=browser, parallel_lane=other, skipped=skipped, notes=notes)
+    lanes = browser + other
+    waves = [lanes[k:k + i.max_parallel] for k in range(0, len(lanes), i.max_parallel)]
+    notes = ["each platform is one lane agent with its own browser tab; jobs inside a lane run one at a time"]
+    if i.max_parallel == 1:
+        notes.append("max_parallel is 1: lanes run one after another")
+    else:
+        notes.append(f"up to {i.max_parallel} lanes at once; a platform never has two lanes, so one account is never driven twice")
+    return Plan(serial_browser_lane=browser, parallel_lane=other, skipped=skipped, notes=notes, lanes=lanes,
+                max_parallel=i.max_parallel, waves=waves)

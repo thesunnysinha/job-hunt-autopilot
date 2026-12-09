@@ -4,6 +4,15 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-09
+
+### Added
+- Parallel runs: `platform-runner` agent runs one platform as its own lane in its own browser tab, so platforms run at the same time instead of one by one (up to `parallelPlatforms`, default 3, 1 means sequential). The orchestrator does Gmail, Drive, the Google Sheet, memory and the run log once, before and after the lanes.
+- Atomic job claims (`claims/` documents) stop two lanes applying to the same job; workflow `plan` now returns `lanes`, `waves` and `max_parallel`.
+
+### Changed
+- The "one browser, one platform at a time" rule is now per lane: each lane uses its own tab by `tabId`; a platform never has two lanes. Sequential `run-platforms` stays as the fallback.
+
 ## [0.16.0] - 2026-12-09
 
 ### Added

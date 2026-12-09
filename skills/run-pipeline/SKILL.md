@@ -24,6 +24,18 @@ You coordinate; specialist agents (in `agents/`) do each stage. Each job is a Ti
 6. Open hand-offs (`handoff-to-user`) for any account, code or CAPTCHA step. When the blocker is a missing company-site account, run `account-creator`; it hands the password, code or CAPTCHA to the user. Skip jobs with an open hand-off.
 7. At the end update the `runs` doc (`status: "done"`, `finishedAt`, `applied`, `blocked`, `queueHandled`, `emailsChecked`, `repliesSent`) and append lessons to memory.
 
+## Parallel lanes (default)
+
+When the Agent tool is available, run one `platform-runner` per platform at the same time, each in its own browser tab. Sequential order is the fallback.
+
+1. Do the shared pre-work first, once, by yourself: steps 1 to 4 above (upgrade, schedule, memory, sync, Gmail inbox, blocker replies). The lanes never touch Gmail, the run log or memory.
+2. Plan the lanes: `echo '{"platforms":[...],"max_parallel":N}' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_workflow.py plan`. `N` is profile `parallelPlatforms` (default 3, range 1 to 6; 1 means one platform after another). Use `lanes` and `waves` from the result.
+3. Group the pending `queue` items by the platform their link points to, so the user's links are still done first inside each lane. Links to company sites go to a `Company site` lane.
+4. Start the first `waves[0]` lanes in one message, each Agent call with `subagent_type: "job-hunt-autopilot:platform-runner"` and `run_in_background: true`, passing the lane input. As each lane finishes, start the next waiting lane, so up to `N` run at any time. Wait for the completion notices; never poll.
+5. A lane that fails or reports `login_needed` does not stop the others. Report it; do not rerun it in the same run unless it died before applying anything.
+6. After every lane has finished, do the shared post-work once, by yourself: save the lanes' tailored files with `drive-organizer` (one pass, so Company folders are never created twice), call `sheet-tracker` once with all rows, write the `runs` doc (with `lanes: [{platform, status, applied, blocked, failed, skipped, seconds}]`), get any sign-up codes through `gmail-handler`, and append the lanes' lessons to memory through the memory gate.
+7. Safety does not change: every apply still passes the `safety` gate, a duplicate claim blocks double applying, and a block is never retried by another lane.
+
 ## Queue first (user-added links)
 
 Before any search, read the panel `queue` collection and take every document with `status: "pending"`, oldest `addedAt` first. These are jobs the user chose, so they come before discovery on every run, including scheduled ones.
@@ -76,7 +88,7 @@ Handoffs are structured data, not chat. Pass each agent only what it needs. Save
 
 - Agents never override gates. A deny is final.
 - One failing job never stops the run.
-- Browser stages share one logged-in browser, so they run one at a time.
+- Inside one platform, browser stages run one job at a time. Different platforms run in parallel lanes, each in its own tab with its own `tabId`; a platform never has two lanes.
 - If subagents are unavailable, run the same stages yourself in order, still calling the workflow CLI between them.
 - If Python is unavailable, follow the table and loop by hand and say so in the report.
 

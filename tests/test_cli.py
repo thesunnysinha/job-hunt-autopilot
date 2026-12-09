@@ -98,3 +98,16 @@ def test_update_notice_when_newer_version_published(tmp_path):
     (tmp_path / "state" / "latest").unlink()
     quiet = subprocess.run([sys.executable, str(script), "notice"], capture_output=True, text=True, env=env).stdout
     assert quiet.strip() == ""                                    # unreachable: silent
+
+
+def test_plan_lanes_and_waves():
+    import json, subprocess, sys
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
+    def plan(n, names):
+        data = {"platforms": [{"name": x, "logged_in": x != "Foundit"} for x in names], "max_parallel": n}
+        return json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(data), capture_output=True, text=True, check=True).stdout)
+    p = plan(2, ["LinkedIn", "Naukri", "Foundit", "Hirist", "Instahyre"])
+    assert p["lanes"] == ["LinkedIn", "Naukri", "Hirist", "Instahyre"] and p["skipped"] == ["Foundit"]
+    assert p["waves"] == [["LinkedIn", "Naukri"], ["Hirist", "Instahyre"]]
+    assert plan(1, ["A", "B"])["waves"] == [["A"], ["B"]]

@@ -101,3 +101,12 @@ def test_blocked_reply_and_screenshot_wired():
     for needle in ("replyBox", "shotImg", "lightbox", "userAction", "Open the page where it is blocked", 'collection("shots")'):
         assert needle in html, needle
     assert "shotprep.py" in (root / "skills/report-blocker/SKILL.md").read_text()
+
+
+def test_parallel_lane_rules_documented():
+    root = Path(__file__).resolve().parent.parent
+    agent = (root / "agents/platform-runner.md").read_text()
+    for needle in ("own tab", "tabId", "claims/", "no `ifVersion`", "Do not write `runs`", "never type a password"):
+        assert needle in agent, needle
+    pipe = (root / "skills/run-pipeline/SKILL.md").read_text()
+    assert "platform-runner" in pipe and "run_in_background: true" in pipe and "parallelPlatforms" in pipe
