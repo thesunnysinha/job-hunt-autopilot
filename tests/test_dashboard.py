@@ -75,3 +75,21 @@ def test_sync_accounts_and_palette_wired():
         assert needle in html, needle
     assert (Path(__file__).resolve().parent.parent / "skills/sync-platforms/SKILL.md").is_file()
     assert (Path(__file__).resolve().parent.parent / "agents/account-creator.md").is_file()
+
+
+def test_setup_ends_with_schedule():
+    root = Path(__file__).resolve().parent.parent
+    assert "setup-schedule" in (root / "skills/setup-job-profile/SKILL.md").read_text()
+    assert "setup-schedule" in (root / "skills/start-job-hunt/SKILL.md").read_text()
+    body = (root / "skills/setup-schedule/SKILL.md").read_text().lower().replace("endsat", "endsAt")
+    for needle in ("askuserquestion", "list scheduled tasks again", "endsAt", "requires_local_device"):
+        assert needle in body, needle
+
+
+def test_gmail_handler_is_single_mail_owner():
+    root = Path(__file__).resolve().parent.parent
+    agent = (root / "agents/gmail-handler.md").read_text()
+    for needle in ("`reply` gate", "lint", "Only the user sets `approved`", "Never forward"):
+        assert needle in agent, needle
+    assert "gmail-handler" in (root / "skills/run-pipeline/SKILL.md").read_text()
+    assert "gmail-handler" in (root / "agents/account-creator.md").read_text()

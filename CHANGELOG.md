@@ -2,6 +2,16 @@
 
 Keep a Changelog format. Newest first.
 
+## [0.12.1]
+
+### Fixed
+- Setup could finish without a schedule. New `setup-schedule` skill is now the last step of `setup-job-profile` and of `start-job-hunt`: it asks how often, for how long and when it may run, creates the scheduled task, verifies it exists and records it. The panel flags "No schedule is set up" in Needs attention.
+
+### Added
+- `gmail-handler` agent: the single owner of all Gmail access (inbox, sign-up codes, approved sends). The run pipeline and `account-creator` call it instead of touching mail themselves.
+- Updates continue on top of existing data: `upgrade-plugin` skill and `jobhunt_migrate.py` plan what is new since the panel's version, republish the design over the same link, and ask only about new decisions such as the schedule. A SessionStart notice tells Claude when the plugin version changed. Profile, answers, applications, queue and logins are never re-asked or overwritten.
+- Run period: `endsAt` in `schedule/main`; the run disables the scheduled task itself once it has passed.
+
 ## [0.12.0]
 
 ### Added

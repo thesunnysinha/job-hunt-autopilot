@@ -15,14 +15,15 @@ The panel is a private artifact backed by its own database. It is the source of 
 - `accounts/{domain-with-dashes}`: company, domain, url, email, status (`needs_user`, `verify_pending`, `created`, `verified`, `exists`, `blocked`), note, createdAt, updatedAt. Never a password or code
 - `handoffs/{id}`: kind, company, role, url, note, code, status (`open`, `done`)
 - `runs/{id}`: startedAt, finishedAt, status (`running`, `done`, `failed`), applied, blocked, queueHandled, emailsChecked, repliesSent
-- `schedule/main`: triggerId, enabled, cron, nextRunAt, lastRunAt
+- `meta/main`: pluginVersion, upgradedAt (written by `upgrade-plugin`)
+- `schedule/main`: triggerId, enabled, cron, intervalHours, activeHours, endsAt (empty means until stopped), nextRunAt, lastRunAt
 - `memory/main`: text, updatedAt
 - `answers/{id}`: question, answer, source (`stated` or `estimate`), updated
 - `profile/main`: contact, targets, experience, CTC fixed/variable/total/expected/minimum, notice days, deal-breakers, avoidAts, plus automation and storage settings (tailorResume, resumeFormat, resumeMaxPages, maxRetries, standingUploadApproval, trackerEnabled, trackerMode, driveRootId, baseResumeFileId, trackerSheetId). Unknown extra keys are kept and shown under Other saved facts
 
 ## Steps
 
-1. Check whether a dashboard already exists: look in the user's connected folder for `job-hunt-config.md` holding an artifact slug. If it exists and the artifact opens, reuse it. Do not create a second one.
+1. Check whether a dashboard already exists (after a plugin update this is the normal case: run `upgrade-plugin` and stop, do not set anything up again): look in the user's connected folder for `job-hunt-config.md` holding an artifact slug. If it exists and the artifact opens, reuse it. Do not create a second one.
 2. Load the artifact tools (publish from files, declare capabilities, db read and write) with ToolSearch if they are deferred.
 3. Copy `references/dashboard.html` from this skill into the working folder and publish it as a new artifact titled "Job Hunt Control Panel" from the file. Do not rewrite the page.
 4. Declare capabilities `{"db": {}, "user": {}, "mcp": {"servers": [{"server": "Claude Code Remote", "tools": ["list_triggers", "update_trigger", "fire_trigger"]}]}}` using the version returned by the publish.

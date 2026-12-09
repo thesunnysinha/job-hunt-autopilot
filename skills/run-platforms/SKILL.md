@@ -9,6 +9,8 @@ Prefer `run-pipeline` (multi-agent, staged, resumable) when subagents are availa
 
 Platforms are not hardcoded. The user adds, edits and disables them in the control panel.
 
+> Before the first step, run `upgrade-plugin` if the panel version is older than the plugin. Never re-ask setup questions the panel already answers.
+
 ## Before starting
 
 1. Read the dashboard slug from `job-hunt-config.md` in the connected folder. If missing, run `setup-dashboard`.

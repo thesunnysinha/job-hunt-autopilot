@@ -16,9 +16,9 @@ You coordinate; specialist agents (in `agents/`) do each stage. Each job is a Ti
 
 ## Every run, in this order
 
-1. Read `memory/main` (`hunt-memory`), write a `runs/{id}` doc `{startedAt, status: "running"}` and refresh `schedule/main` (`nextRunAt`, `lastRunAt` from the scheduled task) so the panel timer is right.
+1. Run `upgrade-plugin` if panel `meta/main.pluginVersion` is older than the installed plugin (silent, additive, asks only about new decisions). Then read `schedule/main`: if `endsAt` is set and past, disable the scheduled task, set `enabled:false`, tell the user the run period ended and stop. Then read `memory/main` (`hunt-memory`), write a `runs/{id}` doc `{startedAt, status: "running"}` and refresh `schedule/main` (`nextRunAt`, `lastRunAt` from the scheduled task) so the panel timer is right.
 2. `sync-platforms` (once a day, read only): record what is in sync on each platform and what needs the user.
-3. `check-inbox`: read new job emails, save drafts (humanized), send replies the user approved.
+3. `gmail-handler` agent (mode `inbox`, then `send`): read new job emails, save drafts (humanized), send replies the user approved. All Gmail access goes through this agent.
 4. Queue first (below), then normal discovery.
 5. Open hand-offs (`handoff-to-user`) for any account, code or CAPTCHA step. When the blocker is a missing company-site account, run `account-creator`; it hands the password, code or CAPTCHA to the user. Skip jobs with an open hand-off.
 6. At the end update the `runs` doc (`status: "done"`, `finishedAt`, `applied`, `blocked`, `queueHandled`, `emailsChecked`, `repliesSent`) and append lessons to memory.

@@ -38,3 +38,31 @@ def test_missing_pydantic_fails_closed(tmp_path):
     )
     r = subprocess.run([sys.executable, str(shim)], input='{"text":"x"}', capture_output=True, text=True)
     assert r.returncode == 2 and "pydantic is not installed" in r.stdout
+
+
+def test_migrate_plan_keeps_existing_and_asks_only_new(tmp_path):
+    import json, subprocess, sys
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_migrate.py"
+    def plan(frm, have):
+        return json.loads(subprocess.run([sys.executable, str(script), "plan", "--from", frm, "--have", have], capture_output=True, text=True, check=True).stdout)
+    old = plan("0.9.0", "platforms,applications,answers,profile")
+    asks = [s["id"] for s in old["steps"] if s["needs_user"]]
+    assert "schedule_doc" in asks and "dashboard" in [s["id"] for s in old["steps"]]
+    new = plan("0.11.0", "queue,inbox,memory,schedule,handoffs,runs")
+    assert not any(s["needs_user"] for s in new["steps"])
+    assert "never re-asked" in new["keep"]
+
+
+def test_migrate_notice_on_version_change(tmp_path, monkeypatch):
+    import subprocess, sys, os
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_migrate.py"
+    env = {**os.environ, "JOBHUNT_STATE_DIR": str(tmp_path)}
+    first = subprocess.run([sys.executable, str(script), "notice"], capture_output=True, text=True, env=env)
+    assert first.stdout.strip() == ""            # first sight is silent
+    (tmp_path / "version").write_text("0.1.0")
+    out = subprocess.run([sys.executable, str(script), "notice"], capture_output=True, text=True, env=env).stdout
+    assert "upgrade-plugin" in out
+    subprocess.run([sys.executable, str(script), "mark"], env=env, check=True)
+    assert subprocess.run([sys.executable, str(script), "notice"], capture_output=True, text=True, env=env).stdout.strip() == ""

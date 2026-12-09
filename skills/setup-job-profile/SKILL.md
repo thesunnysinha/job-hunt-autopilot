@@ -9,7 +9,7 @@ Save the interview result to the Job Hunt Control Panel database as `profile/mai
 
 ## Steps
 
-1. Read `profile/main` from the dashboard. If it has data, show a short summary and ask what to change. Do not overwrite silently.
+1. Read `profile/main` from the dashboard. If it has data, show a short summary and ask what to change. Do not overwrite silently. After a plugin update, ask only about fields the profile lacks that a new feature needs; never repeat answered questions.
 2. If no folder is connected, ask the user to connect one (Add folder in the Claude desktop app), then continue.
 3. Interview in at most two rounds using AskUserQuestion, then free text for numbers. Collect:
    - Name, email, phone, current city, LinkedIn URL, portfolio/GitHub
@@ -23,7 +23,7 @@ Save the interview result to the Job Hunt Control Panel database as `profile/mai
    - Deal-breakers (night shifts, US shifts, staffing agencies, unpaid trials)
 4. Write `profile/main` using the field list in `references/profile-template.md` (fields as strings). Save facts the user states as `stated` documents in `answers` where a form is likely to ask them. Never fill a field the user did not give; leave it empty.
 5. Tell the user the one rule that protects them: forms are answered only from this file. For any `unknown` item the apply skills skip the job or phrase around the gap honestly, and list it in the report.
-6. Offer to run `start-job-hunt` next.
+6. Run `setup-schedule` now: ask how often and for how long it should run, create the scheduled task and confirm it. Setup is not done until a schedule exists or the user chose to run only on request. Then offer to run one pass now with `run-pipeline`.
 
 ## Rules
 

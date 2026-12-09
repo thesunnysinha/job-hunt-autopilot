@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Upgrade planner. Stdlib only.
+
+  jobhunt_migrate.py plan --from <version|none> [--have collection,collection,...]
+  jobhunt_migrate.py notice            (SessionStart hook: tells Claude when the plugin changed)
+  jobhunt_migrate.py mark              (record the current version as handled on this machine)
+
+`plan` lists only what an existing user is missing since their version. Steps are idempotent, and only
+steps with needs_user=true may produce a question; everything the user already answered is kept.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# (version introduced, id, description, collection that proves it exists, ask the user?, question)
+MIGRATIONS = [
+    ("0.10.0", "queue", "Job queue section and queue collection", "queue", False, ""),
+    ("0.11.0", "inbox_memory_handoffs", "Inbox, memory, hand-offs and run history collections", "memory", False, ""),
+    ("0.11.0", "schedule_doc", "Schedule document the panel timer reads", "schedule", True,
+     "How often and for how long should the hunt run? (setup-schedule)"),
+    ("0.12.0", "accounts_sync", "Accounts collection and Platform sync data", "accounts", False, ""),
+    ("0.12.0", "dashboard", "Republish the newest panel design over the same link", "", False, ""),
+    ("0.12.1", "schedule_required", "A schedule is required unless the user chose none", "schedule", True,
+     "Schedule not set: ask how often and for how long (setup-schedule)"),
+]
+
+
+def vt(v: str) -> tuple[int, ...]:
+    try:
+        return tuple(int(x) for x in v.split("."))
+    except ValueError:
+        return (0,)
+
+
+def current_version() -> str:
+    return json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())["version"]
+
+
+def plan(frm: str, have: set[str]) -> dict:
+    cur = current_version()
+    base = vt(frm) if frm and frm != "none" else (0,)
+    steps = []
+    for ver, sid, desc, coll, ask, question in MIGRATIONS:
+        if vt(ver) <= base and (not coll or coll in have):
+            continue
+        if coll and coll in have and sid != "dashboard":
+            continue
+        steps.append({"id": sid, "since": ver, "do": desc, "needs_user": ask, "question": question if ask else ""})
+    if base < vt(cur) and not any(s["id"] == "dashboard" for s in steps):
+        steps.append({"id": "dashboard", "since": cur, "do": "Republish the newest panel design over the same link", "needs_user": False, "question": ""})
+    return {"from": frm, "to": cur, "steps": steps, "keep": "profile, answers, applications, queue, platforms and logins are never re-asked or overwritten"}
+
+
+def state_file() -> Path:
+    base = os.environ.get("JOBHUNT_STATE_DIR")
+    return (Path(base) if base else Path.home() / ".claude" / "job-hunt-autopilot") / "version"
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("plan")
+    p.add_argument("--from", dest="frm", default="none")
+    p.add_argument("--have", default="")
+    sub.add_parser("notice")
+    sub.add_parser("mark")
+    a = ap.parse_args(argv)
+    if a.cmd == "plan":
+        print(json.dumps(plan(a.frm, {x for x in a.have.split(",") if x}), indent=2))
+        return 0
+    if a.cmd == "mark":
+        f = state_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(current_version())
+        return 0
+    cur = current_version()
+    try:
+        seen = state_file().read_text().strip()
+    except OSError:
+        seen = ""
+        f = state_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(cur)  # first sight on this machine: remember it so the next update is noticed
+    if seen and seen != cur:
+        msg = (f"job-hunt-autopilot was updated from {seen} to {cur}. Before other job-hunt work, run the upgrade-plugin skill. "
+               "Continue on top of the existing panel and profile: do not repeat setup questions the user already answered; ask only about new things.")
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": msg}}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
