@@ -1,6 +1,15 @@
 # Changelog
 
-Keep a Changelog format. Newest first.
+Keep a Changelog format. Newest first. Add entries under Unreleased as you work; `python3 scripts/release.py <patch|minor|major>` turns them into a dated release and bumps the version.
+
+## [Unreleased]
+
+## [0.16.0] - 2026-12-09
+
+### Added
+- `scripts/release.py`: one command to cut a release. It bumps `version` in `plugin.json`, dates the Unreleased entries as the new release and prints the commit and tag commands.
+- Version and changelog are kept in step: `validate.py` and a test fail if `plugin.json` and the newest changelog release disagree, if Unreleased is missing, or if releases are out of order.
+- The panel sidebar shows the plugin version it was last upgraded to.
 
 ## [0.15.0]
 
@@ -68,8 +77,6 @@ Keep a Changelog format. Newest first.
 - `avoid_ats` rule in the fit gate (for example skip PyjamaHR jobs).
 - Answer gate handles dropdown options and requires a stated fact for choice and text answers.
 - Dashboard tests and validator checks (structure, self-contained, JS parses).
-
-## [Unreleased]
 
 ## [0.8.0]
 ### Added

@@ -42,6 +42,26 @@ for agent in sorted((root / "agents").glob("*.md")) if (root / "agents").is_dir(
     if not m or m.group(1).strip() != agent.stem:
         errors.append(f"agents/{agent.name}: frontmatter name must match file name")
 
+# Version and changelog stay in step: plugin.json is the source of truth, CHANGELOG.md has one section per release.
+try:
+    ver = meta.get("version", "")
+    log = (root / "CHANGELOG.md").read_text()
+    heads = re.findall(r"^## \[([^\]]+)\]", log, re.M)
+    releases = [h for h in heads if h != "Unreleased"]
+    tup = lambda v: tuple(int(x) for x in v.split("."))
+    if not heads or heads[0] not in ("Unreleased", ver):
+        errors.append("CHANGELOG.md: top section must be [Unreleased] or the current version")
+    if "Unreleased" not in heads:
+        errors.append("CHANGELOG.md: missing [Unreleased] section")
+    if ver and ver not in releases:
+        errors.append(f"CHANGELOG.md: no section for plugin.json version {ver}")
+    if releases and ver and tup(releases[0]) != tup(ver):
+        errors.append(f"CHANGELOG.md: newest release {releases[0]} does not match plugin.json version {ver}")
+    if any(tup(a) <= tup(b) for a, b in zip(releases, releases[1:])):
+        errors.append("CHANGELOG.md: releases must be newest first with no duplicates")
+except (OSError, ValueError) as e:
+    errors.append(f"CHANGELOG.md unreadable or malformed: {e}")
+
 hooks = root / "hooks" / "hooks.json"
 if hooks.exists():
     try:

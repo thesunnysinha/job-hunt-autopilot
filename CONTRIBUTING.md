@@ -30,5 +30,5 @@ Thanks for helping other job seekers. This plugin is instructions (skills) plus 
 ## Pull requests
 
 - One change per PR. Fill in the PR template.
-- Bump `CHANGELOG.md` under Unreleased. Maintainers bump `version` in `.claude-plugin/plugin.json` for every release; installed copies only update when it changes.
+- Bump `CHANGELOG.md` under Unreleased. Add a line under `## [Unreleased]` in `CHANGELOG.md` for every user or API visible change. Maintainers cut a release with `python3 scripts/release.py <patch|minor|major>`, which bumps `version` in `.claude-plugin/plugin.json` (the single source of truth; installed copies only update when it changes), dates the changelog section, and prints the commit and tag commands. `scripts/validate.py` fails if the version and changelog disagree.
 - Be kind in review. See `CODE_OF_CONDUCT.md`.
