@@ -4,6 +4,14 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-09
+
+### Added
+- `platform-syncer` agent: platform sync now runs at the start of every run, scheduled or manual, before any lane, in its own browser tab. Every enabled platform must get a fresh result or the run reports "sync not run".
+
+### Changed
+- Platform sync is no longer "once a day"; the scheduled task prompt names it explicitly.
+
 ## [0.19.0] - 2026-12-09
 
 ### Added

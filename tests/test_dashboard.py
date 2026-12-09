@@ -132,3 +132,13 @@ def test_mail_opportunity_team_flow():
     for n in ("Found in your email", 'listen(db,"leads","leads")', "applyLinks", "opportunity:"):
         assert n in html, n
     assert "never opens an apply link" in (root / "agents/gmail-handler.md").read_text() or "never open an apply link" in (root / "agents/gmail-handler.md").read_text()
+
+
+def test_platform_syncer_runs_every_run():
+    root = Path(__file__).resolve().parent.parent
+    agent = (root / "agents/platform-syncer.md").read_text()
+    for n in ("every run", "own browser tab", "sync` gate", "not_checked", "Read only"):
+        assert n in agent, n
+    pipe = (root / "skills/run-pipeline/SKILL.md").read_text()
+    assert "`platform-syncer` agent, on every run" in pipe and "syncRan" in pipe and "once a day" not in pipe.split("## Every run")[1].split("## Parallel")[0].replace('never "once a day"', "")
+    assert "once a day" not in (root / "skills/sync-platforms/SKILL.md").read_text()

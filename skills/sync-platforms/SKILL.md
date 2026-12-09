@@ -5,13 +5,15 @@ description: Checks that every enabled hiring platform matches the user's base p
 
 # Platform sync
 
+The `platform-syncer` agent runs this skill at the start of every run (scheduled and manual). Run it directly only when the user asks to sync now.
+
 Goal: the user's profile on every platform says the same true things as the base profile and base resume, and anything Claude cannot fix is shown on the panel under Platform sync and Needs attention.
 
 ## Source of truth
 
 Panel `profile/main` and the base resume (`baseResumeFileId`). Never infer facts from what a site shows. If the site differs, the site is out of date, not the profile.
 
-## Per platform (logged in, enabled), once a day at most
+## Per platform (logged in, enabled), on every run
 
 Read only. Open the user's own profile page and compare these eight items:
 

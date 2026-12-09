@@ -9,6 +9,7 @@ Prefer `run-pipeline` (multi-agent, staged, resumable) when subagents are availa
 
 Platforms are not hardcoded. The user adds, edits and disables them in the control panel.
 
+> Every run starts with the `platform-syncer` agent (or the `sync-platforms` skill without subagents), before applying.
 > For several platforms, prefer `run-pipeline`: it runs one lane per platform in parallel. This skill is the one-at-a-time fallback.
 > Before the first step, run `upgrade-plugin` if the panel version is older than the plugin. Never re-ask setup questions the panel already answers.
 
