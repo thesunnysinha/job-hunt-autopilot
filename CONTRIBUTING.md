@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping other job seekers. This plugin is instructions (skills) plus one dashboard page. There is no build step.
+Thanks for helping other job seekers. This plugin is instructions (skills) plus one dashboard page. GitHub Actions builds the installable ZIPs from the tagged commit.
 
 ## What to contribute
 
@@ -23,9 +23,13 @@ Thanks for helping other job seekers. This plugin is instructions (skills) plus 
 ## How to test
 
 1. Run `pip install -r requirements.txt`, then `python3 scripts/validate.py` (must print `OK`) and `python3 -m pytest -q tests` and `claude plugin validate --strict .`.
-2. Zip the plugin (`zip -r job-hunt-autopilot.plugin . -x ".git/*"`) and install it in your Claude desktop app.
+2. Commit your changes, then run `python scripts/package_plugins.py dist/plugins`. Install the Claude ZIP in Claude Desktop or extract the Codex ZIP and add it as a local marketplace.
 3. Run `setup-dashboard`, then `run-platforms` on a throwaway search with one platform enabled.
 4. In your PR, say which platform and flow you tested and what the report showed. Do not paste screenshots or a panel link that show your own data.
+
+## Publish packages
+
+Push the release tag after the release commit is on `main`. The validation workflow checks the tag against both plugin manifests. When checks pass, it publishes the two ZIPs on GitHub Releases. To inspect a build before tagging, download the `plugin-packages` artifact from the validation run.
 
 ## Pull requests
 

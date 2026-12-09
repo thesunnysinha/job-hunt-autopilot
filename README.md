@@ -4,7 +4,31 @@
 
 Applies to jobs for you on any job platform you list, then reports every application and screening answer. A private Job Hunt Control Panel shows what needs you.
 
-Use the [Codex desktop setup](docs/CODEX.md) to run the plugin with a private ChatGPT Site.
+## Install
+
+Download the package for your app from [GitHub Releases](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest).
+
+### Claude
+
+In Claude Desktop, open **Customize ? Plugins ? Add ? Upload plugin** and select [job-hunt-autopilot-claude.zip](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest/download/job-hunt-autopilot-claude.zip). Run the job hunt from Cowork with a local folder connected.
+
+For Claude Code, extract the same ZIP and run these commands from the directory containing the extracted folder:
+
+```bash
+claude plugin marketplace add ./job-hunt-autopilot-claude
+claude plugin install job-hunt-autopilot@job-hunt-autopilot-marketplace
+```
+
+### Codex
+
+Download and extract [job-hunt-autopilot-codex.zip](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest/download/job-hunt-autopilot-codex.zip). From the directory containing the extracted folder, add it as a marketplace and install the plugin:
+
+```bash
+codex plugin marketplace add ./job-hunt-autopilot-codex
+codex plugin add job-hunt-autopilot@job-hunt-autopilot-marketplace
+```
+
+Open the extracted folder as a local project in Codex, review the plugin's hook, and follow the [Codex setup guide](docs/CODEX.md) to connect your private Site. The Codex preview stops before submitting applications.
 
 ## Skills
 
@@ -43,21 +67,6 @@ Use the [Codex desktop setup](docs/CODEX.md) to run the plugin with a private Ch
 - Claude desktop app open on your computer, with a folder connected.
 - You signed in to each job site in the built-in browser. Claude never types passwords or solves CAPTCHAs.
 - Resume uploads are not possible from the built-in browser; keep your resume already uploaded on each site, or let `browser-fallback` use Playwright for it.
-- Install (the repo is its own marketplace). In a terminal:
-
-  ```bash
-  claude plugin marketplace add thesunnysinha/job-hunt-autopilot
-  claude plugin install job-hunt-autopilot@job-hunt-autopilot-marketplace
-  ```
-
-  Or inside Claude Code:
-
-  ```
-  /plugin marketplace add thesunnysinha/job-hunt-autopilot
-  /plugin install job-hunt-autopilot@job-hunt-autopilot-marketplace
-  ```
-
-  The repo is private right now, so Claude Code must be signed in to GitHub with access to it.
 - Python 3.10+. pydantic installs itself on session start (hook); without it the gates fall back to a manual checklist.
 - Optional: Node.js, so the bundled Playwright and Chrome DevTools MCP servers can start. They use their own browser profile, so sign in there once.
 

@@ -4,6 +4,9 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+- GitHub releases publish installable ZIPs for Claude and Codex. The README shows how to install either package.
+
 ## [0.21.0] - 2026-12-10
 
 ### Added

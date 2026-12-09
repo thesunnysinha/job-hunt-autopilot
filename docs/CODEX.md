@@ -1,6 +1,6 @@
 # Job Hunt Autopilot in Codex desktop
 
-Install from this checkout's local marketplace in the ChatGPT desktop app under **Codex → Plugins**. Use the Job Hunt Autopilot source, enable the plugin, review and trust its PreToolUse hook, then open a Local chat in the repository root. The Claude installation and its panel can continue using the same repo. Keep just one host's submission scheduler active.
+Download the Codex package using the [install instructions](../README.md#codex), then install from the extracted folder's marketplace in the ChatGPT desktop app under **Codex → Plugins**. Use the Job Hunt Autopilot source, enable the plugin, review and trust its PreToolUse hook, then open a Local chat in the repository root. The Claude installation and its panel can continue using the same repo. Keep just one host's submission scheduler active.
 
 ## Deploy the Codex panel
 
@@ -28,7 +28,7 @@ Export each document's original ID and data. Include all pages. Omit claims, ver
 
 ## Verify and run
 
-- Run `python -m pytest -q`, `python scripts/validate.py`, and `node --experimental-sqlite --test codex-site/worker.test.mjs`.
+- From a source checkout, run `python -m pytest -q`, `python scripts/validate.py`, and `node --experimental-sqlite --test codex-site/worker.test.mjs`.
 - Invoke **job-hunt-setup** followed by **job-hunt-pilot** from a local Codex workspace. Sign in to LinkedIn yourself. The pilot prepares one application and stops before submission.
 - Verify each additional board and the Gmail, Drive and Sheets connections from the same local project before relying on live runs. Use **job-hunt-run** for a manual preview. Codex prepares applications and records outcomes in this release. Submit applications and send replies yourself. Keep the same browser session across steps, and stop any item requiring a login, password, code or CAPTCHA.
 - Enable recurring runs with **job-hunt-schedule** only after a scheduled dry run confirms desktop browser access and Site write-back. Manage the task in **Codex Scheduled**. The Site shows its last saved state and run history. Before moving live submission from one host to the other, pause the old scheduler and import its latest history. Resolve any uncertain submissions before resuming.
