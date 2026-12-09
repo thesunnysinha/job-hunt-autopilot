@@ -67,3 +67,11 @@ def test_hooks_and_new_skills_exist():
         assert (root / skill / "SKILL.md").is_file(), skill
     hooks = (root.parent / "hooks" / "hooks.json").read_text()
     assert "PreToolUse" in hooks and "guard.py" in hooks
+
+
+def test_sync_accounts_and_palette_wired():
+    html = (Path(__file__).resolve().parent.parent / "skills/setup-dashboard/references/dashboard.html").read_text()
+    for needle in ("syncView", "accountsView", 'listen(db,"accounts"', "syncTodo", 'id="cmd"', "toggleTheme"):
+        assert needle in html, needle
+    assert (Path(__file__).resolve().parent.parent / "skills/sync-platforms/SKILL.md").is_file()
+    assert (Path(__file__).resolve().parent.parent / "agents/account-creator.md").is_file()

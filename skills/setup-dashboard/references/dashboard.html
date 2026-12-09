@@ -9,8 +9,8 @@
 /* Layout idea: fixed left sidebar with grouped sections, a content column of cards, charts built from one status palette. */
 :root{
   color-scheme:light;
-  --bg:#f3f5f8;--surface:#ffffff;--ink:#16202c;--mute:#5b6676;--line:#e0e5ec;--soft:#f6f8fb;
-  --accent:#257de0;--accent-bg:#e7f1fd;--btnink:#ffffff;
+  --bg:#f6f7fb;--line:#e6e9f1;--surface:#ffffff;--ink:#16202c;--mute:#5b6676;--line:#e0e5ec;--soft:#f6f8fb;
+  --accent:#4f46e5;--accent-bg:#eceeff;--btnink:#ffffff;
   --applied:#257de0;--attn:#f47230;--skip:#9aa4b2;
   --ok:#0b7a35;--okbg:#e2f5e9;--warn:#9a5a00;--warnbg:#fdf0d6;--bad:#b3261e;--badbg:#fde8e6;--idle:#4a5565;--idlebg:#eaedf2;
   --shadow:0 1px 2px rgba(20,30,50,.06);
@@ -18,15 +18,15 @@
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   color-scheme:dark;
-  --bg:#12171d;--surface:#1b222b;--ink:#e8ecf1;--mute:#9aa6b5;--line:#2c3541;--soft:#222a35;
-  --accent:#6fb0ff;--accent-bg:#1d3149;--btnink:#0b1220;
+  --bg:#0c1018;--surface:#141a26;--ink:#e8ecf1;--mute:#9aa6b5;--line:#2c3541;--soft:#222a35;
+  --accent:#8b93ff;--accent-bg:#20254a;--btnink:#0b1220;
   --applied:#338ced;--attn:#e76624;--skip:#6d7886;
   --ok:#5fd18b;--okbg:#173424;--warn:#f0b35a;--warnbg:#3b2f17;--bad:#ff8a7d;--badbg:#431f1b;--idle:#b6bfcb;--idlebg:#2a323d;
   --shadow:none}}
 :root[data-theme="dark"]{
   color-scheme:dark;
-  --bg:#12171d;--surface:#1b222b;--ink:#e8ecf1;--mute:#9aa6b5;--line:#2c3541;--soft:#222a35;
-  --accent:#6fb0ff;--accent-bg:#1d3149;--btnink:#0b1220;
+  --bg:#0c1018;--surface:#141a26;--ink:#e8ecf1;--mute:#9aa6b5;--line:#2c3541;--soft:#222a35;
+  --accent:#8b93ff;--accent-bg:#20254a;--btnink:#0b1220;
   --applied:#338ced;--attn:#e76624;--skip:#6d7886;
   --ok:#5fd18b;--okbg:#173424;--warn:#f0b35a;--warnbg:#3b2f17;--bad:#ff8a7d;--badbg:#431f1b;--idle:#b6bfcb;--idlebg:#2a323d;
   --shadow:none}
@@ -145,22 +145,92 @@ fieldset{border:0;margin:0;padding:0}
   .content{padding:16px 16px 48px}
   .g-2{grid-template-columns:1fr}
 }
+
+.chip.synced{background:var(--okbg);color:var(--ok)}.chip.stale{background:var(--warnbg);color:var(--warn)}.chip.manual{background:var(--badbg);color:var(--bad)}.chip.na{background:var(--idlebg);color:var(--idle);opacity:.7}
+/* Modern layer: depth, motion, focus rings. Motion is disabled by the reduced-motion rule above. */
+:root{--radius:16px;--ease:cubic-bezier(.2,.8,.2,1);--ring:0 0 0 4px color-mix(in srgb,var(--accent) 20%,transparent);--shadow:0 1px 2px rgba(15,23,42,.04),0 10px 28px -14px rgba(15,23,42,.18)}
+body{background:radial-gradient(900px 380px at 12% -8%,color-mix(in srgb,var(--accent) 11%,transparent),transparent 70%),var(--bg);background-attachment:fixed;letter-spacing:-.003em}
+::selection{background:var(--accent-bg);color:var(--accent)}
+h1{font-size:28px;font-weight:700;letter-spacing:-.025em}
+.sub{font-size:13.5px}
+.side{background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(14px)}
+.mark{background:linear-gradient(135deg,var(--accent),#9b6cf6);box-shadow:0 6px 16px -6px color-mix(in srgb,var(--accent) 70%,transparent)}
+.nav button{position:relative;transition:background .18s var(--ease),color .18s var(--ease),transform .18s var(--ease);border-radius:10px}
+.nav button:hover{transform:translateX(2px)}
+.nav button svg{transition:transform .25s var(--ease)}
+.nav button:hover svg{transform:scale(1.12) rotate(-4deg)}
+.nav button[aria-current=page]{background:linear-gradient(90deg,var(--accent-bg),transparent)}
+.nav button[aria-current=page]::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}
+.finder{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:10px;color:var(--mute);font-size:13px;cursor:pointer;background:var(--soft);transition:border-color .18s,box-shadow .18s}
+.finder:hover,.finder:focus-visible{border-color:var(--accent);box-shadow:var(--ring)}
+.finder kbd,.cmd kbd{margin-left:auto;font:11px var(--font);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:0 6px;background:var(--surface);color:var(--mute)}
+.themebtn{all:unset;cursor:pointer;margin-left:auto;padding:4px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;color:var(--mute)}
+.themebtn:hover{color:var(--ink);border-color:var(--accent)}
+.card{border-radius:var(--radius);transition:transform .25s var(--ease),box-shadow .25s var(--ease),border-color .25s}
+.kpi{position:relative;overflow:hidden}
+.kpi::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--accent),transparent 80%);opacity:.55}
+.kpi.alert::after{background:linear-gradient(90deg,var(--bad),transparent 80%)}
+.kpi:hover{transform:translateY(-3px);box-shadow:0 14px 30px -14px rgba(15,23,42,.28);border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.kpi b{font-size:32px;font-weight:700;letter-spacing:-.03em;margin-bottom:2px}
+.kpi span{font-weight:500}
+.row.card:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.btn{box-shadow:0 1px 0 rgba(255,255,255,.22) inset,0 6px 14px -6px color-mix(in srgb,var(--accent) 70%,transparent);font-weight:600;transition:transform .15s var(--ease),filter .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-1px);filter:brightness(1.07)}
+.btn:active{transform:translateY(0) scale(.97)}
+.btn.ghost,.btn.danger{box-shadow:none}
+.btn.ghost:hover,.btn.danger:hover{background:var(--soft);filter:none}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--accent);box-shadow:var(--ring);background:var(--surface)}
+input,select,textarea{transition:border-color .15s,box-shadow .15s,background .15s;border-radius:10px}
+.seg button{transition:background .15s,border-color .15s,color .15s,transform .15s}
+.seg button:hover{border-color:var(--accent);transform:translateY(-1px)}
+.chip{letter-spacing:.005em}
+.tbl{border-radius:var(--radius);box-shadow:var(--shadow)}
+th{position:sticky;top:0;text-transform:uppercase;letter-spacing:.05em;font-size:11px}
+tbody tr{transition:background .12s}
+tbody tr:hover{background:color-mix(in srgb,var(--accent-bg) 55%,transparent)}
+.drawer{animation:slide .32s var(--ease);box-shadow:-24px 0 60px -20px rgba(15,23,42,.35)}
+body:has(.drawer)::after{content:"";position:fixed;inset:0;background:rgba(10,14,25,.38);backdrop-filter:blur(2px);z-index:19;animation:fade .25s}
+#toast{animation:pop .3s var(--ease);box-shadow:0 12px 30px -10px rgba(0,0,0,.4);border-radius:12px}
+.enter>*{animation:rise .5s var(--ease) both}
+.enter>*:nth-child(2){animation-delay:.04s}.enter>*:nth-child(3){animation-delay:.08s}.enter>*:nth-child(4){animation-delay:.12s}.enter>*:nth-child(5){animation-delay:.16s}.enter>*:nth-child(n+6){animation-delay:.2s}
+.enter .kpi{animation:rise .5s var(--ease) both}
+.enter .track i,.enter .share i{transform-origin:left;animation:growx .8s var(--ease) both}
+.enter .chart rect{transform-box:fill-box;transform-origin:bottom;animation:growy .8s var(--ease) both}
+.dot.live{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 60%,transparent);animation:pulse 2.4s infinite}
+.cmd{position:fixed;inset:0;z-index:50;display:none;align-items:flex-start;justify-content:center;padding-top:14vh;background:rgba(10,14,25,.45);backdrop-filter:blur(4px)}
+.cmd.open{display:flex;animation:fade .15s}
+.cmd .box{width:min(560px,92vw);background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:0 30px 80px -20px rgba(0,0,0,.5);overflow:hidden;animation:pop .22s var(--ease)}
+.cmd input{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:16px 18px;font-size:16px;background:transparent;box-shadow:none!important}
+.cmd ul{list-style:none;margin:0;padding:6px;max-height:340px;overflow:auto}
+.cmd li{display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:10px;cursor:pointer}
+.cmd li small{margin-left:auto;color:var(--mute)}
+.cmd li[aria-selected=true]{background:var(--accent-bg);color:var(--accent)}
+.cmd .none{padding:18px;color:var(--mute);text-align:center}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes slide{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes growx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes growy{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes pulse{70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
 </style>
 </head>
 <body>
 <div class="app">
   <aside class="side" aria-label="Sections">
     <div class="brand"><div class="mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/></svg></div><div><b>Job Hunt</b><span>Control Panel</span></div></div>
+    <button class="finder" id="cmdbtn" type="button" aria-label="Search or jump to a section"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Jump to...<kbd>Ctrl K</kbd></button>
     <nav class="nav" id="nav"></nav>
-    <div class="conn"><span class="dot" id="dot"></span><span><span id="conn">Connecting to saved data...</span><br><b id="nextrun" style="color:var(--ink)"></b></span></div>
+    <div class="conn"><span class="dot" id="dot"></span><span><span id="conn">Connecting to saved data...</span><br><b id="nextrun" style="color:var(--ink)"></b></span><button class="themebtn" id="themebtn" type="button" aria-label="Switch light or dark theme">Theme</button></div>
   </aside>
   <main class="content" id="main"></main>
 </div>
+<div class="cmd" id="cmd" role="dialog" aria-modal="true" aria-label="Jump to a section"><div class="box"><input id="cmdq" type="text" placeholder="Jump to a section or action..." autocomplete="off" aria-label="Search sections"><ul id="cmdl" role="listbox"></ul></div></div>
 <div class="tip" id="tip" role="tooltip"></div>
 <div id="toast" role="status"></div>
 <script>
-const ICONS={memory:'<path d="M5 4h11l3 3v13H5z"/><path d="M8 11h8M8 15h6"/>',schedule:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',inbox:'<path d="M4 4h16v16H4z"/><path d="M4 14h5l1 2h4l1-2h5"/>',queue:'<path d="M4 6h16M4 12h10M4 18h6"/><path d="M18 15v6M15 18h6"/>',overview:'<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',attention:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>',applications:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',documents:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',platforms:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',answers:'<path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'};
-const GROUPS=[["Monitor",[["overview","Overview"],["attention","Needs attention"],["schedule","Schedule"]]],["Work",[["queue","Job queue"],["inbox","Inbox"],["applications","Applications"],["documents","Documents"]]],["Setup",[["platforms","Platforms"],["memory","Memory"],["answers","Answers"],["profile","Profile"]]]];
+const ICONS={sync:'<path d="M20 7a8 8 0 0 0-14-2L4 7"/><path d="M4 3v4h4"/><path d="M4 17a8 8 0 0 0 14 2l2-2"/><path d="M20 21v-4h-4"/>',accounts:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/>',memory:'<path d="M5 4h11l3 3v13H5z"/><path d="M8 11h8M8 15h6"/>',schedule:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',inbox:'<path d="M4 4h16v16H4z"/><path d="M4 14h5l1 2h4l1-2h5"/>',queue:'<path d="M4 6h16M4 12h10M4 18h6"/><path d="M18 15v6M15 18h6"/>',overview:'<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',attention:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>',applications:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',documents:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',platforms:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',answers:'<path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'};
+const GROUPS=[["Monitor",[["overview","Overview"],["attention","Needs attention"],["sync","Platform sync"],["schedule","Schedule"]]],["Work",[["queue","Job queue"],["inbox","Inbox"],["applications","Applications"],["accounts","Accounts"],["documents","Documents"]]],["Setup",[["platforms","Platforms"],["memory","Memory"],["answers","Answers"],["profile","Profile"]]]];
 const IDS=GROUPS.flatMap(g=>g[1].map(x=>x[0]));
 const PROFILE_GROUPS=[
  ["Identity",[["name","Name"],["email","Email"],["phone","Phone"],["city","City"],["linkedin","LinkedIn URL"]]],
@@ -171,7 +241,7 @@ const PROFILE_GROUPS=[
 ];
 const KNOWN=new Set(["updated",...PROFILE_GROUPS.flatMap(g=>g[1].map(f=>f[0]))]);
 const STATUS_LABEL={ok:"logged in",login_required:"login required",failed:"failed",unknown:"unchecked",applied:"applied",blocked:"blocked",skipped:"skipped",resolved:"resolved",stated:"stated",estimate:"estimate",pending:"queued",in_progress:"in progress",proposed:"draft ready",approved:"approved",rejected:"rejected",sent:"sent",none:"no reply needed"};
-const S={platforms:[],apps:[],answers:[],queue:[],mem:{},inbox:[],handoffs:[],runs:[],sched:{},trig:null,selMail:null,profile:{},profileExists:false,tab:"overview",ready:{},f:{status:"all",platform:"all",q:""},sel:null,dbh:null,demo:false,tableView:false};
+const S={platforms:[],apps:[],answers:[],queue:[],mem:{},inbox:[],handoffs:[],accounts:[],runs:[],sched:{},trig:null,selMail:null,profile:{},profileExists:false,tab:"overview",ready:{},f:{status:"all",platform:"all",q:""},sel:null,dbh:null,demo:false,tableView:false};
 let toastT,pendingDel=null;
 const $=id=>document.getElementById(id);
 function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>t.style.display="none",2500)}
@@ -196,7 +266,7 @@ function tipOn(el,lines){const tip=$("tip");const show=e=>{tip.replaceChildren(.
 /* derived data */
 function lastDays(n){const out=[];const now=new Date();for(let i=n-1;i>=0;i--){const d=new Date(now.getTime()-i*864e5);out.push(d.toISOString().slice(0,10))}return out}
 function counts(){const c={applied:0,attn:0,skipped:0,resolved:0,retries:0,tailored:0};S.apps.forEach(a=>{if(a.status==="applied")c.applied++;else if(isAttn(a))c.attn++;else if(a.status==="skipped")c.skipped++;else if(a.status==="resolved")c.resolved++;c.retries+=Number(a.retries)||0;if(a.resumeFile)c.tailored++});return c}
-function attention(){const bad=S.platforms.filter(p=>p.enabled!==false&&(p.loginStatus==="login_required"||p.loginStatus==="failed"));const jobs=S.apps.filter(isAttn);const hand=S.handoffs.filter(x=>x.status!=="done");return{bad,jobs,hand,n:bad.length+jobs.length+hand.length}}
+function attention(){const bad=S.platforms.filter(p=>p.enabled!==false&&(p.loginStatus==="login_required"||p.loginStatus==="failed"));const jobs=S.apps.filter(isAttn);const hand=S.handoffs.filter(x=>x.status!=="done");const sync=syncTodo();return{bad,jobs,hand,sync,n:bad.length+jobs.length+hand.length+sync.length}}
 
 /* charts */
 function dailyChart(){const days=lastDays(14);const by={};days.forEach(d=>by[d]={applied:0,attn:0,skipped:0});S.apps.forEach(a=>{const d=day(a);if(!by[d])return;if(a.status==="applied")by[d].applied++;else if(isAttn(a))by[d].attn++;else if(a.status==="skipped")by[d].skipped++});
@@ -239,6 +309,7 @@ return h("div",{class:"card row"},h("div",{class:"sev bad"}),h("div",{class:"gro
 function attentionView(){const at=attention();const v=[h("p",{class:"help"},"Everything here needs you or needs a decision. Log in on the platform yourself, then press Mark logged in. Claude never types your passwords or solves CAPTCHAs.")];
 if(!at.n)v.push(h("div",{class:"card empty"},"Nothing needs attention."));
 at.hand.forEach(x=>v.push(handoffCard(x)));
+at.sync.slice(0,6).forEach(t=>v.push(h("div",{class:"card row"},h("div",{class:"sev"}),h("div",{class:"grow"},h("b",{},t.platform.name+": "+t.label),h("div",{class:"sub"},t.note||"Needs you")),h("button",{class:"btn ghost sm",onclick:()=>goTo("sync")},"Open platform sync"))));
 at.bad.forEach(p=>v.push(h("div",{class:"card row"},h("div",{class:"sev bad"}),h("div",{class:"grow"},h("div",{class:"row"},h("b",{class:"grow"},p.name),chip(p.loginStatus)),h("div",{class:"sub"},(p.lastError||"Sign in required before applications can continue.")+"  Last checked: "+fmt(p.lastChecked)),h("div",{class:"row",style:"margin-top:8px"},link(p.loginUrl,"Open login page"),h("button",{class:"btn sm",onclick:()=>save("platforms",p.id,{loginStatus:"ok",lastError:"",lastChecked:new Date().toISOString()},true)},"Mark logged in"))))));
 at.jobs.forEach(a=>v.push(h("div",{class:"card row"},h("div",{class:"sev"}),h("div",{class:"grow"},h("div",{class:"row"},h("b",{class:"grow"},(a.company||"Unknown")+" - "+(a.role||"")),chip(a.status)),h("div",{class:"sub"},(a.platform||"")+"  "+(a.reason||"")),h("div",{class:"row",style:"margin-top:8px"},link(a.link,"Open application"),h("button",{class:"btn ghost sm",onclick:()=>{S.tab="applications";S.sel=a.id;location.hash="applications";render()}},"Details"),h("button",{class:"btn ghost sm",onclick:()=>save("applications",a.id,{status:"resolved"},true)},"Mark resolved"))))));
 return[h("div",{class:"stack"},v)]}
@@ -360,13 +431,49 @@ const read=()=>{const d={};for(const k in inputs){const [el,t]=inputs[k];if(t===
 return[h("div",{class:"stack"},h("p",{class:"help"},"The only source of facts for forms. Leave a field empty if you do not want it answered; Claude then skips it or phrases around it instead of guessing."),groups,h("div",{},h("button",{class:"btn",onclick:async()=>{if(S.demo){toast("Sample data: changes are not saved");return}if(!S.dbh){toast("Saving is not available right now");return}try{const ref=S.dbh.collection("profile").doc("main");const d=read();S.profileExists?await ref.update(d):await ref.set(d);toast("Saved")}catch(e){toast("Could not save")}}},"Save profile")))]}
 
 /* shell */
-const VIEWS={memory:memoryView,schedule:scheduleView,inbox:inboxView,queue:queueView,overview,attention:attentionView,applications:applicationsView,documents:documentsView,platforms:platformsView,answers:answersView,profile:profileView};
-const TITLES={overview:"Overview",attention:"Needs attention",queue:"Job queue",memory:"Memory",schedule:"Schedule",inbox:"Inbox",applications:"Applications",documents:"Documents",platforms:"Platforms",answers:"Answers",profile:"Profile"};
-function nav(){const n=$("nav");const at=attention().n;n.replaceChildren(...GROUPS.flatMap(([g,items])=>[h("div",{class:"grp"},g),...items.map(([id,l])=>h("button",{"aria-current":S.tab===id?"page":null,onclick:()=>{S.tab=id;S.sel=null;S.selMail=null;location.hash=id;render()}},h("span",{},(()=>{const s=svg("svg",{viewBox:"0 0 24 24","aria-hidden":"true"});s.innerHTML=ICONS[id];return s})()),l,id==="attention"&&at?h("span",{class:"badge"},at):null,id==="queue"&&S.queue.filter(q=>q.status==="pending").length?h("span",{class:"badge",style:"background:var(--accent)"},S.queue.filter(q=>q.status==="pending").length):null))]))}
+const ACCT_LABEL={needs_user:"Needs you",verify_pending:"Enter the emailed code",created:"Created",verified:"Verified",exists:"Already exists",blocked:"Blocked"};
+function accountsView(){const rows=[...S.accounts].sort((a,b)=>String(b.updatedAt||b.createdAt||"").localeCompare(String(a.updatedAt||a.createdAt||"")));
+const open=rows.filter(a=>a.status==="needs_user"||a.status==="verify_pending").length;
+const table=rows.length?h("div",{class:"tbl"},h("table",{},h("thead",{},h("tr",{},["Company","Site","Email used","Status","Note","Updated",""].map(x=>h("th",{},x)))),h("tbody",{},rows.map(a=>h("tr",{},h("td",{},a.company||""),h("td",{},link(a.url,a.domain||a.url)||a.domain||""),h("td",{},a.email||""),h("td",{},chip(ACCT_LABEL[a.status]||a.status||"")),h("td",{},a.note||""),h("td",{},String(a.updatedAt||a.createdAt||"").slice(0,10)),h("td",{},h("button",{class:"btn danger sm",onclick:()=>{if(confirmDel(a.id))del("accounts",a.id)}},"Remove"))))))):h("div",{class:"card empty"},"No accounts yet. When an application needs a company-site account, Claude prepares it and hands you the password, code or CAPTCHA step.");
+return[h("div",{class:"stack"},h("p",{class:"help"},open+" waiting on you. Claude fills only your profile details after you approve a site in chat. It never types passwords or codes, and never stores them here."),table)]}
+const SYNC_ITEMS=[["login","Login"],["resume","Resume"],["headline","Headline"],["summary","Summary"],["skills","Skills"],["experience","Experience"],["preferences","Pay and notice"],["contact","Contact"]];
+const SYNC_LABEL={synced:"In sync",stale:"Out of date",manual:"Needs you",unknown:"Not checked",na:"Not on site"};
+function syncMap(p){const m={};((p.sync&&p.sync.items)||[]).forEach(i=>{m[i.key]=i});return m}
+function syncTodo(){const out=[];S.platforms.filter(p=>p.enabled!==false).forEach(p=>{const m=syncMap(p);SYNC_ITEMS.forEach(([k,l])=>{const i=m[k];if(i&&(i.state==="manual"||i.state==="stale"))out.push({platform:p,key:k,label:l,state:i.state,note:i.note})})});return out}
+async function confirmSync(p,key){const items=((p.sync&&p.sync.items)||[]).map(i=>i.key===key?{...i,state:"synced",evidence:"Confirmed by you in the panel",note:""}:i);await save("platforms",p.id,{sync:{...(p.sync||{}),items,checkedAt:new Date().toISOString()}},true)}
+function syncView(){const ps=S.platforms.filter(p=>p.enabled!==false);const todo=syncTodo();
+const full=ps.filter(p=>SYNC_ITEMS.every(([k])=>{const i=syncMap(p)[k];return i&&(i.state==="synced"||i.state==="na")})).length;
+const unchecked=ps.filter(p=>!(p.sync&&p.sync.items&&p.sync.items.length)).length;
+const kp=[kpi("Fully in sync",full+" of "+ps.length,"every item matches your profile"),kpi("Needs you",todo.filter(t=>t.state==="manual").length,"only you can do these",todo.some(t=>t.state==="manual")),kpi("Out of date",todo.filter(t=>t.state==="stale").length,"Claude can fix with your approval"),kpi("Not checked yet",unchecked,"checked on the next run")];
+const cell=(p,k)=>{const i=syncMap(p)[k];const st=i?i.state:"unknown";const tip=(SYNC_LABEL[st]||st)+(i&&(i.note||i.evidence)?": "+(i.note||i.evidence):"");return h("td",{},h("span",{class:"chip "+st,title:tip},SYNC_LABEL[st]||st))};
+const matrix=ps.length?h("div",{class:"tbl"},h("table",{},h("thead",{},h("tr",{},[h("th",{},"Platform"),...SYNC_ITEMS.map(([,l])=>h("th",{},l)),h("th",{},"Checked")])),h("tbody",{},ps.map(p=>h("tr",{},h("td",{},h("b",{},p.name)),...SYNC_ITEMS.map(([k])=>cell(p,k)),h("td",{},p.sync&&p.sync.checkedAt?String(p.sync.checkedAt).slice(0,10):"never"))))) ):h("div",{class:"card empty"},"No platforms yet. Add one under Platforms.");
+const list=todo.length?h("div",{class:"card"},h("h2",{},"What needs doing"),h("p",{class:"help"},"Do the step on the site, then press I did it. Claude re-checks on the next run."),h("div",{class:"list"},todo.map(t=>h("div",{class:"item"},h("div",{class:"sev"+(t.state==="manual"?" bad":"")}),h("div",{class:"t"},h("b",{},t.platform.name+": "+t.label),h("span",{class:"sub"},t.note||(t.state==="manual"?"Only you can do this.":"Differs from your profile."))),link(t.platform.loginUrl,"Open site"),h("button",{class:"btn sm",onclick:()=>confirmSync(t.platform,t.key)},"I did it"))))):h("div",{class:"card empty"},ps.length&&!unchecked?"Everything checked is in sync.":"Nothing to do yet.");
+return[h("div",{class:"grid g-kpi"},...kp),h("div",{class:"row"},...Object.entries(SYNC_LABEL).map(([k,l])=>h("span",{class:"chip "+k},l))),matrix,list]}
+const VIEWS={sync:syncView,memory:memoryView,schedule:scheduleView,inbox:inboxView,queue:queueView,overview,attention:attentionView,applications:applicationsView,accounts:accountsView,documents:documentsView,platforms:platformsView,answers:answersView,profile:profileView};
+const TITLES={sync:"Platform sync",overview:"Overview",attention:"Needs attention",queue:"Job queue",memory:"Memory",schedule:"Schedule",inbox:"Inbox",applications:"Applications",accounts:"Accounts",documents:"Documents",platforms:"Platforms",answers:"Answers",profile:"Profile"};
+function nav(){const n=$("nav");const at=attention().n;n.replaceChildren(...GROUPS.flatMap(([g,items])=>[h("div",{class:"grp"},g),...items.map(([id,l])=>h("button",{"aria-current":S.tab===id?"page":null,onclick:()=>{S.anim=true;S.tab=id;S.sel=null;S.selMail=null;location.hash=id;render()}},h("span",{},(()=>{const s=svg("svg",{viewBox:"0 0 24 24","aria-hidden":"true"});s.innerHTML=ICONS[id];return s})()),l,id==="attention"&&at?h("span",{class:"badge"},at):null,id==="queue"&&S.queue.filter(q=>q.status==="pending").length?h("span",{class:"badge",style:"background:var(--accent)"},S.queue.filter(q=>q.status==="pending").length):null))]))}
 function renderBody(){const m=$("main");const keepId=document.activeElement&&document.activeElement.id,keepVal=document.activeElement&&document.activeElement.value;
-const sub={overview:"Everything the hunt has done, at a glance.",attention:"Items that need you.",memory:"Lessons every run reads first and adds to. You can edit it.",schedule:"When the hunt runs, a live timer to the next run, and run history.",inbox:"Recent job emails, interview times and suggested replies. Nothing is sent until you approve it.",queue:"Paste job links here. The next run applies to these first.",applications:"Every job the hunt has touched. Select a row for details.",documents:"Tailored resumes, cover letters and the tracker.",platforms:"Where Claude searches and applies.",answers:"Reusable screening answers.",profile:"Facts, targets and automation settings."}[S.tab];
-m.replaceChildren(...[S.demo?h("div",{class:"banner"},"Sample data. Nothing here is saved."):null,h("div",{class:"top"},h("div",{},h("h1",{},TITLES[S.tab]),h("div",{class:"sub"},sub))),...(VIEWS[S.tab]||overview)().flat()].filter(Boolean));
+const sub={sync:"Is each site up to date with your base profile? Anything only you can do is listed here.",overview:"Everything the hunt has done, at a glance.",attention:"Items that need you.",memory:"Lessons every run reads first and adds to. You can edit it.",schedule:"When the hunt runs, a live timer to the next run, and run history.",inbox:"Recent job emails, interview times and suggested replies. Nothing is sent until you approve it.",queue:"Paste job links here. The next run applies to these first.",applications:"Every job the hunt has touched. Select a row for details.",documents:"Tailored resumes, cover letters and the tracker.",platforms:"Where Claude searches and applies.",answers:"Reusable screening answers.",profile:"Facts, targets and automation settings."}[S.tab];
+m.classList.toggle("enter",!!S.anim);m.replaceChildren(...[S.demo?h("div",{class:"banner"},"Sample data. Nothing here is saved."):null,h("div",{class:"top"},h("div",{},h("h1",{},TITLES[S.tab]),h("div",{class:"sub"},sub))),...(VIEWS[S.tab]||overview)().flat()].filter(Boolean));
+if(S.anim){countUp(m);S.anim=false}
 if(keepId&&["appq"].includes(keepId)){const i=$(keepId);if(i){i.focus();try{i.setSelectionRange(keepVal.length,keepVal.length)}catch(e){}}}}
+function countUp(root){root.querySelectorAll(".kpi b").forEach(b=>{const t=b.textContent.trim();if(!/^\d+$/.test(t))return;const n=+t;if(n<2||matchMedia("(prefers-reduced-motion:reduce)").matches)return;const t0=performance.now();const step=now=>{const k=Math.min(1,(now-t0)/700);b.textContent=String(Math.round(n*(1-Math.pow(1-k,3))));if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)})}
+function toggleTheme(){const r=document.documentElement;const dark=r.dataset.theme?r.dataset.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;r.dataset.theme=dark?"light":"dark"}
+function goTo(id){S.anim=true;S.tab=id;S.sel=null;S.selMail=null;location.hash=id;render()}
+(function palette(){const el=document.getElementById("cmd"),q=document.getElementById("cmdq"),ul=document.getElementById("cmdl");let shown=[],idx=0;
+const all=()=>[...GROUPS.flatMap(([g,it])=>it.map(([id,l])=>({label:l,hint:g,run:()=>goTo(id)}))),{label:"Switch light or dark theme",hint:"Appearance",run:toggleTheme}];
+function draw(){const t=q.value.trim().toLowerCase();shown=all().filter(a=>!t||a.label.toLowerCase().includes(t)||a.hint.toLowerCase().includes(t));idx=Math.min(idx,Math.max(0,shown.length-1));
+ul.replaceChildren(...(shown.length?shown.map((a,i)=>{const li=document.createElement("li");li.setAttribute("role","option");li.setAttribute("aria-selected",String(i===idx));const b=document.createElement("span");b.textContent=a.label;const s=document.createElement("small");s.textContent=a.hint;li.append(b,s);li.onmousemove=()=>{if(idx!==i){idx=i;draw()}};li.onclick=()=>pick(i);return li}):[Object.assign(document.createElement("div"),{className:"none",textContent:"Nothing matches."})]))}
+function open(){el.classList.add("open");q.value="";idx=0;draw();q.focus()}
+function close(){el.classList.remove("open")}
+function pick(i){const a=shown[i];close();if(a)a.run()}
+document.getElementById("cmdbtn").onclick=open;document.getElementById("themebtn").onclick=toggleTheme;
+el.addEventListener("mousedown",e=>{if(e.target===el)close()});q.addEventListener("input",()=>{idx=0;draw()});
+addEventListener("keydown",e=>{const typing=/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName);
+if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();el.classList.contains("open")?close():open();return}
+if(el.classList.contains("open")){if(e.key==="Escape")close();else if(e.key==="ArrowDown"){e.preventDefault();idx=Math.min(shown.length-1,idx+1);draw()}else if(e.key==="ArrowUp"){e.preventDefault();idx=Math.max(0,idx-1);draw()}else if(e.key==="Enter"){e.preventDefault();pick(idx)}return}
+if(e.key==="Escape"&&(S.sel||S.selMail)){S.sel=null;S.selMail=null;render();return}
+if(e.key==="/"&&!typing){e.preventDefault();open()}})})();
 function render(){nav();renderBody()}
 addEventListener("keydown",e=>{if(e.key==="Escape"&&(S.sel||S.selMail)){S.sel=null;S.selMail=null;render()}});
 function status(text,live){$("conn").textContent=text;$("dot").className="dot"+(live?" live":"")}
@@ -375,12 +482,12 @@ db.collection(coll).onSnapshot(snap=>{clearTimeout(timer);S.ready[coll]=true;if(
 function sample(){const d=lastDays(10);const mk=(i,c,r,p,s,x)=>({id:"d"+i,company:c,role:r,platform:p,status:s,date:d[x],reason:s==="blocked"?"CAPTCHA on final submit.":"",...(s==="applied"?{resumeFile:"https://example.com/r",coverFile:"https://example.com/c",driveFolder:"https://example.com/f",retries:i%2,stage:"done"}:{})});
 S.apps=[mk(1,"Northwind","GenAI Engineer","LinkedIn","applied",9),mk(2,"Contoso","Agentic AI Engineer","LinkedIn","applied",8),mk(3,"Fabrikam","Backend Engineer","Naukri","applied",8),mk(4,"Tailspin","AI Engineer","Foundit","blocked",7),mk(5,"Adatum","Forward Deployed Engineer","LinkedIn","applied",6),mk(6,"Litware","Python Engineer","Hirist","skipped",5),mk(7,"Proseware","GenAI Engineer","Company site","blocked",3),mk(8,"Lucerne","AI Engineer","LinkedIn","applied",2),mk(9,"Wingtip","Backend Engineer","Instahyre","applied",1),mk(10,"Alpine","GenAI Engineer","LinkedIn","applied",0)];
 S.platforms=[{id:"p1",name:"LinkedIn",enabled:true,loginStatus:"ok",lastChecked:new Date().toISOString(),order:1},{id:"p2",name:"Naukri",enabled:true,loginStatus:"login_required",lastError:"Session expired.",order:2},{id:"p3",name:"Foundit",enabled:true,loginStatus:"ok",order:3},{id:"p4",name:"Hirist",enabled:true,loginStatus:"failed",lastError:"CAPTCHA.",order:4}];
-S.queue=[{id:"q1",url:"https://example.com/jobs/1",note:"Referral",status:"pending",addedAt:new Date().toISOString()},{id:"q2",url:"https://example.com/jobs/2",status:"applied",result:"Confirmed on LinkedIn",addedAt:new Date().toISOString()}];S.inbox=[{id:"m1",from:"asha@example.com",fromName:"Asha Rao",subject:"Interview with Northwind: Thursday 11:00",category:"interview_invite",company:"Northwind",role:"GenAI Engineer",receivedAt:new Date().toISOString(),excerpt:"Hi Sunny, we would like to schedule a 45 minute technical round on Thursday at 11:00 IST. Please confirm.",schedule:{start:new Date(Date.now()+864e5*2).toISOString(),tz:"IST",mode:"Video",link:"https://example.com/meet"},draft:"Hi Asha, thank you. Thursday at 11:00 IST works for me. I will join with the link below.",draftStatus:"proposed"},{id:"m2",from:"hr@example.com",fromName:"Fabrikam HR",subject:"Your application",category:"rejection",receivedAt:new Date(Date.now()-864e5).toISOString(),excerpt:"We will not move forward at this time.",draftStatus:"none"}];S.handoffs=[{id:"h1",kind:"signup",company:"Contoso",role:"AI Engineer",url:"https://example.com/careers",note:"The careers site needs an account. Sign up with your own password.",status:"open"},{id:"h2",kind:"otp",company:"Adatum",url:"https://example.com/verify",note:"Type this code on the site.",code:"482913",status:"open"}];S.runs=[0,1,2,3,4,5].map(i=>({id:"r"+i,startedAt:new Date(Date.now()-(i+1)*72e5).toISOString(),finishedAt:new Date(Date.now()-(i+1)*72e5+18e5).toISOString(),status:"done",applied:[3,5,2,4,1,6][i],blocked:i%3,queueHandled:i%2,emailsChecked:8-i}));S.sched={triggerId:"demo",enabled:true,cron:"CRON_TZ=Asia/Calcutta 7 */2 * * *",nextRunAt:new Date(Date.now()+4120e3).toISOString(),lastRunAt:new Date(Date.now()-60e5).toISOString()};S.mem={text:"- 2026-12-09: LinkedIn Easy Apply: the Summary field is required on some forms.\n- 2026-12-08: Naukri chatbot screens often end in 406; do not retry.",updatedAt:new Date().toISOString()};S.answers=[{id:"a1",question:"Notice period in days",answer:"60",source:"stated"},{id:"a2",question:"Open to relocation",answer:"Yes",source:"estimate"}];S.profile={name:"Sample Person",email:"sample@example.com",maxRetries:3,trackerMode:"snapshot",tailorResume:"needed"};status("Showing sample data.");}
-(function init(){const hs=location.hash.slice(1);if(IDS.includes(hs))S.tab=hs;addEventListener("hashchange",()=>{const x=location.hash.slice(1);if(IDS.includes(x)){S.tab=x;S.sel=null;render()}});
+S.queue=[{id:"q1",url:"https://example.com/jobs/1",note:"Referral",status:"pending",addedAt:new Date().toISOString()},{id:"q2",url:"https://example.com/jobs/2",status:"applied",result:"Confirmed on LinkedIn",addedAt:new Date().toISOString()}];S.inbox=[{id:"m1",from:"asha@example.com",fromName:"Asha Rao",subject:"Interview with Northwind: Thursday 11:00",category:"interview_invite",company:"Northwind",role:"GenAI Engineer",receivedAt:new Date().toISOString(),excerpt:"Hi Sunny, we would like to schedule a 45 minute technical round on Thursday at 11:00 IST. Please confirm.",schedule:{start:new Date(Date.now()+864e5*2).toISOString(),tz:"IST",mode:"Video",link:"https://example.com/meet"},draft:"Hi Asha, thank you. Thursday at 11:00 IST works for me. I will join with the link below.",draftStatus:"proposed"},{id:"m2",from:"hr@example.com",fromName:"Fabrikam HR",subject:"Your application",category:"rejection",receivedAt:new Date(Date.now()-864e5).toISOString(),excerpt:"We will not move forward at this time.",draftStatus:"none"}];S.handoffs=[{id:"h1",kind:"signup",company:"Contoso",role:"AI Engineer",url:"https://example.com/careers",note:"The careers site needs an account. Sign up with your own password.",status:"open"},{id:"h2",kind:"otp",company:"Adatum",url:"https://example.com/verify",note:"Type this code on the site.",code:"482913",status:"open"}];S.platforms.forEach((p,i)=>{const it=(k,st,note)=>({key:k,state:st,note:note||"",evidence:st==="synced"?"Matches profile":""});p.sync={checkedAt:new Date().toISOString(),items:[it("login","synced"),it("resume",i===1?"manual":"synced","Upload the tailored PDF: the built-in browser cannot upload files."),it("headline","synced"),it("summary",i===1?"stale":"synced","Summary is from 2025."),it("skills","synced"),it("experience","synced"),it("preferences","synced"),it("contact","synced")]}});S.accounts=[{id:"contoso-com",company:"Contoso",domain:"contoso.com",url:"https://example.com/careers",email:"sample@example.com",status:"verify_pending",note:"Code is on the hand-off card.",updatedAt:new Date().toISOString()},{id:"adatum-com",company:"Adatum",domain:"adatum.com",url:"https://example.com/jobs",email:"sample@example.com",status:"created",note:"",updatedAt:new Date(Date.now()-864e5).toISOString()}];S.runs=[0,1,2,3,4,5].map(i=>({id:"r"+i,startedAt:new Date(Date.now()-(i+1)*72e5).toISOString(),finishedAt:new Date(Date.now()-(i+1)*72e5+18e5).toISOString(),status:"done",applied:[3,5,2,4,1,6][i],blocked:i%3,queueHandled:i%2,emailsChecked:8-i}));S.sched={triggerId:"demo",enabled:true,cron:"CRON_TZ=Asia/Calcutta 7 */2 * * *",nextRunAt:new Date(Date.now()+4120e3).toISOString(),lastRunAt:new Date(Date.now()-60e5).toISOString()};S.mem={text:"- 2026-12-09: LinkedIn Easy Apply: the Summary field is required on some forms.\n- 2026-12-08: Naukri chatbot screens often end in 406; do not retry.",updatedAt:new Date().toISOString()};S.answers=[{id:"a1",question:"Notice period in days",answer:"60",source:"stated"},{id:"a2",question:"Open to relocation",answer:"Yes",source:"estimate"}];S.profile={name:"Sample Person",email:"sample@example.com",maxRetries:3,trackerMode:"snapshot",tailorResume:"needed"};status("Showing sample data.");}
+(function init(){S.anim=true;const hs=location.hash.slice(1);if(IDS.includes(hs))S.tab=hs;addEventListener("hashchange",()=>{const x=location.hash.slice(1);if(IDS.includes(x)){S.anim=true;S.tab=x;S.sel=null;render()}});
 if(/[?&#]demo\b/.test(location.search+location.hash)){S.demo=true;sample();render();return}
 render();
 setInterval(tick,1000);setInterval(()=>{if(!S.demo)loadSched()},60000);
-(async()=>{try{const db=await claude.use("db");if(!db){status("Saved data needs you to be signed in to Claude.");return}S.dbh=db;listen(db,"platforms","platforms");listen(db,"applications","apps");listen(db,"answers","answers");listen(db,"queue","queue");listen(db,"inbox","inbox");listen(db,"runs","runs");listen(db,"memory","mem",true);listen(db,"schedule","sched",true);listen(db,"handoffs","handoffs");setTimeout(loadSched,1500);listen(db,"profile","profile",true)}catch(e){status("Saved data is unavailable.")}})()})();
+(async()=>{try{const db=await claude.use("db");if(!db){status("Saved data needs you to be signed in to Claude.");return}S.dbh=db;listen(db,"platforms","platforms");listen(db,"applications","apps");listen(db,"answers","answers");listen(db,"queue","queue");listen(db,"inbox","inbox");listen(db,"runs","runs");listen(db,"memory","mem",true);listen(db,"schedule","sched",true);listen(db,"handoffs","handoffs");listen(db,"accounts","accounts");setTimeout(loadSched,1500);listen(db,"profile","profile",true)}catch(e){status("Saved data is unavailable.")}})()})();
 </script>
 </body>
 </html>

@@ -71,3 +71,9 @@ def test_memory_gate_rules():
     for bad in ["no date here", "- 2026-12-09: mail someone@example.com", "- 2026-12-09: call " + "7" + "0" * 9, "- 2026-12-09: a — b"]:
         assert not memory_gate(MemoryInput(entry=bad, current_size=0)).allow
     assert not memory_gate(MemoryInput(entry="- 2026-12-09: x", current_size=7999)).allow
+
+
+def test_account_record_never_holds_secrets():
+    w = "mcp__claude-artifacts__db_write"
+    assert guardlib.check_tool(w, {"ops": [{"path": "accounts/contoso-com", "data": {"password": "x"}}]})
+    assert guardlib.check_tool(w, {"ops": [{"path": "accounts/contoso-com", "data": {"status": "created", "email": "a@example.com"}}]}) is None

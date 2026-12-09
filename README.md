@@ -15,12 +15,16 @@ Applies to jobs for you on any job platform you list, then reports every applica
 - **setup-drive-tracker**: creates a Drive folder and a Google Sheet tracker; saves tailored resumes and cover letters under Company/Role.
 - **job-gates**: Pydantic-typed checks for fit, answers, safety and status changes. Fails closed, with tests.
 - **browser-fallback**: switches to Playwright or Chrome DevTools MCP when the main browser cannot upload, open tabs or explain a failing form. Never used to bypass CAPTCHAs or blocks.
+- **create-account** and the **account-creator** agent: prepares a company-site sign-up after you approve the site; you type the password, code and CAPTCHA.
+- **sync-platforms**: checks every platform profile against your base profile and shows what is in sync and what needs you (for example a resume upload).
 - **start-job-hunt**: runs a pass and can schedule it every few hours.
 - **stop-job-hunt**: pauses or deletes the schedule.
 
 ## Control panel tabs
 
 - Needs attention: platforms needing login, failed platforms, blocked or failed jobs, with Mark logged in and Mark resolved buttons
+- Platform sync: matrix of what is in sync on each site, with the manual steps listed
+- Accounts: company-site accounts Claude helped prepare, never with passwords
 - Platforms: add, edit, enable or disable any job site; search URL template, login URL, apply method, notes
 - Applications: every job with status, filters and search
 - Answers: saved screening answers, each marked stated or estimate

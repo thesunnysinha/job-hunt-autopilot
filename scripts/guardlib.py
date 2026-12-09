@@ -93,6 +93,8 @@ def check_tool(name: str, tool_input: dict) -> str | None:
             return "only the user approves a draft, in the panel"
         if re.search(r"queue/", blob) and re.search(r"status\W+pending", blob):
             return "only the user adds jobs to the queue"
+        if re.search(r"accounts/", blob) and re.search(r"\"(password|passwd|passcode|secret|otp|token|cookie|session)\"\s*:", blob, re.I):
+            return "never store a password, code, token or cookie in an account record"
         if re.search(r"memory/", blob):
             reason = memory_reason(" ".join(_texts(tool_input)))
             if reason:

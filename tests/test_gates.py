@@ -110,3 +110,43 @@ def test_safety_gate_mail_actions():
     assert not safety_gate(SafetyInput(action="send_reply")).allow
     assert safety_gate(SafetyInput(action="send_reply", user_approved=True)).allow
     assert not safety_gate(SafetyInput(action="type_otp", user_approved=True)).allow
+
+
+def acct(**kw):
+    base = dict(url="https://careers.contoso.com/signup", company_domain="contoso.com", fields=["first_name", "email"], user_approved=True)
+    return g.account_gate(g.AccountInput(**{**base, **kw}))
+
+def test_account_allows_own_site_when_approved():
+    d = acct(); assert d.allow and "stop_before_password" in d.flags
+def test_account_needs_approval(): assert not acct(user_approved=False).allow
+def test_account_known_ats_ok(): assert acct(url="https://contoso.wd1.myworkdayjobs.com/en/signup").allow
+def test_account_unknown_host_denied(): assert not acct(url="https://contoso-careers-apply.example.net/signup").allow
+def test_account_http_and_shortener_denied():
+    assert not acct(url="http://careers.contoso.com/signup").allow
+    assert not acct(url="https://bit.ly/abc").allow
+def test_account_secret_fields_never_filled():
+    d = acct(fields=["email", "password"]); assert not d.allow and "password" in " ".join(d.reasons)
+def test_account_sensitive_fields_denied(): assert not acct(fields=["aadhaar"]).allow
+def test_account_existing_denied(): assert not acct(existing_domains=["contoso.com"]).allow
+def test_account_avoid_host_denied(): assert not acct(avoid_hosts=["contoso.com"]).allow
+def test_account_terms_and_marketing():
+    assert not acct(wants_terms=True).allow
+    assert acct(wants_terms=True, terms_approved=True).allow
+    assert not acct(marketing_opt_in=True).allow
+
+
+def sync_items(**over):
+    items = [dict(key=k, state="synced", evidence="seen on site") for k in g.sync.ITEMS]
+    for it in items:
+        it.update(over.get(it["key"], {}))
+    return items
+
+def sync(items): return g.sync_gate(g.SyncInput(platform="LinkedIn", items=items))
+
+def test_sync_all_synced_with_evidence_allowed(): assert sync(sync_items()).allow
+def test_sync_synced_without_evidence_denied(): assert not sync(sync_items(resume=dict(evidence=""))).allow
+def test_sync_manual_needs_note():
+    assert not sync(sync_items(resume=dict(state="manual", evidence=""))).allow
+    assert sync(sync_items(resume=dict(state="manual", evidence="", note="Upload the resume on the site"))).allow
+def test_sync_missing_item_denied(): assert not sync(sync_items()[:-1]).allow
+def test_sync_dash_denied(): assert not sync(sync_items(summary=dict(evidence="a — b"))).allow

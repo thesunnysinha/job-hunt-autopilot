@@ -1,6 +1,7 @@
 """Gate registry: name -> (input model, gate function). Add a gate by adding a module and one line here."""
 from __future__ import annotations
 
+from .account import AccountInput, account_gate
 from .answer import AnswerInput, answer_gate
 from .drivepath import PathInput, drivepath_gate
 from .fit import FitInput, fit_gate
@@ -8,10 +9,12 @@ from .lint import LintInput, lint_gate
 from .memory import MemoryInput, memory_gate
 from .reply import ReplyInput, reply_gate
 from .safety import SafetyInput, safety_gate
+from .sync import SyncInput, sync_gate
 from .tailor import TailorInput, tailor_gate
 from .transition import TransitionInput, transition_gate
 
 GATES = {
+    "account": (AccountInput, account_gate),
     "fit": (FitInput, fit_gate),
     "answer": (AnswerInput, answer_gate),
     "safety": (SafetyInput, safety_gate),
@@ -21,9 +24,10 @@ GATES = {
     "lint": (LintInput, lint_gate),
     "reply": (ReplyInput, reply_gate),
     "memory": (MemoryInput, memory_gate),
+    "sync": (SyncInput, sync_gate),
 }
 
 __all__ = [
-    "GATES", "AnswerInput", "FitInput", "LintInput", "MemoryInput", "PathInput", "ReplyInput", "SafetyInput", "TailorInput", "TransitionInput",
-    "answer_gate", "drivepath_gate", "fit_gate", "lint_gate", "memory_gate", "reply_gate", "safety_gate", "tailor_gate", "transition_gate",
+    "GATES", "AccountInput", "AnswerInput", "FitInput", "LintInput", "MemoryInput", "PathInput", "ReplyInput", "SafetyInput", "SyncInput", "TailorInput", "TransitionInput",
+    "account_gate", "answer_gate", "drivepath_gate", "fit_gate", "lint_gate", "memory_gate", "reply_gate", "safety_gate", "sync_gate", "tailor_gate", "transition_gate",
 ]

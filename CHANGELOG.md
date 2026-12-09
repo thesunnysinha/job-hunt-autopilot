@@ -2,6 +2,18 @@
 
 Keep a Changelog format. Newest first.
 
+## [0.12.0]
+
+### Added
+- `account-creator` agent and `create-account` skill: helps create an account on a company careers site or ATS. Needs the user's approval in chat for each site; unattended runs only write a sign-up hand-off. Fills only profile fields, never types passwords or codes, leaves marketing boxes unticked, shows emailed codes on the panel, records the account without secrets.
+- `account` gate: https, company domain or known ATS only, no shorteners or bare IPs, no password, code or identity fields, one account per site, terms need separate approval.
+- `sync-platforms` skill and `sync` gate: per platform check of login, resume, headline, summary, skills, experience, pay and notice, and contact against the base profile. "In sync" needs evidence, "Needs you" needs a named action such as uploading a resume.
+- Panel: Platform sync matrix with "I did it" buttons, Accounts view, sync items in Needs attention.
+- Guard hook refuses passwords, codes, tokens and cookies in `accounts/` records.
+
+### Changed
+- Panel restyle: indigo accent, depth and motion, animated charts and counters, slide-in drawer with scrim, Ctrl+K jump menu, theme switch. Motion respects reduced-motion.
+
 ## [0.11.0]
 
 ### Added

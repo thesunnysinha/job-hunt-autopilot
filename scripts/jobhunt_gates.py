@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stable entry point for the gates: python3 jobhunt_gates.py <fit|answer|safety|transition|tailor|drivepath|lint> < input.json"""
+"""Stable entry point for the gates: python3 jobhunt_gates.py <fit|answer|safety|transition|tailor|drivepath|lint|reply|memory|account|sync> < input.json"""
 import sys
 from pathlib import Path
 
