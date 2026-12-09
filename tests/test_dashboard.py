@@ -110,3 +110,13 @@ def test_parallel_lane_rules_documented():
         assert needle in agent, needle
     pipe = (root / "skills/run-pipeline/SKILL.md").read_text()
     assert "platform-runner" in pipe and "run_in_background: true" in pipe and "parallelPlatforms" in pipe
+
+
+def test_explore_settings_wired():
+    root = Path(__file__).resolve().parent.parent
+    html = (root / "skills/setup-dashboard/references/dashboard.html").read_text()
+    for k in ("keepExploring", "exploreGoogleJobs", "runBudgetMinutes", "explorePercent"):
+        assert k in html, k
+    agent = (root / "agents/explorer.md").read_text()
+    assert "Never click Apply" in agent and "link" in agent and "disabled" in (root / "skills/explore-sources/SKILL.md").read_text() or "enabled: false" in (root / "skills/explore-sources/SKILL.md").read_text()
+    assert "explorer" in (root / "skills/run-pipeline/SKILL.md").read_text()

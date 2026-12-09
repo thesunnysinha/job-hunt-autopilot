@@ -111,3 +111,16 @@ def test_plan_lanes_and_waves():
     assert p["lanes"] == ["LinkedIn", "Naukri", "Hirist", "Instahyre"] and p["skipped"] == ["Foundit"]
     assert p["waves"] == [["LinkedIn", "Naukri"], ["Hirist", "Instahyre"]]
     assert plan(1, ["A", "B"])["waves"] == [["A"], ["B"]]
+
+
+def test_plan_explore_and_budget():
+    import json, subprocess, sys
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
+    def plan(**k):
+        d = {"platforms": [{"name": "LinkedIn"}], **k}
+        return json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
+    off = plan(keep_exploring=False, explore_sources=["google_jobs"], budget_minutes=60)
+    assert off["explore"] == [] and off["apply_minutes"] == 60 and off["explore_minutes"] == 0
+    on = plan(keep_exploring=True, explore_sources=["google_jobs", "bogus", "company_sites"], budget_minutes=100, explore_percent=30)
+    assert on["explore"] == ["google_jobs", "company_sites"] and on["explore_minutes"] == 30 and on["apply_minutes"] == 70

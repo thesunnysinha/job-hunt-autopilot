@@ -21,6 +21,7 @@ Save the interview result to the Job Hunt Control Panel database as `profile/mai
    - Work authorization, willingness to relocate, hybrid/on-site comfort
    - Resume file name to use per role family
    - Deal-breakers (night shifts, US shifts, staffing agencies, unpaid trials)
+3b. Ask once with AskUserQuestion: only the saved platforms (default), or also keep exploring (Google Jobs, new platforms, company career pages, web search; pick which), and how many minutes one run may take (0 = no limit) and what share goes to exploring. Save as `keepExploring`, `explore*`, `runBudgetMinutes`, `explorePercent`.
 4. Write `profile/main` using the field list in `references/profile-template.md` (fields as strings). Save facts the user states as `stated` documents in `answers` where a form is likely to ask them. Never fill a field the user did not give; leave it empty.
 5. Tell the user the one rule that protects them: forms are answered only from this file. For any `unknown` item the apply skills skip the job or phrase around the gap honestly, and list it in the report.
 6. Run `setup-schedule` now: ask how often and for how long it should run, create the scheduled task and confirm it. Setup is not done until a schedule exists or the user chose to run only on request. Then offer to run one pass now with `run-pipeline`.

@@ -4,6 +4,12 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-09
+
+### Added
+- Keep exploring (off by default): `explorer` agent and `explore-sources` skill search Google Jobs, company career pages, the web and look for new job platforms. Discovered platforms are added disabled for the user to approve; nothing is applied or signed up automatically.
+- Settings in the panel Profile tab: `keepExploring`, per-source switches, `runBudgetMinutes` and `explorePercent`; the workflow plan returns `explore`, `apply_minutes` and `explore_minutes`.
+
 ## [0.17.0] - 2026-12-09
 
 ### Added

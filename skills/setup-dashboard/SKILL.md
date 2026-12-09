@@ -7,7 +7,7 @@ description: Creates the user's Job Hunt Control Panel artifact, the single plac
 
 The panel is a private artifact backed by its own database. It is the source of truth for everything the job-hunt skills use. Collections:
 
-- `platforms/{id}`: name, searchUrl (template with `{keywords}` and `{location}`), loginUrl, enabled, loginStatus (`ok`, `login_required`, `failed`, `unknown`), lastChecked, lastError, applyMode (`easy`, `board`, `manual`), notes, order
+- `platforms/{id}`: `discovered` (true when `explore-sources` found it; it stays `enabled: false` until the user turns it on), name, searchUrl (template with `{keywords}` and `{location}`), loginUrl, enabled, loginStatus (`ok`, `login_required`, `failed`, `unknown`), lastChecked, lastError, applyMode (`easy`, `board`, `manual`), notes, order
 - `applications/{id}`: company, role, platform, status (`applied`, `blocked`, `failed`, `skipped`, `resolved`), date, reason, link; link check fields `linkVerdict` (`genuine`, `third_party`, `suspicious`, `scam`, `unknown`), `linkReasons`, `linkChecked`; blocker fields `blockedKind`, `blockedUrl`, `screenshotId`; user reply fields `userAction` (`done`, `retry`, `info`, `skip`), `userNote`, `userReplyAt` (written only by the user in the panel) and `replyHandled`, `handledAt`, `handledNote` (Claude); optional detail fields the panel shows when present: stage, ats, retries, confirmation, notes, driveFolder, resumeFile, coverFile
 - `claims/{runId}_{company}_{role}`: runId, laneId, claimedAt. Written by lanes with no ifVersion so a second lane's write is refused (an atomic claim against double applying)
 - `shots/{applicationId}`: appId, dataUrl (small JPEG data URL from `shotprep.py`), capturedAt
@@ -21,7 +21,7 @@ The panel is a private artifact backed by its own database. It is the source of 
 - `schedule/main`: triggerId, enabled, cron, intervalHours, activeHours, endsAt (empty means until stopped), nextRunAt, lastRunAt
 - `memory/main`: text, updatedAt
 - `answers/{id}`: question, answer, source (`stated` or `estimate`), updated
-- `profile/main`: contact, targets, experience, CTC fixed/variable/total/expected/minimum, notice days, deal-breakers, avoidAts, plus automation and storage settings (tailorResume, resumeFormat, resumeMaxPages, maxRetries, parallelPlatforms (1 to 6, default 3), standingUploadApproval, trackerEnabled, trackerMode, driveRootId, baseResumeFileId, trackerSheetId). Unknown extra keys are kept and shown under Other saved facts
+- `profile/main`: contact, targets, experience, CTC fixed/variable/total/expected/minimum, notice days, deal-breakers, avoidAts, plus automation and storage settings (tailorResume, resumeFormat, resumeMaxPages, maxRetries, parallelPlatforms (1 to 6, default 3), keepExploring (bool, default false), exploreGoogleJobs, exploreNewPlatforms, exploreCompanySites, exploreWebSearch (bool), runBudgetMinutes (0 = no limit), explorePercent (default 30), standingUploadApproval, trackerEnabled, trackerMode, driveRootId, baseResumeFileId, trackerSheetId). Unknown extra keys are kept and shown under Other saved facts
 
 ## Steps
 
