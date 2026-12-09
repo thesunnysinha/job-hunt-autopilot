@@ -11,4 +11,6 @@ Before the submit, run the `safety` gate with `hunt_authorized` set true only if
 
 Use the tailored resume only if the profile says portal uploads are approved (`standingUploadApproval`); otherwise run the `safety` gate for `upload_file` with `user_approved` false, and on a deny submit with the resume already on the account or return `blocked`. Never retry a submit without first checking the platform for an existing "Applied" state, so a retry cannot apply twice.
 
-Return `{submitted: bool, safety_allowed: bool, blocked_reason: string|null, link}`. Do not claim success; the verifier confirms.
+When blocked, follow `report-blocker`: record the reason, the exact page link and a screenshot for the panel.
+
+Return `{submitted: bool, safety_allowed: bool, blocked_reason: string|null, blocked_url: string|null, link}`. Do not claim success; the verifier confirms.

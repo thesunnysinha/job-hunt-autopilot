@@ -2,6 +2,14 @@
 
 Keep a Changelog format. Newest first.
 
+## [0.13.0]
+
+### Added
+- Blocked jobs now show why: the exact page link, the blocker type and a screenshot in the panel (Needs attention and the application detail), with a full-size view.
+- You can reply on a blocked job: a comment plus I did it, Try again, Send info or Skip this job. Every run reads these first (`report-blocker` skill), verifies "done" on the platform before marking applied, and records what it did.
+- `shotprep.py` shrinks screenshots to a small JPEG; never used for pages that show passwords, codes or tokens.
+- The guard hook refuses Claude writing your reply fields.
+
 ## [0.12.1]
 
 ### Fixed

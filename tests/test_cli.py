@@ -66,3 +66,17 @@ def test_migrate_notice_on_version_change(tmp_path, monkeypatch):
     assert "upgrade-plugin" in out
     subprocess.run([sys.executable, str(script), "mark"], env=env, check=True)
     assert subprocess.run([sys.executable, str(script), "notice"], capture_output=True, text=True, env=env).stdout.strip() == ""
+
+
+def test_shotprep_makes_small_data_url(tmp_path):
+    import json, subprocess, sys
+    from pathlib import Path
+    pytest = __import__("pytest")
+    PIL = pytest.importorskip("PIL.Image")
+    img = tmp_path / "s.png"
+    PIL.new("RGB", (1600, 900), (240, 243, 250)).save(img)
+    out = tmp_path / "o.json"
+    script = Path(__file__).resolve().parent.parent / "scripts" / "shotprep.py"
+    subprocess.run([sys.executable, str(script), str(img), str(out)], check=True)
+    d = json.loads(out.read_text())
+    assert d["dataUrl"].startswith("data:image/jpeg;base64,") and d["bytes"] <= 120_000

@@ -93,3 +93,11 @@ def test_gmail_handler_is_single_mail_owner():
         assert needle in agent, needle
     assert "gmail-handler" in (root / "skills/run-pipeline/SKILL.md").read_text()
     assert "gmail-handler" in (root / "agents/account-creator.md").read_text()
+
+
+def test_blocked_reply_and_screenshot_wired():
+    root = Path(__file__).resolve().parent.parent
+    html = (root / "skills/setup-dashboard/references/dashboard.html").read_text()
+    for needle in ("replyBox", "shotImg", "lightbox", "userAction", "Open the page where it is blocked", 'collection("shots")'):
+        assert needle in html, needle
+    assert "shotprep.py" in (root / "skills/report-blocker/SKILL.md").read_text()

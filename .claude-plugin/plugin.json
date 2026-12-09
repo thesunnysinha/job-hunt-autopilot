@@ -1,6 +1,6 @@
 {
   "name": "job-hunt-autopilot",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "description": "Applies to jobs for you on LinkedIn, Naukri, Foundit, Hirist and Instahyre, with a live control panel for platforms, logins, applications and answers, and reports every answer afterwards.",
   "author": {
     "name": "Sunny Kumar Sinha"

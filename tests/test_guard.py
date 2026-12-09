@@ -77,3 +77,9 @@ def test_account_record_never_holds_secrets():
     w = "mcp__claude-artifacts__db_write"
     assert guardlib.check_tool(w, {"ops": [{"path": "accounts/contoso-com", "data": {"password": "x"}}]})
     assert guardlib.check_tool(w, {"ops": [{"path": "accounts/contoso-com", "data": {"status": "created", "email": "a@example.com"}}]}) is None
+
+
+def test_claude_cannot_write_user_reply_fields():
+    w = "mcp__claude-artifacts__db_write"
+    assert guardlib.check_tool(w, {"ops": [{"path": "applications/a1", "data": {"userAction": "done"}}]})
+    assert guardlib.check_tool(w, {"ops": [{"path": "applications/a1", "data": {"replyHandled": True, "handledNote": "verified"}}]}) is None

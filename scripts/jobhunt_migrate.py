@@ -26,6 +26,7 @@ MIGRATIONS = [
      "How often and for how long should the hunt run? (setup-schedule)"),
     ("0.12.0", "accounts_sync", "Accounts collection and Platform sync data", "accounts", False, ""),
     ("0.12.0", "dashboard", "Republish the newest panel design over the same link", "", False, ""),
+    ("0.13.0", "blocked_replies", "Blocked jobs gain page link, screenshot and a reply box (panel republish)", "", False, ""),
     ("0.12.1", "schedule_required", "A schedule is required unless the user chose none", "schedule", True,
      "Schedule not set: ask how often and for how long (setup-schedule)"),
 ]
