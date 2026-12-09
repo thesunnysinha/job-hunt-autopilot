@@ -1,5 +1,7 @@
 name: validate
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -18,3 +20,37 @@ jobs:
       - run: node --experimental-sqlite --test codex-site/worker.test.mjs
       - run: npm install -g @anthropic-ai/claude-code
       - run: claude plugin validate --strict .
+      - name: Build plugin packages
+        run: |
+          args=()
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            args+=(--tag "$GITHUB_REF_NAME")
+          fi
+          python scripts/package_plugins.py "$RUNNER_TEMP/plugin-packages" "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-packages
+          path: ${{ runner.temp }}/plugin-packages/*.zip
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin-packages
+          path: plugin-packages
+      - name: Publish packages to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber plugin-packages/*.zip
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes plugin-packages/*.zip
+          fi

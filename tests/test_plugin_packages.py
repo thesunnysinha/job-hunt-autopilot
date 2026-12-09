@@ -1,0 +1,51 @@
+import stat
+import subprocess
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def build(output, *args):
+    return subprocess.run(
+        [sys.executable, str(ROOT / "scripts/package_plugins.py"), str(output), *args],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+
+
+def test_packages_include_their_install_and_runtime_files(tmp_path):
+    result = build(tmp_path)
+    assert result.returncode == 0, result.stderr
+    expected = {
+        "claude": {
+            ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", ".mcp.json",
+            "scripts/guard.py", "hooks/hooks.json", "agents/gmail-handler.md",
+        },
+        "codex": {
+            ".codex-plugin/plugin.json", ".agents/plugins/marketplace.json",
+            "codex-hooks/hooks.json", "codex-skills/job-hunt-pilot/SKILL.md",
+            "scripts/codex_guard.py", "scripts/jobhunt_site.py", "codex-site/build.mjs",
+        },
+    }
+    for host, required in expected.items():
+        root = f"job-hunt-autopilot-{host}"
+        with ZipFile(tmp_path / f"{root}.zip") as archive:
+            names = {name.removeprefix(root + "/") for name in archive.namelist()}
+            assert required <= names
+            assert {"scripts/jobhunt/gates/fit.py", "skills/setup-dashboard/references/dashboard.html"} <= names
+            other = "codex" if host == "claude" else "claude"
+            assert f".{other}-plugin/plugin.json" not in names
+            assert ".github/workflows/validate.yml" not in names
+            if host == "claude":
+                mode = archive.getinfo(f"{root}/scripts/ensure-deps.sh").external_attr >> 16
+                assert mode & stat.S_IXUSR
+            assert archive.testzip() is None
+
+
+def test_package_builder_rejects_a_mismatched_release_tag(tmp_path):
+    result = build(tmp_path, "--tag", "v0.0.0")
+    assert result.returncode != 0
+    assert "does not match plugin version" in result.stderr
+    assert not list(tmp_path.iterdir())
