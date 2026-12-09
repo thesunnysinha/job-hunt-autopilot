@@ -9,10 +9,10 @@ from ..common import Decision, Strict, deny
 Action = Literal[
     "type_password", "type_otp", "solve_captcha", "bypass_bot_check", "create_account",
     "submit_application", "send_message", "accept_terms", "follow_company",
-    "decline_cookies", "upload_file", "payment",
+    "decline_cookies", "upload_file", "payment", "read_mail", "send_reply", "share_otp_with_user",
 ]
 ALWAYS_DENY = {"type_password", "type_otp", "solve_captcha", "bypass_bot_check", "payment"}
-NEEDS_APPROVAL = {"create_account", "send_message", "accept_terms", "upload_file"}
+NEEDS_APPROVAL = {"create_account", "send_message", "send_reply", "accept_terms", "upload_file"}
 
 
 class SafetyInput(Strict):

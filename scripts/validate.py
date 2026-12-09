@@ -52,6 +52,13 @@ if hooks.exists():
         if not sh.stat().st_mode & 0o111:
             errors.append(f"scripts/{sh.name} must be executable")
 
+if hooks.exists():
+    hj = json.loads(hooks.read_text())
+    if "PreToolUse" not in hj.get("hooks", {}):
+        errors.append("hooks/hooks.json: PreToolUse guard hook missing")
+    if not (root / "scripts" / "guard.py").is_file() or not (root / "scripts" / "guardlib.py").is_file():
+        errors.append("scripts/guard.py and scripts/guardlib.py are required by the guard hook")
+
 for case in sorted((root / "evals").glob("*/")) if (root / "evals").is_dir() else []:
     if not (case / "prompt.md").exists() or not list((case / "graders").glob("*.md")):
         errors.append(f"evals/{case.name}: needs prompt.md and at least one grader")

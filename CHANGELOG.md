@@ -2,6 +2,16 @@
 
 Keep a Changelog format. Newest first.
 
+## [0.11.0]
+
+### Added
+- Inbox: Gmail job emails in the panel with category, interview times and a humanized suggested reply. Replies send only after the user presses Approve in the panel, to the original sender, with the exact approved text.
+- Schedule page: live countdown to the next run, pause and resume, run every 1 to 24 hours, run now, and run history with a chart. Uses the Claude Code Remote connector from the page.
+- Memory page and `memory.md` notebook in the panel that every run reads first and appends to, screened by a new `memory` gate.
+- Hand-offs: sign-up, sign-in, password, code and CAPTCHA steps are shown in Needs attention for the user; verification codes found in Gmail are shown, never typed.
+- PreToolUse guard hook: denies password and code entry, forwarded mail, email text that did not pass the `reply` gate (single use, 15 minutes), Claude approving its own drafts or queueing jobs, and secrets in memory.
+- Skills `check-inbox`, `handoff-to-user`, `hunt-memory`; gates `reply` and `memory`; safety actions `read_mail`, `send_reply`.
+
 ## [0.10.0]
 
 ### Added

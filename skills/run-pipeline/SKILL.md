@@ -14,6 +14,14 @@ You coordinate; specialist agents (in `agents/`) do each stage. Each job is a Ti
 3. Build the plan: `echo '{"platforms":[...]}' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_workflow.py plan`. Platforms whose `loginStatus` is not `ok` are skipped and reported.
 4. `max_retries` for every ticket is the profile's `maxRetries` (default 3, range 1 to 10).
 
+## Every run, in this order
+
+1. Read `memory/main` (`hunt-memory`), write a `runs/{id}` doc `{startedAt, status: "running"}` and refresh `schedule/main` (`nextRunAt`, `lastRunAt` from the scheduled task) so the panel timer is right.
+2. `check-inbox`: read new job emails, save drafts (humanized), send replies the user approved.
+3. Queue first (below), then normal discovery.
+4. Open hand-offs (`handoff-to-user`) for any account, code or CAPTCHA step. Skip jobs with an open hand-off.
+5. At the end update the `runs` doc (`status: "done"`, `finishedAt`, `applied`, `blocked`, `queueHandled`, `emailsChecked`, `repliesSent`) and append lessons to memory.
+
 ## Queue first (user-added links)
 
 Before any search, read the panel `queue` collection and take every document with `status: "pending"`, oldest `addedAt` first. These are jobs the user chose, so they come before discovery on every run, including scheduled ones.

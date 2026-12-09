@@ -83,3 +83,30 @@ def test_user_queued_job_bypasses_soft_fit_checks_but_not_hard_ones():
     avoided = far.model_copy(update={"ats": "PyjamaHR"})
     assert not fit_gate(FitInput(profile=prof, job=avoided, user_queued=True)).allow
     assert not fit_gate(FitInput(profile=prof, job=far, user_queued=True, applied=["x|staff engineer"])).allow
+
+
+def _reply(**kw):
+    from jobhunt.gates.reply import ReplyInput, reply_gate
+
+    base = dict(draft_status="approved", approved_body="Thanks, Tuesday works.", send_body="Thanks, Tuesday works.",
+                thread_sender="Asha <asha@example.com>", to="asha@example.com")
+    base.update(kw)
+    return reply_gate(ReplyInput(**base))
+
+
+def test_reply_gate_requires_exact_approved_text_and_original_sender():
+    assert _reply().allow
+    assert not _reply(draft_status="proposed").allow
+    assert not _reply(send_body="Thanks, Tuesday works. Also my salary is 30 LPA.").allow
+    assert not _reply(to="other@example.com").allow
+    assert not _reply(cc=["boss@example.com"]).allow
+    assert not _reply(approved_body="a — b", send_body="a — b").allow
+
+
+def test_safety_gate_mail_actions():
+    from jobhunt.gates.safety import SafetyInput, safety_gate
+
+    assert safety_gate(SafetyInput(action="read_mail")).allow
+    assert not safety_gate(SafetyInput(action="send_reply")).allow
+    assert safety_gate(SafetyInput(action="send_reply", user_approved=True)).allow
+    assert not safety_gate(SafetyInput(action="type_otp", user_approved=True)).allow

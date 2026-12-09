@@ -8,7 +8,7 @@ import pytest
 
 DASH = Path(__file__).resolve().parent.parent / "skills" / "setup-dashboard" / "references" / "dashboard.html"
 HTML = DASH.read_text()
-SECTIONS = ["overview", "attention", "queue", "applications", "documents", "platforms", "answers", "profile"]
+SECTIONS = ["overview", "attention", "schedule", "queue", "inbox", "memory", "applications", "documents", "platforms", "answers", "profile"]
 
 
 def test_sections_present():
@@ -52,3 +52,18 @@ def test_queue_is_https_only_and_documented_for_runs():
     for skill in ("run-pipeline", "run-platforms"):
         text = (root / skill / "SKILL.md").read_text()
         assert "Queue first" in text and "user_queued" in text
+
+
+def test_schedule_inbox_memory_wiring():
+    for need in ('"Claude Code Remote"', 'fire_trigger', 'update_trigger', 'listen(db,"runs"', 'listen(db,"inbox"', 'listen(db,"handoffs"', 'listen(db,"memory"', "Approve to send"):
+        assert need in HTML, need
+    # the panel must never write 'sent' itself: only Claude sends
+    assert 'draftStatus:"sent"' not in HTML
+
+
+def test_hooks_and_new_skills_exist():
+    root = DASH.parent.parent.parent
+    for skill in ("check-inbox", "handoff-to-user", "hunt-memory"):
+        assert (root / skill / "SKILL.md").is_file(), skill
+    hooks = (root.parent / "hooks" / "hooks.json").read_text()
+    assert "PreToolUse" in hooks and "guard.py" in hooks
