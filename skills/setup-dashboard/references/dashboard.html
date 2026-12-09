@@ -134,11 +134,13 @@ tbody tr.click:hover{background:var(--soft)}
 fieldset{border:0;margin:0;padding:0}
 .tip{position:fixed;z-index:30;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 9px;border-radius:8px;font-size:12px;line-height:1.35;display:none;max-width:240px}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;display:none;z-index:40}
+.section-picker{display:none}
 @media (max-width:860px){
   .app{grid-template-columns:1fr}
   .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px 12px;border-right:0;border-bottom:1px solid var(--line)}
   .brand{width:100%}
-  .nav{flex-direction:row;overflow-x:auto;width:100%}
+  .nav{display:none}
+  .section-picker{display:block;width:100%;min-height:40px}
   .nav button{width:auto;white-space:nowrap}
   .grp{display:none}
   .conn{display:none}
@@ -227,6 +229,7 @@ body:has(.drawer)::after{content:"";position:fixed;inset:0;background:rgba(10,14
     <div class="brand"><div class="mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/></svg></div><div><b>Job Hunt</b><span>Control Panel</span></div></div>
     <button class="finder" id="cmdbtn" type="button" aria-label="Search or jump to a section"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Jump to...<kbd>Ctrl K</kbd></button>
     <nav class="nav" id="nav"></nav>
+    <select class="section-picker" id="section-picker" aria-label="Go to dashboard section"></select>
     <div class="conn"><span class="dot" id="dot"></span><span><span id="conn">Connecting to saved data...</span><br><b id="nextrun" style="color:var(--ink)"></b><br><span id="ver"></span></span><button class="themebtn" id="themebtn" type="button" aria-label="Switch light or dark theme">Theme</button></div>
   </aside>
   <main class="content" id="main"></main>
@@ -262,7 +265,7 @@ function chip(s){return h("span",{class:"chip "+(s||"unknown")},STATUS_LABEL[s]|
 function link(u,t){return safeUrl(u)?h("a",{href:u,target:"_blank",rel:"noopener"},t):null}
 function driveFolder(id){return id?"https://drive.google.com/drive/folders/"+encodeURIComponent(id):null}
 function sheetUrl(id){return id?"https://docs.google.com/spreadsheets/d/"+encodeURIComponent(id):null}
-async function save(coll,id,data,merge){if(S.demo){toast("Sample data: changes are not saved");return}if(!S.dbh){toast("Saving is not available right now");return}try{const ref=S.dbh.collection(coll).doc(id);merge?await ref.update(data):await ref.set(data)}catch(e){toast("Could not save: "+(e&&e.message||e))}}
+async function save(coll,id,data,merge){if(S.demo){toast("Sample data: changes are not saved");return false}if(!S.dbh){toast("Saving is not available right now");return false}try{const ref=S.dbh.collection(coll).doc(id);merge?await ref.update(data):await ref.set(data);return true}catch(e){toast("Could not save: "+(e&&e.message||e));return false}}
 async function del(coll,id){if(S.demo||!S.dbh)return;try{await S.dbh.collection(coll).doc(id).delete()}catch(e){toast("Could not delete")}}
 function confirmDel(n){if(pendingDel===n){pendingDel=null;return true}pendingDel=n;toast("Press again to delete "+n);setTimeout(()=>{if(pendingDel===n)pendingDel=null},4000);return false}
 
@@ -298,7 +301,7 @@ return h("div",{class:"bars"},rows.map(([n,v])=>{const t=v.applied+v.attn+v.othe
 /* sections */
 function kpi(l,n,sub,alert){return h("div",{class:"card kpi"+(alert?" alert":"")},h("b",{},n),h("span",{},l),sub?h("small",{},sub):null)}
 function activityList(){const rows=S.apps.slice().sort((a,b)=>day(b).localeCompare(day(a))).slice(0,6);if(!rows.length)return h("div",{class:"empty"},"Nothing yet. The next run will fill this in.");return h("div",{class:"list"},rows.map(a=>h("div",{class:"item"},h("div",{class:"t"},h("b",{},a.company||"Unknown"),h("span",{class:"sub"},(a.role||"")+(a.platform?"  |  "+a.platform:"")+"  |  "+day(a))),chip(a.status))))}
-function overview(){const c=counts();const at=attention();const tried=c.applied+c.attn;const rate=tried?Math.round(c.applied/tried*100)+"%":"n/a";
+function overview(){if(S.ready.applications&&!S.apps.length){return [h("section",{class:"card"},h("h2",{},"No applications recorded yet"),h("p",{class:"help"},S.profileExists?"Choose where to search or add a job you want to review.":"Add your profile and choose where to search."),h("div",{class:"row"},!S.profileExists?h("button",{class:"btn",onclick:()=>goTo("profile")},"Set up profile"):null,h("button",{class:"btn",onclick:()=>goTo("platforms")},"Manage job boards"),h("button",{class:"btn ghost",onclick:()=>goTo("queue")},"Open job queue"),attention().n?h("button",{class:"btn ghost",onclick:()=>goTo("attention")},"Review needs attention"):null))]}const c=counts();const at=attention();const tried=c.applied+c.attn;const rate=tried?Math.round(c.applied/tried*100)+"%":"n/a";
 const toggle=h("button",{class:"btn ghost sm",onclick:()=>{S.tableView=!S.tableView;render()}},S.tableView?"Show chart":"Show as table");
 return[
  h("div",{class:"grid g-kpi"},kpi("Applied",c.applied,"confirmed on the platform"),kpi("Needs you",at.n,at.n?"open the Needs attention section":"all clear",at.n>0),kpi("Skipped",c.skipped,"fit gate or avoided systems"),kpi("Success rate",rate,"applied of applied plus blocked"),kpi("Tailored resumes",c.tailored,"saved to Drive"),kpi("In your queue",S.queue.filter(q=>q.status==="pending").length,"picked first on the next run"),kpi("Upcoming interviews",upcoming().length,"from your emails"),kpi("Retries used",c.retries,"across all jobs")),
@@ -341,7 +344,7 @@ function lightbox(u){const o=h("div",{class:"lightbox",role:"dialog","aria-label
 function replyBox(a){const note=h("textarea",{id:"replynote",rows:3,maxlength:1000,placeholder:"Comment for Claude: what you did, or the answer it needs",value:a.userNote||""});
 note.value=a.userNote||"";
 const send=(action)=>{const t=note.value.trim();if(action==="info"&&!t){toast("Write the information in the comment first");return}
-const d={userAction:action,userNote:t,userReplyAt:new Date().toISOString(),replyHandled:false};if(action==="skip")d.status="skipped";save("applications",a.id,d,true).then(()=>toast("Reply saved. Claude reads it on the next run."))};
+const d={userAction:action,userNote:t,userReplyAt:new Date().toISOString(),replyHandled:false};if(action==="skip")d.status="skipped";save("applications",a.id,d,true).then(saved=>{if(saved)toast("Reply saved. Claude reads it on the next run.")})};
 const page=a.blockedUrl||a.link;
 return h("div",{class:"card"},h("h2",{},"What is blocking this"),h("p",{class:"help"},(a.blockedKind?a.blockedKind+": ":"")+(a.reason||"Needs you.")),
 a.screenshotId||a.demoShot?shotImg(a):h("p",{class:"help"},"No screenshot was captured. Open the page to see the issue."),
@@ -479,7 +482,7 @@ const list=todo.length?h("div",{class:"card"},h("h2",{},"What needs doing"),h("p
 return[h("div",{class:"grid g-kpi"},...kp),h("div",{class:"row"},...Object.entries(SYNC_LABEL).map(([k,l])=>h("span",{class:"chip "+k},l))),matrix,list]}
 const VIEWS={sync:syncView,memory:memoryView,schedule:scheduleView,inbox:inboxView,queue:queueView,overview,attention:attentionView,applications:applicationsView,accounts:accountsView,documents:documentsView,platforms:platformsView,answers:answersView,profile:profileView};
 const TITLES={sync:"Platform sync",overview:"Overview",attention:"Needs attention",queue:"Job queue",memory:"Memory",schedule:"Schedule",inbox:"Inbox",applications:"Applications",accounts:"Accounts",documents:"Documents",platforms:"Platforms",answers:"Answers",profile:"Profile"};
-function nav(){const n=$("nav");const at=attention().n;n.replaceChildren(...GROUPS.flatMap(([g,items])=>[h("div",{class:"grp"},g),...items.map(([id,l])=>h("button",{"aria-current":S.tab===id?"page":null,onclick:()=>{S.anim=true;S.tab=id;S.sel=null;S.selMail=null;location.hash=id;render()}},h("span",{},(()=>{const s=svg("svg",{viewBox:"0 0 24 24","aria-hidden":"true"});s.innerHTML=ICONS[id];return s})()),l,id==="attention"&&at?h("span",{class:"badge"},at):null,id==="queue"&&S.queue.filter(q=>q.status==="pending").length?h("span",{class:"badge",style:"background:var(--accent)"},S.queue.filter(q=>q.status==="pending").length):null))]))}
+function nav(){const n=$("nav");const at=attention().n;const picker=$("section-picker");picker.replaceChildren(...GROUPS.map(([group,items])=>h("optgroup",{label:group},items.map(([id,label])=>h("option",{value:id,selected:S.tab===id},id==="attention"&&at?label+" ("+at+")":label)))));picker.onchange=()=>goTo(picker.value);n.replaceChildren(...GROUPS.flatMap(([g,items])=>[h("div",{class:"grp"},g),...items.map(([id,l])=>h("button",{"aria-current":S.tab===id?"page":null,onclick:()=>{S.anim=true;S.tab=id;S.sel=null;S.selMail=null;location.hash=id;render()}},h("span",{},(()=>{const s=svg("svg",{viewBox:"0 0 24 24","aria-hidden":"true"});s.innerHTML=ICONS[id];return s})()),l,id==="attention"&&at?h("span",{class:"badge"},at):null,id==="queue"&&S.queue.filter(q=>q.status==="pending").length?h("span",{class:"badge",style:"background:var(--accent)"},S.queue.filter(q=>q.status==="pending").length):null))]))}
 function renderBody(){const m=$("main");const keepId=document.activeElement&&document.activeElement.id,keepVal=document.activeElement&&document.activeElement.value;
 const sub={sync:"Is each site up to date with your base profile? Anything only you can do is listed here.",overview:"Everything the hunt has done, at a glance.",attention:"Items that need you.",memory:"Lessons every run reads first and adds to. You can edit it.",schedule:"When the hunt runs, a live timer to the next run, and run history.",inbox:"Recent job emails, interview times and suggested replies. Nothing is sent until you approve it.",queue:"Paste job links here. The next run applies to these first.",applications:"Every job the hunt has touched. Select a row for details.",documents:"Tailored resumes, cover letters and the tracker.",platforms:"Where Claude searches and applies.",answers:"Reusable screening answers.",profile:"Facts, targets and automation settings."}[S.tab];
 m.classList.toggle("enter",!!S.anim);m.replaceChildren(...[S.demo?h("div",{class:"banner"},"Sample data. Nothing here is saved."):null,h("div",{class:"top"},h("div",{},h("h1",{},TITLES[S.tab]),h("div",{class:"sub"},sub))),...(VIEWS[S.tab]||overview)().flat()].filter(Boolean));

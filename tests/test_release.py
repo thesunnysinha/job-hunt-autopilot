@@ -16,6 +16,7 @@ def tup(v):
 
 def test_manifest_version_matches_changelog():
     ver = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())["version"]
+    assert json.loads((ROOT / ".codex-plugin/plugin.json").read_text())["version"] == ver
     heads = re.findall(r"^## \[([^\]]+)\]", (ROOT / "CHANGELOG.md").read_text(), re.M)
     assert heads[0] == "Unreleased"
     releases = [h for h in heads if h != "Unreleased"]
@@ -38,7 +39,11 @@ def run(sb, *args):
 
 def test_release_bumps_and_dates(sandbox):
     (sandbox / "CHANGELOG.md").write_text("# Changelog\n\n## [Unreleased]\n\n### Added\n- New thing.\n\n## [1.2.3]\n\n### Added\n- Old.\n")
+    (sandbox / ".codex-plugin").mkdir()
+    codex = sandbox / ".codex-plugin/plugin.json"
+    codex.write_text('{"name": "x", "version": "1.2.3"}')
     r = run(sandbox, "minor", "--date", "2026-12-09")
+    assert json.loads(codex.read_text())["version"] == "1.3.0"
     assert r.returncode == 0, r.stderr
     assert json.loads((sandbox / ".claude-plugin/plugin.json").read_text())["version"] == "1.3.0"
     log = (sandbox / "CHANGELOG.md").read_text()

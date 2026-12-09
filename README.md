@@ -4,6 +4,8 @@
 
 Applies to jobs for you on any job platform you list, then reports every application and screening answer. A private Job Hunt Control Panel shows what needs you.
 
+Use the [Codex desktop setup](docs/CODEX.md) to run the plugin with a private ChatGPT Site.
+
 ## Skills
 
 - **setup-dashboard**: creates your control panel (a private page with its own saved data).

@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "PreToolUse": [{
+      "matcher": "mcp__.*",
+      "hooks": [{
+        "type": "command",
+        "command": "python \"\u0024{PLUGIN_ROOT}/scripts/codex_guard.py\"",
+        "timeout": 10
+      }]
+    }]
+  }
+}
