@@ -6,11 +6,11 @@ Applies to jobs for you on any job platform you list, then reports every applica
 
 ## Install
 
-Install through the GitHub marketplace. The commands below use `v0.21.0`. To install another version, use its tag from [the latest release page](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest).
+Install through the GitHub marketplace. Use the tag on [the latest release page](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest) for the command-line installs below. These examples use `v0.21.0`.
 
 ### Claude
 
-In Claude Desktop, go to **Settings ? Plugins ? Add ? Add Marketplace**. Add `https://github.com/thesunnysinha/job-hunt-autopilot`, select **Sync**, and install **Job Hunt Autopilot**. Open Cowork with a local folder connected.
+In Claude Desktop, open **Settings**, select **Plugins**, then choose **Add Marketplace** from **Add**. Add `https://github.com/thesunnysinha/job-hunt-autopilot`, select **Sync**, and install **Job Hunt Autopilot**. Open Cowork with a local folder connected.
 
 To install a specific release in Claude Code, run:
 
