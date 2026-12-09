@@ -1,6 +1,12 @@
 # Job Hunt Autopilot in Codex desktop
 
-Download the Codex package using the [install instructions](../README.md#codex), then install from the extracted folder's marketplace in the ChatGPT desktop app under **Codex → Plugins**. Use the Job Hunt Autopilot source, enable the plugin, review and trust its PreToolUse hook, then open a Local chat in the repository root. The Claude installation and its panel can continue using the same repo. Keep just one host's submission scheduler active.
+Install the plugin using the [Codex marketplace commands](../README.md#codex). To give the runner a local project, clone the same release tag you installed and open the checkout in a Local Codex chat.
+
+```sh
+git clone --depth 1 --branch v0.21.0 https://github.com/thesunnysinha/job-hunt-autopilot.git
+```
+
+Enable **Job Hunt Autopilot** in Codex and review its PreToolUse hook. The Claude installation has its own panel and run history.
 
 ## Deploy the Codex panel
 

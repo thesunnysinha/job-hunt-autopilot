@@ -6,29 +6,31 @@ Applies to jobs for you on any job platform you list, then reports every applica
 
 ## Install
 
-Download the package for your app from [GitHub Releases](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest).
+Install through the GitHub marketplace. The commands below use `v0.21.0`. To install another version, use its tag from [the latest release page](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest).
 
 ### Claude
 
-In Claude Desktop, open **Customize ? Plugins ? Add ? Upload plugin** and select [job-hunt-autopilot-claude.zip](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest/download/job-hunt-autopilot-claude.zip). Run the job hunt from Cowork with a local folder connected.
+In Claude Desktop, go to **Settings ? Plugins ? Add ? Add Marketplace**. Add `https://github.com/thesunnysinha/job-hunt-autopilot`, select **Sync**, and install **Job Hunt Autopilot**. Open Cowork with a local folder connected.
 
-For Claude Code, extract the same ZIP and run these commands from the directory containing the extracted folder:
+To install a specific release in Claude Code, run:
 
-```bash
-claude plugin marketplace add ./job-hunt-autopilot-claude
+```sh
+claude plugin marketplace add "https://github.com/thesunnysinha/job-hunt-autopilot.git#v0.21.0"
 claude plugin install job-hunt-autopilot@job-hunt-autopilot-marketplace
 ```
 
 ### Codex
 
-Download and extract [job-hunt-autopilot-codex.zip](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest/download/job-hunt-autopilot-codex.zip). From the directory containing the extracted folder, add it as a marketplace and install the plugin:
-
-```bash
-codex plugin marketplace add ./job-hunt-autopilot-codex
+```sh
+codex plugin marketplace add thesunnysinha/job-hunt-autopilot --ref v0.21.0
 codex plugin add job-hunt-autopilot@job-hunt-autopilot-marketplace
 ```
 
-Open the extracted folder as a local project in Codex, review the plugin's hook, and follow the [Codex setup guide](docs/CODEX.md) to connect your private Site. The Codex preview stops before submitting applications.
+Follow the [Codex setup guide](docs/CODEX.md) to open a local project, review the hook, and connect your private Site. The Codex preview stops before submitting applications.
+
+### ZIP files
+
+The [latest release](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest) also includes ZIPs for manual installs.
 
 ## Skills
 
