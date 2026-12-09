@@ -34,6 +34,7 @@ class AccountInput(Strict):
     company_domain: str | None = Field(default=None, description="the company's own domain, for example contoso.com")
     existing_domains: list[str] = Field(default_factory=list, description="domains that already have an account in the panel")
     avoid_hosts: list[str] = Field(default_factory=list, description="hosts the user never wants to use, for example an avoided ATS")
+    validated_hosts: list[str] = Field(default_factory=list, description="hosts the link gate judged genuine or a verified third-party recruiter")
     fields: list[str] = Field(default_factory=list, description="names of the form fields Claude intends to fill")
     user_approved: bool = Field(default=False, description="the user approved creating this account in chat this session")
     wants_terms: bool = Field(default=False, description="the form needs a terms or privacy box ticked")
@@ -68,8 +69,8 @@ def account_gate(i: AccountInput) -> Decision:
         reasons.append(f"{host} is on the user's avoid list")
 
     own = bool(i.company_domain) and _suffix(host, i.company_domain or "")
-    if not own and not any(_suffix(host, a) for a in KNOWN_ATS):
-        reasons.append("host is neither the company's own domain nor a known applicant tracking system")
+    if not own and not any(_suffix(host, a) for a in KNOWN_ATS) and not any(_suffix(host, v) for v in i.validated_hosts):
+        reasons.append("host is neither the company's own domain, a known applicant tracking system, nor validated by the link gate")
 
     if any(_suffix(host, d) for d in i.existing_domains):
         return deny("an account already exists for this site: hand off a sign-in instead of creating another")

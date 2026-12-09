@@ -80,3 +80,21 @@ def test_shotprep_makes_small_data_url(tmp_path):
     subprocess.run([sys.executable, str(script), str(img), str(out)], check=True)
     d = json.loads(out.read_text())
     assert d["dataUrl"].startswith("data:image/jpeg;base64,") and d["bytes"] <= 120_000
+
+
+def test_update_notice_when_newer_version_published(tmp_path):
+    import json, os, subprocess, sys
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_migrate.py"
+    latest = tmp_path / "plugin.json"
+    latest.write_text(json.dumps({"version": "99.0.0"}))
+    env = {**os.environ, "JOBHUNT_STATE_DIR": str(tmp_path / "state"), "JOBHUNT_LATEST_URL": latest.as_uri()}
+    out = subprocess.run([sys.executable, str(script), "notice"], capture_output=True, text=True, env=env).stdout
+    assert "99.0.0" in out and "update-plugin" in out
+    latest.write_text(json.dumps({"version": "0.0.1"}))          # cached for a day: no second fetch
+    again = subprocess.run([sys.executable, str(script), "notice"], capture_output=True, text=True, env=env).stdout
+    assert "99.0.0" in again
+    env["JOBHUNT_LATEST_URL"] = (tmp_path / "missing.json").as_uri()
+    (tmp_path / "state" / "latest").unlink()
+    quiet = subprocess.run([sys.executable, str(script), "notice"], capture_output=True, text=True, env=env).stdout
+    assert quiet.strip() == ""                                    # unreachable: silent

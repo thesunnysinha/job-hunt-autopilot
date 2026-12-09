@@ -27,6 +27,7 @@ MIGRATIONS = [
     ("0.12.0", "accounts_sync", "Accounts collection and Platform sync data", "accounts", False, ""),
     ("0.12.0", "dashboard", "Republish the newest panel design over the same link", "", False, ""),
     ("0.13.0", "blocked_replies", "Blocked jobs gain page link, screenshot and a reply box (panel republish)", "", False, ""),
+    ("0.14.0", "link_check", "Link verdict shown in the application detail (panel republish)", "", False, ""),
     ("0.12.1", "schedule_required", "A schedule is required unless the user chose none", "schedule", True,
      "Schedule not set: ask how often and for how long (setup-schedule)"),
 ]
@@ -56,6 +57,35 @@ def plan(frm: str, have: set[str]) -> dict:
     if base < vt(cur) and not any(s["id"] == "dashboard" for s in steps):
         steps.append({"id": "dashboard", "since": cur, "do": "Republish the newest panel design over the same link", "needs_user": False, "question": ""})
     return {"from": frm, "to": cur, "steps": steps, "keep": "profile, answers, applications, queue, platforms and logins are never re-asked or overwritten"}
+
+
+LATEST_URL = "https://raw.githubusercontent.com/thesunnysinha/job-hunt-autopilot/main/.claude-plugin/plugin.json"
+
+
+def latest_version(now: float | None = None) -> str:
+    """Newest published version, looked up at most once a day with a short timeout. Empty if unknown."""
+    import time
+    import urllib.request
+
+    cache = state_file().with_name("latest")
+    now = now or time.time()
+    try:
+        ts, ver = cache.read_text().split(" ", 1)
+        if now - float(ts) < 86400:
+            return ver.strip()
+    except (OSError, ValueError):
+        pass
+    try:
+        with urllib.request.urlopen(os.environ.get("JOBHUNT_LATEST_URL", LATEST_URL), timeout=3) as r:  # noqa: S310
+            ver = json.loads(r.read())["version"]
+    except Exception:
+        ver = ""
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(f"{now} {ver}")
+    except OSError:
+        pass
+    return ver
 
 
 def state_file() -> Path:
@@ -88,10 +118,15 @@ def main(argv: list[str]) -> int:
         f = state_file()
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(cur)  # first sight on this machine: remember it so the next update is noticed
+    notes = []
     if seen and seen != cur:
-        msg = (f"job-hunt-autopilot was updated from {seen} to {cur}. Before other job-hunt work, run the upgrade-plugin skill. "
-               "Continue on top of the existing panel and profile: do not repeat setup questions the user already answered; ask only about new things.")
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": msg}}))
+        notes.append(f"job-hunt-autopilot was updated from {seen} to {cur}. Before other job-hunt work, run the upgrade-plugin skill. "
+                     "Continue on top of the existing panel and profile: do not repeat setup questions the user already answered; ask only about new things.")
+    latest = latest_version()
+    if latest and vt(latest) > vt(cur):
+        notes.append(f"A newer job-hunt-autopilot ({latest}) is available; this machine has {cur}. Tell the user once, briefly, and offer the update-plugin skill.")
+    if notes:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": " ".join(notes)}}))
     return 0
 
 

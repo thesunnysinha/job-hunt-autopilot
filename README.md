@@ -17,8 +17,10 @@ Applies to jobs for you on any job platform you list, then reports every applica
 - **browser-fallback**: switches to Playwright or Chrome DevTools MCP when the main browser cannot upload, open tabs or explain a failing form. Never used to bypass CAPTCHAs or blocks.
 - **create-account** and the **account-creator** agent: prepares a company-site sign-up after you approve the site; you type the password, code and CAPTCHA.
 - **sync-platforms**: checks every platform profile against your base profile and shows what is in sync and what needs you (for example a resume upload).
+- **validate-link** and the **link-validator** agent: checks a job's redirect to another site is the company, a known ATS or a verified recruiter, and not a scam, before anything is entered.
 - **report-blocker**: when a job is blocked, shows you the reason, the page link and a screenshot in the panel; your reply and comment are read on the next run.
 - **gmail-handler** agent: the only part that touches Gmail. Reads job mail, drafts humanized replies, finds sign-up codes for you, sends only replies you approved.
+- **update-plugin**: run `/job-hunt-autopilot:update-plugin` to check for a newer version and update or reinstall from GitHub. A session notice also tells you when one is out.
 - **upgrade-plugin**: after you update the plugin, continues on top of your existing panel and profile and asks only about new things.
 - **setup-schedule**: last step of setup. Asks how often and for how long, creates the scheduled task and confirms it exists.
 - **start-job-hunt**: runs a pass and can schedule it every few hours.

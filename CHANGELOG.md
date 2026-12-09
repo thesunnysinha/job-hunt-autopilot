@@ -2,6 +2,18 @@
 
 Keep a Changelog format. Newest first.
 
+## [0.15.0]
+
+### Added
+- `update-plugin` skill (`/job-hunt-autopilot:update-plugin`): compares the installed version with GitHub, updates or reinstalls with the `claude plugin` commands, verifies the new version and continues on top of the existing panel.
+- Update notice: at session start Claude is told, at most once a day, when a newer version is published, and offers the update.
+
+## [0.14.0]
+
+### Added
+- `link-validator` agent, `validate-link` skill and `link` gate: when a job redirects to another site, the link is checked before anything is entered. The company's own site, a known ATS or a verified third-party recruiter is fine; scams, look-alike domains, fees, early ID requests and messenger-only contact are not. Verdict and reasons show in the application detail.
+- `account` gate accepts hosts the link gate approved.
+
 ## [0.13.0]
 
 ### Added

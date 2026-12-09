@@ -20,7 +20,7 @@ You coordinate; specialist agents (in `agents/`) do each stage. Each job is a Ti
 2. `sync-platforms` (once a day, read only): record what is in sync on each platform and what needs the user.
 3. `gmail-handler` agent (mode `inbox`, then `send`): read new job emails, save drafts (humanized), send replies the user approved. All Gmail access goes through this agent.
 4. `report-blocker`: read the user's replies on blocked jobs and act on them first. Every job that ends blocked or failed gets its reason, page link and a screenshot written to the panel.
-5. Queue first (below), then normal discovery.
+5. Before any step on a page outside the job platform (a company site, ATS or recruiter), run `link-validator`; only `genuine` or `third_party` proceed. Queue first (below), then normal discovery.
 6. Open hand-offs (`handoff-to-user`) for any account, code or CAPTCHA step. When the blocker is a missing company-site account, run `account-creator`; it hands the password, code or CAPTCHA to the user. Skip jobs with an open hand-off.
 7. At the end update the `runs` doc (`status: "done"`, `finishedAt`, `applied`, `blocked`, `queueHandled`, `emailsChecked`, `repliesSent`) and append lessons to memory.
 

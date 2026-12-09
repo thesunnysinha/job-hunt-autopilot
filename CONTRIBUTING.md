@@ -30,5 +30,5 @@ Thanks for helping other job seekers. This plugin is instructions (skills) plus 
 ## Pull requests
 
 - One change per PR. Fill in the PR template.
-- Bump `CHANGELOG.md` under Unreleased. Maintainers bump the version.
+- Bump `CHANGELOG.md` under Unreleased. Maintainers bump `version` in `.claude-plugin/plugin.json` for every release; installed copies only update when it changes.
 - Be kind in review. See `CODE_OF_CONDUCT.md`.

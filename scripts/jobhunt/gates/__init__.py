@@ -6,6 +6,7 @@ from .answer import AnswerInput, answer_gate
 from .drivepath import PathInput, drivepath_gate
 from .fit import FitInput, fit_gate
 from .lint import LintInput, lint_gate
+from .link import LinkInput, link_gate
 from .memory import MemoryInput, memory_gate
 from .reply import ReplyInput, reply_gate
 from .safety import SafetyInput, safety_gate
@@ -23,11 +24,12 @@ GATES = {
     "drivepath": (PathInput, drivepath_gate),
     "lint": (LintInput, lint_gate),
     "reply": (ReplyInput, reply_gate),
+    "link": (LinkInput, link_gate),
     "memory": (MemoryInput, memory_gate),
     "sync": (SyncInput, sync_gate),
 }
 
 __all__ = [
-    "GATES", "AccountInput", "AnswerInput", "FitInput", "LintInput", "MemoryInput", "PathInput", "ReplyInput", "SafetyInput", "SyncInput", "TailorInput", "TransitionInput",
-    "account_gate", "answer_gate", "drivepath_gate", "fit_gate", "lint_gate", "memory_gate", "reply_gate", "safety_gate", "sync_gate", "tailor_gate", "transition_gate",
+    "GATES", "AccountInput", "AnswerInput", "FitInput", "LinkInput", "LintInput", "MemoryInput", "PathInput", "ReplyInput", "SafetyInput", "SyncInput", "TailorInput", "TransitionInput",
+    "account_gate", "answer_gate", "drivepath_gate", "fit_gate", "link_gate", "lint_gate", "memory_gate", "reply_gate", "safety_gate", "sync_gate", "tailor_gate", "transition_gate",
 ]

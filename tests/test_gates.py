@@ -150,3 +150,38 @@ def test_sync_manual_needs_note():
     assert sync(sync_items(resume=dict(state="manual", evidence="", note="Upload the resume on the site"))).allow
 def test_sync_missing_item_denied(): assert not sync(sync_items()[:-1]).allow
 def test_sync_dash_denied(): assert not sync(sync_items(summary=dict(evidence="a — b"))).allow
+
+
+def lk(**kw):
+    base = dict(url="https://careers.contoso.com/job/1", company="Contoso", company_domain="contoso.com")
+    return g.link_gate(g.LinkInput(**{**base, **kw}))
+
+def verdict(d): return next(f.split(":")[1] for f in d.flags if f.startswith("verdict:"))
+
+def test_link_company_site_genuine():
+    d = lk(); assert d.allow and verdict(d) == "genuine"
+def test_link_known_ats_genuine():
+    assert verdict(lk(url="https://boards.greenhouse.io/contoso/jobs/1")) == "genuine"
+def test_link_payment_is_scam():
+    d = lk(asks_payment=True); assert not d.allow and verdict(d) == "scam"
+def test_link_early_id_is_scam(): assert verdict(lk(asks_sensitive_id_early=True)) == "scam"
+def test_link_lookalike_domain_suspicious():
+    d = lk(url="https://contoso-careers-apply.com/job"); assert not d.allow and verdict(d) == "suspicious"
+    assert verdict(lk(url="https://c0ntoso.com/job")) == "suspicious"
+def test_link_new_domain_and_bad_tld_suspicious():
+    assert verdict(lk(url="https://jobs-portal.xyz/a", domain_age_days=900)) == "suspicious"
+    assert verdict(lk(url="https://staffing-example.in/a", domain_age_days=30)) == "suspicious"
+def test_link_http_and_shortener_suspicious():
+    assert verdict(lk(url="http://careers.contoso.com/x")) == "suspicious"
+    assert verdict(lk(url="https://bit.ly/abc")) == "suspicious"
+def test_link_third_party_needs_evidence_and_age():
+    url = "https://www.talentbridge-staffing.in/jobs/9"
+    assert verdict(lk(url=url)) == "unknown"
+    assert verdict(lk(url=url, recruiter_verified=True, recruiter_evidence="registered firm, address, LinkedIn page", domain_age_days=None)) == "unknown"
+    d = lk(url=url, recruiter_verified=True, recruiter_evidence="registered firm, address, LinkedIn page", domain_age_days=2000)
+    assert d.allow and verdict(d) == "third_party"
+def test_link_recruiter_free_mail_not_allowed():
+    d = lk(url="https://www.talentbridge-staffing.in/jobs/9", recruiter_verified=True, recruiter_evidence="x", domain_age_days=2000, free_email_contact=True)
+    assert not d.allow
+def test_account_accepts_validated_host():
+    assert acct(url="https://www.talentbridge-staffing.in/signup", validated_hosts=["talentbridge-staffing.in"]).allow
