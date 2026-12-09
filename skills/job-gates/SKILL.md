@@ -14,7 +14,7 @@ Run with: `echo '<json>' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.p
 
 | Gate | Call it | Input |
 |---|---|---|
-| `fit` | before opening Apply on a job | `profile`, `job`, `applied` (list of `company|role` keys in lowercase from the panel) |
+| `fit` | before opening Apply on a job | `profile`, `job`, `applied` (list of `company|role` keys in lowercase from the panel), optional `user_queued` (true for jobs from the panel queue: location, experience and pay become `flags`, hard denies stay) |
 | `answer` | before typing any screening answer | `profile`, `proposal` (question, kind, topic, skill, value, source) |
 | `safety` | before submit, account creation, messages, uploads, terms, follow, or anything near passwords and CAPTCHAs | `action`, `hunt_authorized`, `user_approved` |
 | `tailor` | before saving a tailored resume or cover letter | `base_resume_text`, `tailored_resume_text`, skills lists, `cover_letter_text`, `pages`, `max_pages` |

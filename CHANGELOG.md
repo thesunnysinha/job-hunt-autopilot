@@ -2,6 +2,12 @@
 
 Keep a Changelog format. Newest first.
 
+## [0.10.0]
+
+### Added
+- Job queue: a Job queue section in the control panel where you paste job links. Every run, including scheduled ones, takes pending links first, before any search, and writes the outcome back to each queue item.
+- `user_queued` option on the fit gate: location, experience and pay mismatches become flags for jobs you queued; already applied, avoided ATS, deal-breakers and safety rules still deny.
+
 ## [0.9.0]
 
 ### Added

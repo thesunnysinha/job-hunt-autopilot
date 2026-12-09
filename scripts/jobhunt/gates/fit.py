@@ -11,6 +11,7 @@ class FitInput(Strict):
     profile: Profile
     job: Job
     applied: list[str] = Field(default_factory=list, description="'company|role' keys, lowercase")
+    user_queued: bool = Field(default=False, description="job came from the user's own queue: location, experience and salary become flags, not denials")
 
 
 def fit_gate(i: FitInput) -> Decision:
@@ -24,13 +25,18 @@ def fit_gate(i: FitInput) -> Decision:
     hits = [d for d in p.deal_breakers if d and d.lower() in blob]
     if hits:
         return deny("deal-breaker found: " + ", ".join(hits))
+    soft: list[str] = []
     if j.min_exp is not None and j.min_exp > p.total_exp + p.max_exp_gap:
-        return deny(f"needs {j.min_exp} years, profile has {p.total_exp}")
+        soft.append(f"needs {j.min_exp} years, profile has {p.total_exp}")
     if j.salary_max_lpa is not None and p.ctc_min is not None and j.salary_max_lpa < p.ctc_min:
         if not (j.is_mnc and p.mnc_relax):
-            return deny(f"top of range {j.salary_max_lpa} is below the minimum {p.ctc_min}")
+            soft.append(f"top of range {j.salary_max_lpa} is below the minimum {p.ctc_min}")
     if p.locations and not j.remote and j.location:
         loc = j.location.lower()
         if not any(x.lower() in loc or loc in x.lower() for x in p.locations):
-            return deny(f"location {j.location} is not in the target list")
+            soft.append(f"location {j.location} is not in the target list")
+    if soft and not i.user_queued:
+        return deny(soft[0])
+    if soft:
+        return Decision(allow=True, reasons=["user-queued job: proceeding despite fit flags"], flags=soft)
     return Decision(allow=True, reasons=["passes fit checks"])

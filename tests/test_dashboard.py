@@ -8,7 +8,7 @@ import pytest
 
 DASH = Path(__file__).resolve().parent.parent / "skills" / "setup-dashboard" / "references" / "dashboard.html"
 HTML = DASH.read_text()
-SECTIONS = ["overview", "attention", "applications", "documents", "platforms", "answers", "profile"]
+SECTIONS = ["overview", "attention", "queue", "applications", "documents", "platforms", "answers", "profile"]
 
 
 def test_sections_present():
@@ -43,3 +43,12 @@ def test_script_parses(tmp_path):
     f.write_text(js)
     r = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+def test_queue_is_https_only_and_documented_for_runs():
+    assert 'collection("queue")' in HTML or 'save("queue"' in HTML
+    assert 'safeUrl(url)' in HTML
+    root = DASH.parent.parent.parent
+    for skill in ("run-pipeline", "run-platforms"):
+        text = (root / skill / "SKILL.md").read_text()
+        assert "Queue first" in text and "user_queued" in text

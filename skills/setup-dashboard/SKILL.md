@@ -9,6 +9,7 @@ The panel is a private artifact backed by its own database. It is the source of 
 
 - `platforms/{id}`: name, searchUrl (template with `{keywords}` and `{location}`), loginUrl, enabled, loginStatus (`ok`, `login_required`, `failed`, `unknown`), lastChecked, lastError, applyMode (`easy`, `board`, `manual`), notes, order
 - `applications/{id}`: company, role, platform, status (`applied`, `blocked`, `failed`, `skipped`, `resolved`), date, reason, link; optional detail fields the panel shows when present: stage, ats, retries, confirmation, notes, driveFolder, resumeFile, coverFile
+- `queue/{id}`: url (https, set by the user), note, status (`pending`, `in_progress`, `applied`, `blocked`, `failed`, `skipped`), addedAt, startedAt, finishedAt, result, applicationId. Runs take `pending` items first
 - `answers/{id}`: question, answer, source (`stated` or `estimate`), updated
 - `profile/main`: contact, targets, experience, CTC fixed/variable/total/expected/minimum, notice days, deal-breakers, avoidAts, plus automation and storage settings (tailorResume, resumeFormat, resumeMaxPages, maxRetries, standingUploadApproval, trackerEnabled, trackerMode, driveRootId, baseResumeFileId, trackerSheetId). Unknown extra keys are kept and shown under Other saved facts
 
@@ -27,7 +28,7 @@ The panel is a private artifact backed by its own database. It is the source of 
 
 ## The panel design is part of the plugin
 
-`references/dashboard.html` is the one source of the design: left sidebar (Overview, Needs attention, Applications, Documents, Platforms, Answers, Profile), overview charts, platform health, a detail drawer per application, Drive and tracker links, grouped profile settings, light and dark themes. Never hand-write a different page, and never edit the design inside a published artifact only, or it is lost on the next install.
+`references/dashboard.html` is the one source of the design: left sidebar (Overview, Needs attention, Job queue, Applications, Documents, Platforms, Answers, Profile), overview charts, platform health, a detail drawer per application, Drive and tracker links, grouped profile settings, light and dark themes. Never hand-write a different page, and never edit the design inside a published artifact only, or it is lost on the next install.
 
 - To change the design: edit `references/dashboard.html`, run `python3 scripts/validate.py` and `python3 -m pytest -q tests`, then preview with `?demo` (sample data, nothing saved) before publishing.
 - To apply a newer design to an existing panel: read its slug from `job-hunt-config.md`, call `get_artifact` for the live version, then publish `references/dashboard.html` as `index.html` to the same slug with that `base_version`. The database is separate, so no data is touched and the link stays the same.

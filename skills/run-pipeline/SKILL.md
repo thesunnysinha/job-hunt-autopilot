@@ -14,6 +14,19 @@ You coordinate; specialist agents (in `agents/`) do each stage. Each job is a Ti
 3. Build the plan: `echo '{"platforms":[...]}' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_workflow.py plan`. Platforms whose `loginStatus` is not `ok` are skipped and reported.
 4. `max_retries` for every ticket is the profile's `maxRetries` (default 3, range 1 to 10).
 
+## Queue first (user-added links)
+
+Before any search, read the panel `queue` collection and take every document with `status: "pending"`, oldest `addedAt` first. These are jobs the user chose, so they come before discovery on every run, including scheduled ones.
+
+1. Set the queue doc to `in_progress` (merge update, include `startedAt`).
+2. Open the link. The platform is the site it points to (LinkedIn, Naukri, a company careers page and so on). If the platform is not logged in or the page is gone, set `blocked` or `failed` with a short `result` and move on.
+3. Read the job detail and run the `fit` gate with `user_queued: true`. Location, experience and salary mismatches come back as `flags` and are reported, not denied. A deny still stands for already applied, an avoided ATS, a deal-breaker or a safety rule: set the queue doc to `skipped` with the reason in `result`.
+4. Run the normal stages from `prepare` onward (answers, tailor, apply, verify, record). Safety gates, CAPTCHA and password rules are unchanged.
+5. When the ticket ends, write the queue doc: `status` one of `applied`, `blocked`, `failed`, `skipped`; `result` the one-line reason or the confirmation seen; `finishedAt`; `applicationId` pointing at the `applications` doc. Never leave a doc `in_progress` after a run: resume it first on the next run.
+6. Only after the queue is empty, continue with normal discovery.
+
+Never invent queue items, and never write `pending` yourself. Only the user adds links.
+
 ## Stages
 
 | # | Agent | Browser | Parallel | Hands over |

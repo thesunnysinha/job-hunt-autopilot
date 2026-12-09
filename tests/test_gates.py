@@ -69,3 +69,17 @@ def test_fit_avoided_ats():
     assert not g.fit_gate(g.FitInput(profile=p, job={**J, "ats": "pyjamahr"})).allow
     assert g.fit_gate(g.FitInput(profile=p, job={**J, "ats": "Greenhouse"})).allow
     assert g.fit_gate(g.FitInput(profile=p, job=J)).allow
+
+
+def test_user_queued_job_bypasses_soft_fit_checks_but_not_hard_ones():
+    from jobhunt.gates.fit import FitInput, fit_gate
+    from jobhunt.models import Job, Profile
+
+    prof = Profile(total_exp=3.8, ctc_min=28, locations=["Bengaluru"], avoid_ats=["PyjamaHR"])
+    far = Job(company="X", role="Staff Engineer", platform="linkedin", location="Oslo", min_exp=9, salary_max_lpa=10)
+    assert not fit_gate(FitInput(profile=prof, job=far)).allow
+    d = fit_gate(FitInput(profile=prof, job=far, user_queued=True))
+    assert d.allow and len(d.flags) == 3
+    avoided = far.model_copy(update={"ats": "PyjamaHR"})
+    assert not fit_gate(FitInput(profile=prof, job=avoided, user_queued=True)).allow
+    assert not fit_gate(FitInput(profile=prof, job=far, user_queued=True, applied=["x|staff engineer"])).allow

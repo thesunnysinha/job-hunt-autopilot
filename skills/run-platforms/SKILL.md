@@ -15,6 +15,19 @@ Platforms are not hardcoded. The user adds, edits and disables them in the contr
 2. With `db_query`, read `platforms` where `enabled` is true (sort by `order`), `profile/main`, `answers` and existing `applications`. Those are the only sources of facts and the only record of what was already applied to.
 3. If `profile/main` lacks a field a form needs, treat it as unknown: phrase around it honestly, skip the job, or add it to the report as a question for the user. Never invent.
 
+## Queue first (user-added links)
+
+Before any search, read the panel `queue` collection and take every document with `status: "pending"`, oldest `addedAt` first. These are jobs the user chose, so they come before discovery on every run, including scheduled ones.
+
+1. Set the queue doc to `in_progress` (merge update, include `startedAt`).
+2. Open the link. The platform is the site it points to (LinkedIn, Naukri, a company careers page and so on). If the platform is not logged in or the page is gone, set `blocked` or `failed` with a short `result` and move on.
+3. Read the job detail and run the `fit` gate with `user_queued: true`. Location, experience and salary mismatches come back as `flags` and are reported, not denied. A deny still stands for already applied, an avoided ATS, a deal-breaker or a safety rule: set the queue doc to `skipped` with the reason in `result`.
+4. Run the normal stages from `prepare` onward (answers, tailor, apply, verify, record). Safety gates, CAPTCHA and password rules are unchanged.
+5. When the ticket ends, write the queue doc: `status` one of `applied`, `blocked`, `failed`, `skipped`; `result` the one-line reason or the confirmation seen; `finishedAt`; `applicationId` pointing at the `applications` doc. Never leave a doc `in_progress` after a run: resume it first on the next run.
+6. Only after the queue is empty, continue with normal discovery.
+
+Never invent queue items, and never write `pending` yourself. Only the user adds links.
+
 ## For each enabled platform
 
 1. Open `searchUrl` with `{keywords}` and `{location}` filled from the profile (one pass per keyword and location). If `searchUrl` is empty, open the site's job search page and search by hand.
