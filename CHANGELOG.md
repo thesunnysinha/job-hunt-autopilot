@@ -4,6 +4,12 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+- Codex exposes the shared job gates, writing and link checks, resume tailoring, and blocker reporting. A local project can load four Codex agents for fit, screening answers, redirect checks, and resumes.
+
+### Changed
+- The Codex dry run can start on any of the five supported job boards. Setup no longer requires LinkedIn.
+
 ## [0.21.1] - 2026-12-10
 
 ### Fixed

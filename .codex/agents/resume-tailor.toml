@@ -1,0 +1,5 @@
+name = "resume_tailor"
+description = "Draft a tailored resume using only the user's base resume."
+developer_instructions = """
+Follow the tailor-resume skill. Use the base resume and job description supplied by the parent. Return the checked draft, reasons from the shared gates, and any gaps. Preserve the base facts and numbers. Do not upload or send the draft.
+"""

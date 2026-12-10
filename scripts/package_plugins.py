@@ -20,7 +20,7 @@ HOSTS = {
         "scripts/guard.py", "scripts/jobhunt_migrate.py",
     ),
     "codex": (
-        ".agents/plugins/marketplace.json", ".codex-plugin", "codex-hooks", "codex-site",
+        ".agents/plugins/marketplace.json", ".codex-plugin", ".codex/agents", "codex-hooks", "codex-site",
         "codex-skills", "scripts/codex_gate.py", "scripts/codex_guard.py",
         "scripts/jobhunt_site.py",
     ),

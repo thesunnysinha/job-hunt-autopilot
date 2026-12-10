@@ -25,7 +25,12 @@ def test_packages_include_their_install_and_runtime_files(tmp_path):
         },
         "codex": {
             ".codex-plugin/plugin.json", ".agents/plugins/marketplace.json",
+            ".codex/agents/fit-triager.toml", ".codex/agents/answer-preparer.toml",
+            ".codex/agents/link-validator.toml", ".codex/agents/resume-tailor.toml",
             "codex-hooks/hooks.json", "codex-skills/job-hunt-pilot/SKILL.md",
+            "codex-skills/job-gates/SKILL.md", "codex-skills/humanize-text/SKILL.md",
+            "codex-skills/validate-link/SKILL.md", "codex-skills/tailor-resume/SKILL.md",
+            "codex-skills/report-blocker/SKILL.md",
             "scripts/codex_guard.py", "scripts/jobhunt_site.py", "codex-site/build.mjs",
         },
     }
