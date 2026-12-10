@@ -4,6 +4,11 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-10
+
+### Fixed
+- Codex setup starts with its own profile and Site. Importing Claude data is an optional step.
+
 ### Added
 - GitHub releases publish installable ZIPs for Claude and Codex. The README shows how to install either package.
 
