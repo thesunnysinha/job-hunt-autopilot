@@ -6,7 +6,7 @@ Applies to jobs for you on any job platform you list, then reports every applica
 
 ## Install
 
-Install through the GitHub marketplace. Use the tag on [the latest release page](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest) for the command-line installs below. These examples use `v0.21.0`.
+Install through the GitHub marketplace. Use the tag on [the latest release page](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest) for the command-line installs below. These examples use `v0.21.1`.
 
 ### Claude
 
@@ -15,14 +15,14 @@ In Claude Desktop, open **Settings**, select **Plugins**, then choose **Add Mark
 To install a specific release in Claude Code, run:
 
 ```sh
-claude plugin marketplace add "https://github.com/thesunnysinha/job-hunt-autopilot.git#v0.21.0"
+claude plugin marketplace add "https://github.com/thesunnysinha/job-hunt-autopilot.git#v0.21.1"
 claude plugin install job-hunt-autopilot@job-hunt-autopilot-marketplace
 ```
 
 ### Codex
 
 ```sh
-codex plugin marketplace add thesunnysinha/job-hunt-autopilot --ref v0.21.0
+codex plugin marketplace add thesunnysinha/job-hunt-autopilot --ref v0.21.1
 codex plugin add job-hunt-autopilot@job-hunt-autopilot-marketplace
 ```
 

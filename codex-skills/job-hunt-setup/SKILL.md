@@ -1,10 +1,17 @@
 ---
 name: job-hunt-setup
-description: Set up or reconnect Job Hunt Autopilot in a local Codex desktop project.
+description: Set up or reconnect a private Job Hunt Control Panel in Codex desktop.
 ---
 
 # Set up the Codex job hunt
 
-Work in the root of the Job Hunt Autopilot checkout so the Codex hook can identify this project. Read docs/CODEX.md for the Site and desktop setup. Confirm the hook is trusted and Python can run the bundled gates. Confirm the private Site can be read using the local Site CLI. Never print credentials. Reuse the existing Site and confirm that the dashboard opens as the owner. If the user already has an Artifact, use the export and import procedure in docs/CODEX.md before seeding platform defaults.
+Start with a standalone Codex setup. Run the setup from the root of the Job Hunt Autopilot checkout. Follow the deploy and verify sections of `docs/CODEX.md`.
 
-Check whether profile/main and the intended platform exist. Ask for missing job facts using skills/setup-job-profile/references/profile-template.md and save only facts the user gives. Create enabled platform records only for boards the user selects, with loginStatus unknown. Never save browser credentials. Run job-hunt-pilot before suggesting any live workflow. Use job-hunt-schedule only if the user asks to configure recurring runs.
+1. Confirm the Codex hook is trusted and Python can run the bundled gates.
+2. Connect to the user's existing private Codex Site, or create a private Codex Site if they have none. Check that the dashboard opens for the owner and the local Site CLI can read it. Keep credentials out of chat.
+3. Read `profile/main` and the platform records on that Site. If the profile is missing, ask the user for their job targets and other missing facts, using `skills/setup-job-profile/references/profile-template.md` as a field reference. Save facts the user provides and preserve any existing profile fields. Add only the boards the user selects, with an unknown login status until verified.
+4. Confirm the Site and profile are ready before running the pilot. Use `job-hunt-schedule` only when the user asks for recurring runs.
+
+## Optional import
+
+Use `docs/IMPORT-CLAUDE.md` only when the user explicitly asks to move existing data from Claude. An Artifact reference, an empty Codex profile, or a missing Codex Site does not request an import. During standalone setup, do not look for a Claude Artifact or ask for an export. If a requested import cannot proceed, offer to continue setup with the user's own profile details.
