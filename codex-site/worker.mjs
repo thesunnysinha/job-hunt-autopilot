@@ -13,6 +13,55 @@ function record(row) {
   return { id: row.id, data: JSON.parse(row.data), revision: row.revision };
 }
 
+function canUpdateInbox(previous, data) {
+  if (data.approvedBody !== previous.approvedBody || data.approvedAt !== previous.approvedAt) return false;
+  if (data.draftStatus === "approved" && previous.draftStatus !== "approved") return false;
+  if (data.draftStatus === "sending" && previous.draftStatus !== "sending") return false;
+  if (data.draftStatus === "sent" && !["sending", "sent"].includes(previous.draftStatus)) return false;
+  if (["approved", "sending"].includes(previous.draftStatus)) {
+    const sameMessage = ["messageId", "fromAddress", "subject", "draft"].every(key => data[key] === previous[key]);
+    return sameMessage && (
+      data.draftStatus === previous.draftStatus
+      || (previous.draftStatus === "sending" && data.draftStatus === "sent")
+    );
+  }
+  return true;
+}
+
+async function consumeReply(request, db) {
+  const raw = await request.text();
+  if (raw.length > 65_536) return reply({ error: "Reply too large" }, 413);
+  let intent;
+  try {
+    intent = JSON.parse(raw);
+  } catch {
+    return reply({ error: "Invalid reply" }, 400);
+  }
+  if (!intent || !["messageId", "to", "subject", "body"].every(
+    key => typeof intent[key] === "string" && intent[key].trim(),
+  )) return reply({ error: "Incomplete reply" }, 400);
+  if (!/^[^@\s,;<>]+@[^@\s,;<>]+$/.test(intent.to) || /[\u2013\u2014]/.test(intent.body)) {
+    return reply({ error: "Unapproved recipient or wording" }, 403);
+  }
+  const { results } = await db.prepare(
+    "SELECT id, data, revision FROM records WHERE collection = 'inbox' AND json_extract(data, '$.messageId') = ? LIMIT 2",
+  ).bind(intent.messageId).all();
+  if (results.length !== 1) return reply({ error: "Original message unavailable" }, 403);
+  const current = record(results[0]);
+  const draft = current.data;
+  const original = typeof draft.subject === "string" ? draft.subject : "";
+  const subject = /^re:/i.test(original) ? original : "Re: " + original;
+  if (draft.draftStatus !== "approved" || draft.approvedBody !== intent.body
+      || typeof draft.fromAddress !== "string" || draft.fromAddress.toLowerCase() !== intent.to.toLowerCase()
+      || subject !== intent.subject) {
+    return reply({ error: "Reply does not match the owner approval" }, 403);
+  }
+  const row = await db.prepare(
+    "UPDATE records SET data = ?, revision = ? WHERE collection = 'inbox' AND id = ? AND revision = ? RETURNING id",
+  ).bind(JSON.stringify({ ...draft, draftStatus: "sending" }), crypto.randomUUID(), current.id, current.revision).first();
+  return row ? reply({ id: row.id }) : reply({ error: "Approval changed" }, 409);
+}
+
 function serviceAllowed(collection, previous, data) {
   if (collection === "applications") {
     return ["userAction", "userNote", "userReplyAt"].every(
@@ -20,8 +69,7 @@ function serviceAllowed(collection, previous, data) {
     );
   }
   if (collection === "inbox") {
-    return (data.draftStatus !== "approved" || previous.draftStatus === "approved")
-      && data.approvedBody === previous.approvedBody;
+    return canUpdateInbox(previous, data);
   }
   if (collection === "queue") {
     return Boolean(previous.url) && data.url === previous.url
@@ -47,6 +95,10 @@ export function createWorker(page) {
           headers: { ...privateHeaders, "content-type": "text/html; charset=utf-8",
             "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'" },
         });
+      }
+
+      if (url.pathname === "/api/replies/consume" && request.method === "POST") {
+        return service ? consumeReply(request, env.DB) : reply({ error: "Runner access required" }, 403);
       }
 
       const match = /^\/api\/records\/([a-z]+)(?:\/([^/]+))?$/.exec(url.pathname);
@@ -110,8 +162,15 @@ export function createWorker(page) {
       }
       if (!data || typeof data !== "object" || Array.isArray(data)) return reply({ error: "Expected an object" }, 400);
       if (request.method === "PATCH") data = { ...JSON.parse(current.data), ...data };
-      if (collection === "schedule" && data.mode !== undefined && data.mode !== "dry") {
-        return reply({ error: "The Codex preview supports dry runs only" }, 400);
+      const previous = current ? JSON.parse(current.data) : {};
+      if (collection === "schedule" && data.mode !== undefined) {
+        if (!["dry", "live"].includes(data.mode)) return reply({ error: "Invalid run mode" }, 400);
+        if (!owner && data.mode === "live" && (previous.mode !== "live" || previous.triggerId !== data.triggerId)) {
+          return reply({ error: "Only the owner can enable live runs for a scheduled task" }, 403);
+        }
+        if (data.mode === "live" && (typeof data.triggerId !== "string" || !data.triggerId.trim())) {
+          return reply({ error: "Connect a Codex scheduled task before enabling live runs" }, 400);
+        }
       }
       if (collection === "handoffs") {
         if (data.code) return reply({ error: "Remove the verification code" }, 400);
@@ -120,7 +179,7 @@ export function createWorker(page) {
       if (collection === "accounts" && Object.keys(data).some(key => /^(password|passwd|passcode|secret|otp|token|cookie|session)$/i.test(key))) {
         return reply({ error: "Remove credential fields" }, 400);
       }
-      if (!owner && !serviceAllowed(collection, current ? JSON.parse(current.data) : {}, data)) {
+      if (!owner && !serviceAllowed(collection, previous, data)) {
         return reply({ error: "Record fields are controlled by the dashboard owner" }, 403);
       }
       const revision = crypto.randomUUID();

@@ -1,8 +1,10 @@
 ---
 name: report-blocker
-description: Record why a Codex dry run stopped and what the user needs to do next.
+description: Record why a Codex job or run stopped and show what the user needs to do.
 ---
 
-# Record a blocked dry run
+# Record a blocker
 
-Tell the user which board and listing were involved, the public link if verified, and what would unblock the dry run. If a run record exists, patch that run with the blocker, failed status, completion time, and `applied: 0` using its current revision. Keep the blocker description free of secrets and personal details. Leave the job's application status and claims as they were. If no run exists or the Site can't be reached, report the blocker in chat.
+Read `docs/CODEX-WORKFLOW.md` and the shared blocker playbook. Record the board, listing, verified public page link, and the one action that would unblock the work. For a live hunt, patch the existing application or create its blocked record through the Site, with the allowed transition evidence. Record a handoff when the user must act. Preserve the owner's reply fields. A dry run records the blocker in its run record and leaves application status and claims unchanged.
+
+Keep secrets out of screenshots and records. Attach a sanitized screenshot only when a supported browser tool can save it and it contains no credential field or personal information. Otherwise use the page link. When the Site cannot be reached, report the blocker in chat.

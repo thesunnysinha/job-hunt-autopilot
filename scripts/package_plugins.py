@@ -10,13 +10,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 COMMON = (
-    "LICENSE", "README.md", "assets", "docs", "requirements-runtime.txt",
+    "LICENSE", "README.md", "agents", "assets", "docs", "requirements-runtime.txt",
     "scripts/guardlib.py", "scripts/jobhunt", "scripts/jobhunt_gates.py",
     "scripts/jobhunt_workflow.py", "scripts/shotprep.py", "skills",
 )
 HOSTS = {
     "claude": (
-        ".claude-plugin", ".mcp.json", "agents", "hooks", "scripts/ensure-deps.sh",
+        ".claude-plugin", ".mcp.json", "hooks", "scripts/ensure-deps.sh",
         "scripts/guard.py", "scripts/jobhunt_migrate.py",
     ),
     "codex": (

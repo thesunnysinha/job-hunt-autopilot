@@ -75,14 +75,52 @@ test("the runner cannot approve drafts, add queue entries or store handoff codes
   assert.equal((await call("PUT", pathname("handoffs"), { code: "1234" }, options)).status, 400);
 });
 
-test("neither a runner nor the owner can schedule a live run during the preview", async () => {
+test("scheduled live mode requires an owner write", async () => {
   const call = fixture();
   const path = pathname("schedule");
-  assert.equal((await call("PUT", path, { mode: "live" }, { ...runner, create: true })).status, 400);
+  assert.equal((await call("PUT", path, { mode: "live" }, { ...runner, create: true })).status, 403);
   const created = await call("PUT", path, { mode: "dry" }, { ...owner, create: true });
   assert.equal(created.status, 201);
   const { revision } = await created.json();
+  assert.equal((await call("PATCH", path, { mode: "live" }, { ...runner, revision })).status, 403);
   assert.equal((await call("PATCH", path, { mode: "live" }, { ...owner, revision })).status, 400);
+  const enabled = await call("PATCH", path, { mode: "live", triggerId: "task" }, { ...owner, revision });
+  assert.equal(enabled.status, 200);
+  const live = await enabled.json();
+  assert.equal((await call("PATCH", path, { triggerId: "other-task" }, { ...runner, revision: live.revision })).status, 403);
+});
+
+test("Gmail approval binds exact recipient, original message, subject and body and is consumed once", async () => {
+  const call = fixture();
+  const path = pathname("inbox", "thread");
+  const address = ["recruiter", "example.test"].join("@");
+  const proposed = await call("PUT", path, {
+    messageId: "message", fromAddress: address, subject: "Interview",
+    draft: "Thank you.", draftStatus: "proposed",
+  }, { ...runner, create: true });
+  assert.equal(proposed.status, 201);
+  const { revision } = await proposed.json();
+  const approved = await call("PATCH", path, {
+    draftStatus: "approved", approvedBody: "Thank you.",
+  }, { ...owner, revision });
+  assert.equal(approved.status, 200);
+  const approval = await approved.json();
+  const other = ["other", "example.test"].join("@");
+  assert.equal((await call("PATCH", path, { fromAddress: other },
+    { ...runner, revision: approval.revision })).status, 403);
+  const send = fields => call("POST", "/api/replies/consume", {
+    messageId: "message", to: address, subject: "Re: Interview", body: "Thank you.", ...fields,
+  }, runner);
+  for (const fields of [{ to: other }, { messageId: "other" }, { body: "Changed." }, { subject: "New" }]) {
+    assert.equal((await send(fields)).status, 403);
+  }
+  const results = await Promise.all([send({}), send({})]);
+  assert.equal(results.filter(result => result.status === 200).length, 1);
+  assert.equal((await send({})).status, 403);
+  const pending = await (await call("GET", path, undefined, runner)).json();
+  assert.equal(pending.data.draftStatus, "sending");
+  assert.equal((await call("PATCH", path, { draftStatus: "sent" },
+    { ...runner, revision: pending.revision })).status, 200);
 });
 
 test("import drops live scheduler and approval state, classifies duplicates, and rejects duplicate IDs", () => {

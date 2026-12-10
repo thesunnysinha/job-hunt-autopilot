@@ -3,7 +3,7 @@
 Install the plugin using the [Codex marketplace commands](../README.md#codex). To give the runner a local project, clone the same release tag you installed and open the checkout in a Local Codex chat.
 
 ```sh
-git clone --depth 1 --branch v0.21.1 https://github.com/thesunnysinha/job-hunt-autopilot.git
+git clone --depth 1 --branch v0.22.0 https://github.com/thesunnysinha/job-hunt-autopilot.git
 ```
 
 Enable **Job Hunt Autopilot** in Codex and review its PreToolUse hook. Codex setup starts with its own Site and profile. If you want to bring over an existing Claude profile or history, use the [optional import guide](IMPORT-CLAUDE.md) after connecting the Site.
@@ -24,11 +24,11 @@ Keep tokens out of source, automation prompts and chat. The local CLI is `python
 
 ## Skills and project agents
 
-The Codex plugin exposes gates, draft editing, link validation, resume tailoring, and blocker reporting as separate skills. A trusted local checkout also has four custom Codex agents for fit triage, screening answers, link validation, and resume tailoring. These agents return their results to the parent chat.
+The Codex plugin includes all 24 shared skills plus Codex setup and run helpers. A trusted local checkout provides all 16 corresponding project agents. The [Codex workflow guide](CODEX-WORKFLOW.md) explains how they use the Site, browser, and connectors.
 
 ## Verify and run
 
 - From a source checkout, run `python -m pytest -q`, `python scripts/validate.py`, and `node --experimental-sqlite --test codex-site/worker.test.mjs`.
 - Run **job-hunt-setup** from a local Codex workspace. For a fresh Site, enter your profile and choose a job board when prompted. Then run **job-hunt-pilot** on a board you enabled. Sign in to that board yourself. The pilot stops before any action that could submit an application.
-- Verify each additional board and the Gmail, Drive and Sheets connections from the same local project before relying on live runs. Use **job-hunt-run** for a manual preview. Codex prepares applications and records outcomes in this release. Submit applications and send replies yourself. Keep the same browser session across steps, and stop any item requiring a login, password, code or CAPTCHA.
-- Enable recurring runs with **job-hunt-schedule** only after a scheduled dry run confirms desktop browser access and Site write-back. Manage the task in **Codex Scheduled**. The Site shows its last saved state and run history. Before moving live submission from one host to the other, pause the old scheduler and import its latest history. Resolve any uncertain submissions before resuming.
+- Use **start-job-hunt** for a live run after verifying the selected boards and connectors. Confirmations and blockers go into the Site. Approve any Gmail reply in the panel before sending. Keep the same browser session across steps and hand off login, password, verification code, or CAPTCHA prompts.
+- Enable recurring runs with **job-hunt-schedule** only after a scheduled dry run confirms desktop browser access and Site write-back. Manage the task in **Codex Scheduled**. The Site shows saved status and run history. Select **Live applications** in the Site's Schedule view to authorize scheduled submissions. Before moving live submission from one host to the other, pause the old scheduler and import its latest history. Resolve any uncertain submissions before resuming.

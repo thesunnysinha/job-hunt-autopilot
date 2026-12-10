@@ -6,7 +6,7 @@ Applies to jobs for you on any job platform you list, then reports every applica
 
 ## Install
 
-Install through the GitHub marketplace. Use the tag on [the latest release page](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest) for the command-line installs below. These examples use `v0.21.1`.
+Install through the GitHub marketplace. Use the tag on [the latest release page](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest) for the command-line installs below. These examples use `v0.22.0`.
 
 ### Claude
 
@@ -15,18 +15,18 @@ In Claude Desktop, open **Settings**, select **Plugins**, then choose **Add Mark
 To install a specific release in Claude Code, run:
 
 ```sh
-claude plugin marketplace add "https://github.com/thesunnysinha/job-hunt-autopilot.git#v0.21.1"
+claude plugin marketplace add "https://github.com/thesunnysinha/job-hunt-autopilot.git#v0.22.0"
 claude plugin install job-hunt-autopilot@job-hunt-autopilot-marketplace
 ```
 
 ### Codex
 
 ```sh
-codex plugin marketplace add thesunnysinha/job-hunt-autopilot --ref v0.21.1
+codex plugin marketplace add thesunnysinha/job-hunt-autopilot --ref v0.22.0
 codex plugin add job-hunt-autopilot@job-hunt-autopilot-marketplace
 ```
 
-Follow the [Codex setup guide](docs/CODEX.md) to open a local project, review the hook, and connect your private Site. The Codex preview stops before submitting applications.
+Follow the [Codex setup guide](docs/CODEX.md) to open a local project, review the hook, and connect your private Site. Use the dry-run pilot to check a board before starting a live hunt.
 
 ### ZIP files
 
@@ -66,7 +66,7 @@ The [latest release](https://github.com/thesunnysinha/job-hunt-autopilot/release
 
 ## Needs
 
-- Claude desktop app open on your computer, with a folder connected.
+- Claude Desktop with a connected folder, or Codex Desktop with a local checkout and a private Site.
 - You signed in to each job site in the built-in browser. Claude never types passwords or solves CAPTCHAs.
 - Resume uploads are not possible from the built-in browser; keep your resume already uploaded on each site, or let `browser-fallback` use Playwright for it.
 - Python 3.10+. pydantic installs itself on session start (hook); without it the gates fall back to a manual checklist.

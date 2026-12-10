@@ -4,8 +4,12 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-10
+
 ### Added
-- Codex exposes the shared job gates, writing and link checks, resume tailoring, and blocker reporting. A local project can load four Codex agents for fit, screening answers, redirect checks, and resumes.
+- Codex now packages all 24 shared skills and 16 project agents, alongside its own setup and run helpers.
+- Codex live runs share the staged pipeline, track persistent job claims, and write to the private Site. Scheduled live mode requires a Site owner action.
+- Gmail replies use a one-time approval for the exact original message, recipient, subject, and body.
 
 ### Changed
 - The Codex dry run can start on any of the five supported job boards. Setup no longer requires LinkedIn.

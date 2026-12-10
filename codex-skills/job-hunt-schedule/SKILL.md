@@ -1,8 +1,12 @@
 ---
 name: job-hunt-schedule
-description: Set up, update, or pause job hunt runs in Codex Scheduled after the manual pilot has been verified.
+description: Create, inspect, update, or pause the user's local Codex job hunt automation.
 ---
 
-# Schedule local job hunt runs
+# Schedule the local Codex job hunt
 
-Use Codex Scheduled in the local Job Hunt Autopilot project. Use the user's cadence, timezone and optional end date. Prefer one recurring task for this Site. Include the job-hunt-run skill, explicit local project, and stopping condition in the prompt. Never copy any secret into the prompt. Create the task in dry-run mode. Save its mode (dry), enabled state, cadence, task identifier if exposed, and end date to schedule/main after checking the task actually exists. Treat Site values as last known state. Confirm an initial scheduled dry run can access the signed-in browser, run the guards, and write the run result with the Site tab closed before relying on recurring reports. Use a dry run while any Claude schedule remains enabled. To stop, pause the Codex task and persist enabled false. A run that observes an expired end date records completion of the schedule and exits before opening a browser.
+Read `docs/CODEX-WORKFLOW.md` and the shared scheduling playbook for cadence, active hours, timezone and end date. Use Codex Scheduled. Verify the existing task from the Site's saved task ID before recreating anything. If the user does not request a schedule, do not create one.
+
+Use a local automation tied to the Job Hunt Autopilot project. Its prompt runs `job-hunt-run`, checks the end date and enabled state on the Site, records outcomes, and contains no credentials. Save the verified task ID, cadence, and end date in `schedule/main`. Start in dry mode unless the owner already selected live mode on the Site. The runner cannot switch a schedule to live on the owner's behalf.
+
+Verify a scheduled dry run can reach the signed-in browser and write its run result with the Site tab closed before relying on recurring submissions. Use `stop-job-hunt` to pause the task and the Site schedule.

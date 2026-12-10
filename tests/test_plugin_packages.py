@@ -54,3 +54,18 @@ def test_package_builder_rejects_a_mismatched_release_tag(tmp_path):
     assert result.returncode != 0
     assert "does not match plugin version" in result.stderr
     assert not list(tmp_path.iterdir())
+
+
+def test_codex_package_has_every_shared_skill_and_agent(tmp_path):
+    result = build(tmp_path)
+    assert result.returncode == 0, result.stderr
+    skill_names = {path.parent.name for path in (ROOT / "skills").glob("*/SKILL.md")}
+    source_agents = {path.stem for path in (ROOT / "agents").glob("*.md")}
+    prefix = "job-hunt-autopilot-codex/"
+    with ZipFile(tmp_path / "job-hunt-autopilot-codex.zip") as archive:
+        names = set(archive.namelist())
+        for skill in skill_names:
+            assert prefix + f"codex-skills/{skill}/SKILL.md" in names
+        for agent in source_agents:
+            assert prefix + f".codex/agents/{agent}.toml" in names
+            assert prefix + f"agents/{agent}.md" in names
