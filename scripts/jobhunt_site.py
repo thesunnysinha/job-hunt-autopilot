@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -58,6 +59,22 @@ class Site:
         return json.loads(body)
 
 
+def claim_submission(site, data):
+    fields = ("company", "role", "url", "runId")
+    if not isinstance(data, dict) or any(
+        not isinstance(data.get(field), str) or not data[field].strip() for field in fields
+    ):
+        raise ValueError("A claim needs a company, role, HTTPS URL, and run ID.")
+    url = urlsplit(data["url"])
+    if url.scheme != "https" or not url.hostname or any((url.username, url.password)):
+        raise ValueError("Use the public HTTPS listing URL for the claim.")
+    identity = [" ".join(data[field].casefold().split()) for field in ("company", "role")]
+    key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+    record = {field: data[field].strip() for field in fields}
+    record["state"] = "submit_pending"
+    return site.call("PUT", f"/api/records/claims/{key}", record, {"If-None-Match": "*"})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -68,12 +85,15 @@ def main():
             sub.add_argument("id")
         if command in ("update", "patch"):
             sub.add_argument("revision")
+    commands.add_parser("claim", help="Reserve a job across runs before submitting.")
     args = parser.parse_args()
-    collection = quote(args.collection, safe="")
+    collection = quote(getattr(args, "collection", ""), safe="")
     path = f"/api/records/{collection}"
     try:
         client = Site()
-        if args.command == "list":
+        if args.command == "claim":
+            result = claim_submission(client, json.load(sys.stdin))
+        elif args.command == "list":
             records = []
             next_id = None
             while True:

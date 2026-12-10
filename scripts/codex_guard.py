@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from guardlib import check_tool
+from jobhunt_site import Site, SiteError
 
 
 def configure_ledger() -> None:
@@ -14,12 +15,40 @@ def configure_ledger() -> None:
     os.environ.setdefault("JOBHUNT_LEDGER_DIR", str(local / "job-hunt-autopilot" / "ledger"))
 
 
+def consume_reply_approval(arguments: dict) -> str | None:
+    payload = arguments.get("payload") or {}
+    body = payload.get("body") or {}
+    if (
+        payload.get("mime_type") != "text/plain"
+        or set(payload) - {"mime_type", "body", "charset"}
+        or set(body) != {"content"}
+        or not isinstance(body.get("content"), str)
+        or not arguments.get("reply_message_id")
+        or any(arguments.get(field) for field in (
+            "cc", "bcc", "attachment_files", "reply_to", "from_address", "classification_label_values",
+        ))
+    ):
+        return "Only one approved plain-text reply to the original Gmail message can be sent."
+    try:
+        Site().call("POST", "/api/replies/consume", {
+            "messageId": arguments["reply_message_id"],
+            "to": arguments.get("to"),
+            "subject": arguments.get("subject"),
+            "body": body["content"],
+        })
+    except (OSError, ValueError, RuntimeError, SiteError):
+        return "The private Site could not verify and consume this exact Gmail approval."
+    return None
+
+
 def reason_for(name: str, arguments: dict) -> str | None:
     for prefix in ("mcp__codex_apps__gmail_", "mcp__gmail__"):
         if name.startswith(prefix):
             action = name.removeprefix(prefix)
+            if action == "send_email":
+                return consume_reply_approval(arguments)
             if action.startswith(("send", "forward", "reply")):
-                return "Send replies yourself in Gmail during the Codex preview."
+                return "Use the Gmail reply action with a Site-approved recipient and message."
     return check_tool(name, arguments)
 
 

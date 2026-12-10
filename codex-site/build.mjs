@@ -25,10 +25,32 @@ const start = page.indexOf('h("div",{class:"row"},h("button",{class:"btn sm",onc
 const end = page.indexOf("\nS.schedErr?", start);
 if (start < 0 || end < 0) throw new Error("The schedule controls changed");
 page = page.slice(0, start)
-  + 'h("p",{class:"help"},"Open Scheduled in Codex to manage recurring runs. This view shows the last saved status."),'
+  + 'h("p",{class:"help"},"Manage the task in Codex Scheduled. This view shows the last saved status."),'
+  + `h("div", {class:"row"},
+    h("label", {for:"codex-run-mode"}, "Scheduled mode"),
+    h("select", {id:"codex-run-mode", onchange: async event => {
+      const mode = event.target.value;
+      const previous = S.sched.mode || "dry";
+      if (mode === "live" && !window.confirm("Allow this scheduled task to submit applications on your enabled boards?")) {
+        event.target.value = previous;
+        return;
+      }
+      if (await save("schedule", "main", {...S.sched, mode}, false)) {
+        S.sched.mode = mode;
+        render();
+      } else {
+        event.target.value = previous;
+      }
+    }},
+    h("option", {value:"dry", selected:S.sched.mode !== "live"}, "Dry run"),
+    h("option", {value:"live", selected:S.sched.mode === "live"}, "Live applications"))
+  ),`
   + page.slice(end);
 page = page.replaceAll(/\bClaude\b/g, "Codex");
 replaceOnce("</script>", "\n" + importUi + "\n</script>");
+replaceOnce('m.draftStatus==="approved"||m.draftStatus==="sent"', '["approved","sending","sent"].includes(m.draftStatus)');
+replaceOnce('if(!t){toast("Write a reply first");return}save("inbox"',
+  'if(!t){toast("Write a reply first");return}if(!m.messageId||!m.fromAddress){toast("Refresh this message from Gmail before approving");return}if(!window.confirm("Approve this exact reply to "+m.fromAddress+"?"))return;save("inbox"');
 new Script(page.slice(page.indexOf("<script>") + 8, page.indexOf("</script>")));
 const source = await read("worker.mjs");
 const manifest = await read(".openai/hosting.json");

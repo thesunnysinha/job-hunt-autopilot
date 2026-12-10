@@ -7,7 +7,7 @@ Job Hunt Autopilot helps job seekers prepare applications using their saved prof
 | Host | Control Panel | Run behavior |
 | --- | --- | --- |
 | Claude desktop | Private Artifact and its database | Runs the existing workflow across enabled boards. It can submit applications during an authorized hunt and reports confirmed outcomes. |
-| Codex desktop | Owner-private ChatGPT Site backed by D1 | Version 0.21.0 is a preview. It prepares at most one LinkedIn application per dry run and stops before submission. The user handles account creation, application submission, and email sends. |
+| Codex desktop | Owner-private ChatGPT Site backed by D1 | Runs the shared staged or serial workflow through Codex tools and the Site. A pilot reviews at most one match and stops before submission. A live hunt requires authorization, and only the Site owner can enable live scheduled runs. The user handles the final account-creation step. Gmail replies require an exact, one-use Site approval. |
 
 Both hosts use the same dashboard template and Python validation gates. The user can manage their profile, answers, platforms, and job queue in the panel. Each host records its own runs and application history.
 
@@ -29,7 +29,7 @@ The Site requires a record revision for updates and uses atomic creation for cla
 
 - Run the Python tests, the repository validator, and the Site Worker tests described in [Codex setup](CODEX.md).
 - Check both the narrow and wide dashboard layouts. Confirm the Claude Artifact still loads through its existing setup flow.
-- Before relying on Codex recurring runs, verify a signed-in LinkedIn pilot stops before submission and a scheduled desktop dry run writes its result with the Site tab closed.
-- Wider Codex rollout requires smoke tests for the remaining boards and Gmail, Drive, and Sheets. Automated submissions and email sends are outside the current Codex preview.
+- Before relying on Codex recurring runs, verify a signed-in pilot on an enabled board stops before submission and a scheduled desktop dry run writes its result with the Site tab closed.
+- Test the boards and the Gmail, Drive, and Sheets connectors in the local Codex workspace. Verify that application claims and email approvals cannot be reused and that the Site refuses live mode changes from the runner.
 
 See [Architecture](ARCHITECTURE.md), [Decisions](decisions/), and [Lessons](lessons/).

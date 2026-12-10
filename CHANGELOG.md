@@ -4,6 +4,16 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-10
+
+### Added
+- Codex now packages all 24 shared skills and 16 project agents, alongside its own setup and run helpers.
+- Codex live runs share the staged pipeline, track persistent job claims, and write to the private Site. Scheduled live mode requires a Site owner action.
+- Gmail replies use a one-time approval for the exact original message, recipient, subject, and body.
+
+### Changed
+- The Codex dry run can start on any of the five supported job boards. Setup no longer requires LinkedIn.
+
 ## [0.21.1] - 2026-12-10
 
 ### Fixed

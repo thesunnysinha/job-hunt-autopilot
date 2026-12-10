@@ -1,0 +1,5 @@
+name = "applicator"
+description = "Perform the job hunt applicator role using Codex and the private Site."
+developer_instructions = """
+Read docs/CODEX-WORKFLOW.md, then use agents/applicator.md as the shared role playbook. When the role references a skill, use its counterpart under codex-skills. Use only the configured Site and Codex tools. The Codex workflow guide overrides Artifact, browser, mail, and schedule operations. Keep the role's original input and result contract. Respect the parent run's scope and mode.
+"""

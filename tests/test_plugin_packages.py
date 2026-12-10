@@ -25,7 +25,12 @@ def test_packages_include_their_install_and_runtime_files(tmp_path):
         },
         "codex": {
             ".codex-plugin/plugin.json", ".agents/plugins/marketplace.json",
+            ".codex/agents/fit-triager.toml", ".codex/agents/answer-preparer.toml",
+            ".codex/agents/link-validator.toml", ".codex/agents/resume-tailor.toml",
             "codex-hooks/hooks.json", "codex-skills/job-hunt-pilot/SKILL.md",
+            "codex-skills/job-gates/SKILL.md", "codex-skills/humanize-text/SKILL.md",
+            "codex-skills/validate-link/SKILL.md", "codex-skills/tailor-resume/SKILL.md",
+            "codex-skills/report-blocker/SKILL.md",
             "scripts/codex_guard.py", "scripts/jobhunt_site.py", "codex-site/build.mjs",
         },
     }
@@ -49,3 +54,18 @@ def test_package_builder_rejects_a_mismatched_release_tag(tmp_path):
     assert result.returncode != 0
     assert "does not match plugin version" in result.stderr
     assert not list(tmp_path.iterdir())
+
+
+def test_codex_package_has_every_shared_skill_and_agent(tmp_path):
+    result = build(tmp_path)
+    assert result.returncode == 0, result.stderr
+    skill_names = {path.parent.name for path in (ROOT / "skills").glob("*/SKILL.md")}
+    source_agents = {path.stem for path in (ROOT / "agents").glob("*.md")}
+    prefix = "job-hunt-autopilot-codex/"
+    with ZipFile(tmp_path / "job-hunt-autopilot-codex.zip") as archive:
+        names = set(archive.namelist())
+        for skill in skill_names:
+            assert prefix + f"codex-skills/{skill}/SKILL.md" in names
+        for agent in source_agents:
+            assert prefix + f".codex/agents/{agent}.toml" in names
+            assert prefix + f"agents/{agent}.md" in names

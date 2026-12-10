@@ -3,8 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from codex_guard import configure_ledger, reason_for
-from guardlib import ledger_allow
+from codex_guard import reason_for
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,16 +31,45 @@ def test_codex_hook_denies_a_password_field_in_this_project():
     assert json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
-def test_codex_preview_refuses_mail_even_if_a_body_is_approved(monkeypatch, tmp_path):
-    monkeypatch.setenv("JOBHUNT_LEDGER_DIR", str(tmp_path))
-    configure_ledger()
+def test_codex_gmail_forwards_only_exact_reply_to_site_for_approval(monkeypatch):
+    calls = []
+
+    class FakeSite:
+        def call(self, method, path, payload):
+            calls.append((method, path, payload))
+            return {"id": "thread"}
+
+    monkeypatch.setattr("codex_guard.Site", FakeSite)
     message = {
-        "reply_message_id": "original", "to": "recruiter",
+        "reply_message_id": "original", "to": "original-sender",
+        "subject": "Re: Interview",
         "payload": {"mime_type": "text/plain", "body": {"content": "Thank you."}},
     }
     name = "mcp__codex_apps__gmail_send_email"
-    assert reason_for(name, message)
-    ledger_allow("Thank you.")
-    assert reason_for(name, message)
+    assert reason_for(name, message) is None
+    assert calls == [("POST", "/api/replies/consume", {
+        "messageId": "original", "to": "original-sender",
+        "subject": "Re: Interview", "body": "Thank you.",
+    })]
+    assert reason_for(name, {**message, "bcc": "other-recipient"})
+    assert reason_for(name, {**message, "reply_message_id": None})
     assert reason_for("mcp__codex_apps__gmail_send_draft", {"draft_id": "one"})
     assert reason_for("mcp__codex_apps__gmail_forward_emails", {"message_ids": ["one"]})
+    assert len(calls) == 1
+
+
+def test_codex_submission_claim_is_stable_across_boards_and_runs():
+    from jobhunt_site import claim_submission
+
+    class FakeSite:
+        def call(self, method, path, payload, headers):
+            assert method == "PUT"
+            assert payload["state"] == "submit_pending"
+            assert headers == {"If-None-Match": "*"}
+            return path
+
+    first = {"company": " Example Co ", "role": "Senior  Engineer",
+             "url": "https://example.test/jobs/one", "runId": "one"}
+    second = {"company": "example co", "role": "senior engineer",
+              "url": "https://example.test/jobs/two", "runId": "two"}
+    assert claim_submission(FakeSite(), first) == claim_submission(FakeSite(), second)
