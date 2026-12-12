@@ -161,3 +161,16 @@ def test_run_records_parallel_mode():
     for n in ("fallbackReason", "`mode`", "Never fall back silently"):
         assert n in pipe, n
     assert "startedAt, finishedAt, seconds" in (root / "agents/platform-runner.md").read_text()
+
+
+def test_crawler_wired():
+    root = Path(__file__).resolve().parent.parent
+    agent = (root / "agents/job-crawler.md").read_text()
+    for n in ("jobhunt_crawl.py plan", "jobhunt_crawl.py dedupe", "Never click Apply", "link-validator", "WebSearch"):
+        assert n in agent, n
+    sk = (root / "skills/crawl-jobs/SKILL.md").read_text()
+    for n in ("crawl/main", "\"review\"", "Never write the user's `queue`", "quickApplyOnly"):
+        assert n in sk, n
+    html = (root / "skills/setup-dashboard/references/dashboard.html").read_text()
+    for n in ("exploreWebCrawler", "crawlQueriesPerRun", "for you to apply"):
+        assert n in html, n

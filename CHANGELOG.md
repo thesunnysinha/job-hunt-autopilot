@@ -4,6 +4,11 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-13
+
+### Added
+- Web job crawler: `job-crawler` agent, `crawl-jobs` skill and `scripts/jobhunt_crawl.py`. It rotates role, keyword and location combinations across ATS career pages (Greenhouse, Lever, Ashby, Workable, Workday, SmartRecruiters), company career pages, job boards and the open web, remembers what it searched in `crawl/main`, skips recent queries and cleans, dedupes and filters results before reading postings. Found jobs go through the normal gates; with quick apply only on, jobs that are not quick apply are saved as `review` leads for the user. Settings: `exploreWebCrawler`, `crawlQueriesPerRun`.
+
 ## [0.24.0] - 2026-12-13
 
 ### Added

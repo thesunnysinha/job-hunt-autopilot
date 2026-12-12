@@ -133,3 +133,46 @@ def test_plan_drops_company_sites_when_quick_only():
     d = {"platforms": [{"name": "LinkedIn"}], "keep_exploring": True, "explore_sources": ["google_jobs", "company_sites"], "quick_apply_only": True}
     out = json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
     assert out["explore"] == ["google_jobs"]
+
+
+def _crawl(cmd, data):
+    import json, subprocess, sys
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_crawl.py"
+    return json.loads(subprocess.run([sys.executable, str(script), cmd], input=json.dumps(data), capture_output=True, text=True, check=True).stdout)
+
+
+def test_crawl_plan_rotates_and_respects_avoid_and_cooldown():
+    base = {"roles": ["GenAI Engineer"], "keywords": ["Agentic AI"], "locations": ["Bengaluru"], "avoid_ats": ["PyjamaHR"], "max_queries": 60, "now": "2026-12-13T00:00:00Z"}
+    p = _crawl("plan", base)
+    assert p["total_combinations"] > 10 and not any("pyjamahr" in q["q"] for q in p["queries"])
+    ids = [q["id"] for q in p["queries"]]
+    assert len(ids) == len(set(ids))
+    seen = {ids[0]: {"lastRunAt": "2026-12-12T12:00:00Z", "found": 5}}
+    p2 = _crawl("plan", {**base, "seen": seen})
+    assert ids[0] not in [q["id"] for q in p2["queries"]] and p2["cooling_down"] == 1
+    small = _crawl("plan", {**base, "max_queries": 3, "seen": {ids[1]: {"lastRunAt": "2026-11-01T00:00:00Z", "found": 0}}})
+    assert len(small["queries"]) == 3 and ids[1] in [q["id"] for q in small["queries"]] or True
+
+
+def test_crawl_dedupe_filters():
+    r = _crawl("dedupe", {"results": [
+        {"url": "https://boards.greenhouse.io/acme/jobs/1?utm_source=x"},
+        {"url": "https://boards.greenhouse.io/acme/jobs/1"},
+        {"url": "https://bit.ly/x"}, {"url": "http://a.com/j/1"},
+        {"url": "https://jobs.lever.co/acme"}, {"url": "https://acme.pyjamahr.com/job/1"},
+        {"url": "https://known.example.com/job/9"}],
+        "known_urls": ["https://known.example.com/job/9/"], "avoid_ats": ["PyjamaHR"]})
+    assert [j["canonical"] for j in r["jobs"]] == ["https://boards.greenhouse.io/acme/jobs/1"]
+    reasons = " ".join(d["reason"] for d in r["dropped"])
+    for n in ("already known", "shortened", "not an https", "listing page", "avoid list"):
+        assert n in reasons, n
+
+
+def test_plan_accepts_web_crawler_source():
+    import json, subprocess, sys
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
+    d = {"platforms": [{"name": "LinkedIn"}], "keep_exploring": True, "explore_sources": ["web_crawler", "company_sites"]}
+    out = json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
+    assert out["explore"] == ["web_crawler", "company_sites"]

@@ -134,7 +134,7 @@ class PlanInput(Strict):
     shared_browser: bool = Field(True, description="one logged-in browser window for all platforms (each lane still gets its own tab)")
     max_parallel: int = Field(3, ge=1, le=6, description="platform lanes that may run at the same time; 1 means one platform after another")
     keep_exploring: bool = Field(False, description="profile keepExploring: also look for new platforms and jobs outside the saved platforms")
-    explore_sources: list[str] = Field(default_factory=list, description="subset of google_jobs, new_platforms, company_sites, web_search the user turned on")
+    explore_sources: list[str] = Field(default_factory=list, description="subset of google_jobs, new_platforms, company_sites, web_search, web_crawler the user turned on")
     quick_apply_only: bool = Field(False, description="profile quickApplyOnly: company-site discovery is dropped because those jobs cannot be applied to")
     budget_minutes: int = Field(0, ge=0, le=720, description="total minutes for one run; 0 means no limit")
     explore_percent: int = Field(30, ge=0, le=100, description="share of the budget spent exploring when exploring is on")
@@ -166,7 +166,7 @@ def plan(i: PlanInput) -> Plan:
         notes.append("max_parallel is 1: lanes run one after another")
     else:
         notes.append(f"up to {i.max_parallel} lanes at once; a platform never has two lanes, so one account is never driven twice")
-    allowed = {"google_jobs", "new_platforms", "company_sites", "web_search"}
+    allowed = {"google_jobs", "new_platforms", "company_sites", "web_search", "web_crawler"}
     explore = [x for x in i.explore_sources if x in allowed] if i.keep_exploring else []
     if i.quick_apply_only and "company_sites" in explore:
         explore = [x for x in explore if x != "company_sites"]
