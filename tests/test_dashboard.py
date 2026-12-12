@@ -137,7 +137,7 @@ def test_mail_opportunity_team_flow():
 def test_platform_syncer_runs_every_run():
     root = Path(__file__).resolve().parent.parent
     agent = (root / "agents/platform-syncer.md").read_text()
-    for n in ("every run", "own browser tab", "sync` gate", "not_checked", "Read only"):
+    for n in ("every run", "own browser tab", "sync` gate", "not_checked", "autoFixProfiles"):
         assert n in agent, n
     pipe = (root / "skills/run-pipeline/SKILL.md").read_text()
     assert "`platform-syncer` agent, on every run" in pipe and "syncRan" in pipe and "once a day" not in pipe.split("## Every run")[1].split("## Parallel")[0].replace('never "once a day"', "")
@@ -153,3 +153,11 @@ def test_schedule_prompt_single_source_and_refresh():
     assert "scheduled-prompt.md" in sk and "update_trigger" in sk and "is not in the list" in sk
     assert "Read the dashboard slug" not in sk
     assert "3b" in (root / "skills/upgrade-plugin/SKILL.md").read_text()
+
+
+def test_run_records_parallel_mode():
+    root = Path(__file__).resolve().parent.parent
+    pipe = (root / "skills/run-pipeline/SKILL.md").read_text()
+    for n in ("fallbackReason", "`mode`", "Never fall back silently"):
+        assert n in pipe, n
+    assert "startedAt, finishedAt, seconds" in (root / "agents/platform-runner.md").read_text()

@@ -15,7 +15,7 @@ Panel `profile/main` and the base resume (`baseResumeFileId`). Never infer facts
 
 ## Per platform (logged in, enabled), on every run
 
-Read only. Open the user's own profile page and compare these eight items:
+Open the user's own profile page and compare these eight items (reading never changes anything; fixing is the next section):
 
 | key | compare |
 |---|---|
@@ -31,13 +31,24 @@ Read only. Open the user's own profile page and compare these eight items:
 ## State rules
 
 - `synced`: matches. `evidence` must say what you saw, for example "resume on site: Sunny_Sinha.pdf, 2026-11-30".
-- `stale`: differs and Claude may fix it. `note` says what differs. Change it only after the user approves editing that account in chat; otherwise leave it `stale` for the panel.
+- `fixed`: Claude updated it this run and read it back. `note` says what changed (before and after), `evidence` is what the page showed after saving.
+- `stale`: differs and Claude may fix it. Only used when `autoFixProfiles` is false; then `note` says what differs and the change waits for the user's approval in chat.
 - `manual`: only the user can do it. The built-in browser cannot upload files, so a resume that is older than the base resume is `manual` with the note "Upload <file name> on <platform>", unless `standingUploadApproval` is true and a browser that can upload is available. Also `manual` for a password, CAPTCHA or an identity check.
 - `unknown`: could not read the page. `na`: the site has no such field.
 
+## Fix what Claude can (when profile `autoFixProfiles` is true)
+
+The goal is that the user only does what Claude cannot. For every item that differs:
+
+1. Fields Claude may edit itself: `headline`, `summary`, `skills`, `preferences` (notice period, current and expected CTC, preferred locations, total experience). Copy the value from the base resume or `profile/main` verbatim. Never reword, never add a fact, never use anything from the site.
+2. Run the `safety` gate: action `edit_platform_profile`, `field`, `auto_fix_profiles: true`. A deny means do not edit; mark it `manual`.
+3. Edit it on the site in your own tab, save, then reload the page and read the field back. Only if it now matches is the state `fixed`, with `evidence` from that re-read and a `note` of before and after. If it does not match or the site refuses, retry once, then mark `manual` with `why_manual`.
+4. Never edit `login`, `contact` (email, phone), or the resume; never change a password, recovery option, privacy or visibility setting, or delete anything. Those are `manual`.
+5. Everything left `manual` must carry `why_manual`, the plain reason Claude could not do it: a resume upload the browser cannot make, a password or code, a CAPTCHA, an identity check, a site error after retry, or an `experience` entry that needs adding or restructuring. Resume files: if a browser that can upload is available and `standingUploadApproval` is true, upload the base resume and mark `fixed`; otherwise `manual` with "Upload <file name> on <platform>".
+
 ## Record
 
-1. Build `{platform, items:[{key,state,evidence,note} x 8]}` and run `echo '...' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.py sync`. Exit 3 means fix the report (missing evidence, missing note, missing items) and rerun.
+1. Build `{platform, auto_fix_profiles, items:[{key,state,evidence,note,why_manual} x 8]}` and run `echo '...' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.py sync`. Exit 3 means fix the report (missing evidence, missing note, missing items) and rerun.
 2. Merge into the panel doc `platforms/{id}`: `sync: {checkedAt, items}`. Do not touch other fields.
 3. In the run report list every `manual` and `stale` item per platform.
 4. Never write a password, code or token into `sync`. Never mark `synced` from memory: only from this run's page.

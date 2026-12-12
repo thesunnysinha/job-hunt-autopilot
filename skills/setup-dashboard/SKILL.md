@@ -17,12 +17,12 @@ The panel is a private artifact backed by its own database. It is the source of 
 - `platforms/{id}.sync`: `{checkedAt, items:[{key, state (synced|stale|manual|unknown|na), evidence, note}]}` for keys login, resume, headline, summary, skills, experience, preferences, contact (written by `sync-platforms`)
 - `accounts/{domain-with-dashes}`: company, domain, url, email, status (`needs_user`, `verify_pending`, `created`, `verified`, `exists`, `blocked`), note, createdAt, updatedAt. Never a password or code
 - `handoffs/{id}`: kind, company, role, url, note, code, status (`open`, `done`)
-- `runs/{id}`: startedAt, finishedAt, status (`running`, `done`, `failed`), applied, blocked, queueHandled, emailsChecked, repliesSent
+- `runs/{id}`: startedAt, finishedAt, status (`running`, `done`, `failed`), applied, blocked, queueHandled, emailsChecked, repliesSent, syncRan, mode (`parallel` or `sequential`), fallbackReason, lanes[] with startedAt, finishedAt, seconds
 - `meta/main`: pluginVersion, upgradedAt (written by `upgrade-plugin`)
 - `schedule/main`: triggerId, enabled, cron, intervalHours, activeHours, endsAt (empty means until stopped), nextRunAt, lastRunAt
 - `memory/main`: text, updatedAt
 - `answers/{id}`: question, answer, source (`stated` or `estimate`), updated
-- `profile/main`: contact, targets, experience, CTC fixed/variable/total/expected/minimum, notice days, deal-breakers, avoidAts, plus automation and storage settings (tailorResume, resumeFormat, resumeMaxPages, maxRetries, parallelPlatforms (1 to 6, default 3), quickApplyOnly (bool: apply only with the platform's own quick, easy or one-click apply, never on company sites; default false), keepExploring (bool, default false), exploreGoogleJobs, exploreNewPlatforms, exploreCompanySites, exploreWebSearch (bool), runBudgetMinutes (0 = no limit), explorePercent (default 30), standingUploadApproval, trackerEnabled, trackerMode, driveRootId, baseResumeFileId, trackerSheetId). Unknown extra keys are kept and shown under Other saved facts
+- `profile/main`: contact, targets, experience, CTC fixed/variable/total/expected/minimum, notice days, deal-breakers, avoidAts, plus automation and storage settings (tailorResume, resumeFormat, resumeMaxPages, maxRetries, parallelPlatforms (1 to 6, default 3), autoFixProfiles (bool: the platform syncer updates out-of-date headline, summary, skills and preferences itself; default false), quickApplyOnly (bool: apply only with the platform's own quick, easy or one-click apply, never on company sites; default false), keepExploring (bool, default false), exploreGoogleJobs, exploreNewPlatforms, exploreCompanySites, exploreWebSearch (bool), runBudgetMinutes (0 = no limit), explorePercent (default 30), standingUploadApproval, trackerEnabled, trackerMode, driveRootId, baseResumeFileId, trackerSheetId). Unknown extra keys are kept and shown under Other saved facts
 
 ## Steps
 

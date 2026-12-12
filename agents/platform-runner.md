@@ -16,4 +16,4 @@ Isolation rules, all of them:
 - A refused gate is final. A block follows `report-blocker`. Anything outside the job platform follows `validate-link`.
 - One failing job never stops the lane.
 
-Return `{platform, laneId, status: done|login_needed|failed, applied: [{company, role, id, confirmation}], blocked: [...], failed: [...], skipped: [...], tailored_files: [{id, paths}], lessons: [up to 3 one-line facts], seconds}`. Never report applied without a confirmation seen on the platform.
+Return `{platform, laneId, status: done|login_needed|failed, applied: [{company, role, id, confirmation}], blocked: [...], failed: [...], skipped: [...], tailored_files: [{id, paths}], lessons: [up to 3 one-line facts], startedAt, finishedAt, seconds}`. Never report applied without a confirmation seen on the platform.

@@ -4,6 +4,12 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-13
+
+### Added
+- Runs now record whether platforms ran in `parallel` or `sequential` mode, the fallback reason and per-lane start, finish and seconds, and the report says which. A silent fall back to one platform at a time is no longer allowed.
+- `autoFixProfiles` setting: the platform syncer now updates out-of-date headline, summary, skills and preferences on each platform itself (copied verbatim from the base resume and profile, read back after saving, state `fixed`). Only what Claude cannot do stays with the user, and every such item says why (`why_manual`). Contact details, the resume without upload approval, passwords and privacy settings are never edited automatically. The `sync` gate rejects `stale` when auto fix is on; the `safety` gate has `edit_platform_profile`.
+
 ## [0.23.0] - 2026-12-13
 
 ### Added

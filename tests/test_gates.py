@@ -208,3 +208,30 @@ def test_quick_apply_only_fit_and_safety():
     assert _gate("safety", {"action": "leave_platform", "quick_apply_only": True})[0] == 3
     assert _gate("safety", {"action": "create_account", "quick_apply_only": True, "user_approved": True})[0] == 3
     assert _gate("safety", {"action": "leave_platform"})[0] == 0
+
+
+def _items(**over):
+    base = {k: {"key": k, "state": "synced", "evidence": "seen"} for k in ("login", "resume", "headline", "summary", "skills", "experience", "preferences", "contact")}
+    for k, v in over.items():
+        base[k] = {"key": k, **v}
+    return list(base.values())
+
+
+def test_sync_auto_fix_rules():
+    ok = {"platform": "Naukri", "auto_fix_profiles": True, "items": _items(
+        headline={"state": "fixed", "evidence": "read back: GenAI Engineer", "note": "was Software Engineer"},
+        resume={"state": "manual", "note": "Upload Sunny_Sinha.pdf on Naukri", "why_manual": "the browser cannot upload files"})}
+    assert _gate("sync", ok)[0] == 0
+    assert _gate("sync", {**ok, "items": _items(headline={"state": "stale", "note": "differs"})})[0] == 3
+    assert _gate("sync", {**ok, "items": _items(summary={"state": "manual", "note": "fix it"})})[0] == 3
+    assert _gate("sync", {**ok, "items": _items(headline={"state": "fixed", "note": "changed"})})[0] == 3
+    assert _gate("sync", {**ok, "auto_fix_profiles": False, "items": _items(headline={"state": "stale", "note": "differs"})})[0] == 0
+
+
+def test_edit_platform_profile_gate():
+    a = lambda f, **k: _gate("safety", {"action": "edit_platform_profile", "field": f, **k})[0]
+    assert a("headline", auto_fix_profiles=True) == 0 and a("preferences", auto_fix_profiles=True) == 0
+    assert a("headline") == 3
+    for f in ("contact", "resume", "login", "email", "phone"):
+        assert a(f, auto_fix_profiles=True, user_approved=True) == 3
+    assert a("experience", auto_fix_profiles=True) == 3 and a("experience", user_approved=True) == 0

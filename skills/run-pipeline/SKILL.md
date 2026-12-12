@@ -27,7 +27,7 @@ You coordinate; specialist agents (in `agents/`) do each stage. Each job is a Ti
 
 ## Parallel lanes (default)
 
-When the Agent tool is available, run one `platform-runner` per platform at the same time, each in its own browser tab. Sequential order is the fallback.
+When the Agent tool is available, run one `platform-runner` per platform at the same time, each in its own browser tab. Sequential order is the fallback only when subagents cannot be started or `parallelPlatforms` is 1. Never fall back silently: say why in the run record and the report. If the Agent tool is missing in a scheduled session, say that in the report so the user knows scheduled runs are sequential.
 
 1. Do the shared pre-work first, once: steps 1 to 4 above (the `platform-syncer` finishes before any lane starts) (upgrade, schedule, memory, sync, Gmail inbox, blocker replies). The lanes never touch Gmail, the run log or memory.
 2. Plan the lanes (also pass `quick_apply_only` from `quickApplyOnly`, and see `explore-sources`; also pass `keep_exploring`, `explore_sources`, `budget_minutes`, `explore_percent` from the profile; see `explore-sources`): `echo '{"platforms":[...],"max_parallel":N}' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_workflow.py plan`. `N` is profile `parallelPlatforms` (default 3, range 1 to 6; 1 means one platform after another). Use `lanes` and `waves` from the result.
@@ -36,6 +36,7 @@ When the Agent tool is available, run one `platform-runner` per platform at the 
 4. Start the first `waves[0]` lanes in one message, each Agent call with `subagent_type: "job-hunt-autopilot:platform-runner"` and `run_in_background: true`, passing the lane input. As each lane finishes, start the next waiting lane, so up to `N` run at any time. Wait for the completion notices; never poll.
 5. A lane that fails or reports `login_needed` does not stop the others. Report it; do not rerun it in the same run unless it died before applying anything.
 6. After every lane has finished, do the shared post-work once, by yourself: save the lanes' tailored files with `drive-organizer` (one pass, so Company folders are never created twice), call `sheet-tracker` once with all rows, write the `runs` doc (with `lanes: [{platform, status, applied, blocked, failed, skipped, seconds}]`), get any sign-up codes through `gmail-handler`, and append the lanes' lessons to memory through the memory gate.
+6b. Record how the platforms ran so it can be checked afterwards: in the `runs` doc set `mode` to `parallel` or `sequential`, `fallbackReason` when it is sequential (for example "subagents unavailable in this session", "parallelPlatforms is 1", "one platform enabled"), and per lane `startedAt`, `finishedAt` and `seconds`. Parallel means lanes overlapped in time, so a run whose lanes have non-overlapping times is `sequential` whatever was intended. In the final report say in one line which mode was used and why.
 7. Safety does not change: every apply still passes the `safety` gate, a duplicate claim blocks double applying, and a block is never retried by another lane.
 
 ## Queue first (user-added links)
