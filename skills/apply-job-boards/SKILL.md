@@ -22,6 +22,8 @@ Before working on a site, check `references/platforms/<site>.md`. If it exists, 
 
 ## Apply on company site
 
+Skip this section entirely when profile `quickApplyOnly` is true (unless the job is in the user's own queue): record the job as `skipped` with "not a quick apply". It also covers boards that say Applied and then redirect: stop at the board's own confirmation and do not follow the redirect.
+
 The built-in browser blocks new tabs. Instead load, in the same tab:
 `https://www.naukri.com/cloudgateway-apply/apply-services/v0/apply/saveCompanyApply?id=&file=<naukriJobId>&logstr=jdrestapi`
 This lands on the employer page. First run the `link-validator` agent on the redirect chain; only `genuine` or `third_party` may continue, anything else is skipped with the reason. Then complete the form only if it needs no account, no CAPTCHA and no file upload. Fill inputs with the native value setter plus `input`, `change` and `blur` events. Phone fields with a country selector need a real click on the selector, then pick the country. If blocked, hand off to the user with the link and exactly what is needed.

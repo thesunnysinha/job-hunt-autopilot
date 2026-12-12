@@ -22,7 +22,7 @@ The panel is a private artifact backed by its own database. It is the source of 
 - `schedule/main`: triggerId, enabled, cron, intervalHours, activeHours, endsAt (empty means until stopped), nextRunAt, lastRunAt
 - `memory/main`: text, updatedAt
 - `answers/{id}`: question, answer, source (`stated` or `estimate`), updated
-- `profile/main`: contact, targets, experience, CTC fixed/variable/total/expected/minimum, notice days, deal-breakers, avoidAts, plus automation and storage settings (tailorResume, resumeFormat, resumeMaxPages, maxRetries, parallelPlatforms (1 to 6, default 3), keepExploring (bool, default false), exploreGoogleJobs, exploreNewPlatforms, exploreCompanySites, exploreWebSearch (bool), runBudgetMinutes (0 = no limit), explorePercent (default 30), standingUploadApproval, trackerEnabled, trackerMode, driveRootId, baseResumeFileId, trackerSheetId). Unknown extra keys are kept and shown under Other saved facts
+- `profile/main`: contact, targets, experience, CTC fixed/variable/total/expected/minimum, notice days, deal-breakers, avoidAts, plus automation and storage settings (tailorResume, resumeFormat, resumeMaxPages, maxRetries, parallelPlatforms (1 to 6, default 3), quickApplyOnly (bool: apply only with the platform's own quick, easy or one-click apply, never on company sites; default false), keepExploring (bool, default false), exploreGoogleJobs, exploreNewPlatforms, exploreCompanySites, exploreWebSearch (bool), runBudgetMinutes (0 = no limit), explorePercent (default 30), standingUploadApproval, trackerEnabled, trackerMode, driveRootId, baseResumeFileId, trackerSheetId). Unknown extra keys are kept and shown under Other saved facts
 
 ## Steps
 

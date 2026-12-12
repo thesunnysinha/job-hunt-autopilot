@@ -185,3 +185,26 @@ def test_link_recruiter_free_mail_not_allowed():
     assert not d.allow
 def test_account_accepts_validated_host():
     assert acct(url="https://www.talentbridge-staffing.in/signup", validated_hosts=["talentbridge-staffing.in"]).allow
+
+
+def _gate(name, data):
+    import json, subprocess, sys
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_gates.py"
+    r = subprocess.run([sys.executable, str(script), name], input=json.dumps(data), capture_output=True, text=True)
+    return r.returncode, json.loads(r.stdout)
+
+
+def test_quick_apply_only_fit_and_safety():
+    prof = {"total_exp": 3.8, "quick_apply_only": True}
+    job = lambda m: {"company": "A", "role": "B", "platform": "X", "apply_mode": m}
+    for m in ("easy", "quick", "one_click"):
+        assert _gate("fit", {"profile": prof, "job": job(m)})[0] == 0
+    for m in ("external", "manual", None):
+        assert _gate("fit", {"profile": prof, "job": job(m)})[0] == 3
+    code, d = _gate("fit", {"profile": prof, "job": job("external"), "user_queued": True})
+    assert code == 0 and d["flags"]
+    assert _gate("fit", {"profile": {"total_exp": 3.8}, "job": job("external")})[0] == 0
+    assert _gate("safety", {"action": "leave_platform", "quick_apply_only": True})[0] == 3
+    assert _gate("safety", {"action": "create_account", "quick_apply_only": True, "user_approved": True})[0] == 3
+    assert _gate("safety", {"action": "leave_platform"})[0] == 0

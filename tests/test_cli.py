@@ -124,3 +124,12 @@ def test_plan_explore_and_budget():
     assert off["explore"] == [] and off["apply_minutes"] == 60 and off["explore_minutes"] == 0
     on = plan(keep_exploring=True, explore_sources=["google_jobs", "bogus", "company_sites"], budget_minutes=100, explore_percent=30)
     assert on["explore"] == ["google_jobs", "company_sites"] and on["explore_minutes"] == 30 and on["apply_minutes"] == 70
+
+
+def test_plan_drops_company_sites_when_quick_only():
+    import json, subprocess, sys
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
+    d = {"platforms": [{"name": "LinkedIn"}], "keep_exploring": True, "explore_sources": ["google_jobs", "company_sites"], "quick_apply_only": True}
+    out = json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
+    assert out["explore"] == ["google_jobs"]

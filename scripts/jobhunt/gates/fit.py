@@ -21,6 +21,11 @@ def fit_gate(i: FitInput) -> Decision:
         return deny("already applied to this company and role")
     if j.ats and any(a.lower() == j.ats.lower() for a in p.avoid_ats):
         return deny(f"applies through {j.ats}, which the user avoids")
+    if p.quick_apply_only and j.apply_mode not in ("quick", "easy", "one_click"):
+        why = f"apply mode is {j.apply_mode}" if j.apply_mode else "the page does not show a quick or easy apply"
+        if not i.user_queued:
+            return deny(f"quick apply only is on and {why}: not applying on a company or other site")
+        return Decision(allow=True, reasons=["user-queued job: proceeding without a confirmed quick apply"], flags=[f"quick_apply_only: {why}"])
     blob = f"{j.role} {j.text}".lower()
     hits = [d for d in p.deal_breakers if d and d.lower() in blob]
     if hits:

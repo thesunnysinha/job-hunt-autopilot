@@ -1,6 +1,8 @@
 """Profile and Job: the facts every gate reasons about."""
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import Field
 
 from .common import Strict
@@ -19,6 +21,7 @@ class Profile(Strict):
     max_exp_gap: float = Field(default=2.0, ge=0)
     facts: dict[str, str] = Field(default_factory=dict, description="stated facts and preferences, e.g. linkedin, website, office_5_days")
     avoid_ats: list[str] = Field(default_factory=list, description="applicant tracking systems to skip, e.g. PyjamaHR")
+    quick_apply_only: bool = Field(default=False, description="apply only through the platform's own quick, easy or one-click apply; never on a company site or another site")
 
 
 class Job(Strict):
@@ -32,3 +35,7 @@ class Job(Strict):
     is_mnc: bool = False
     text: str = ""
     ats: str | None = Field(default=None, description="applicant tracking system behind the apply flow, if known")
+    apply_mode: Literal["quick", "easy", "one_click", "external", "manual"] | None = Field(
+        default=None,
+        description="how the job is applied to: quick, easy and one_click stay on the platform; external leaves it (company site, ATS, recruiter page); manual needs the user; null when the page does not say",
+    )

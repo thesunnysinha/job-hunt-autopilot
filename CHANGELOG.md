@@ -4,6 +4,11 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-13
+
+### Added
+- `quickApplyOnly` profile setting (panel Profile tab, Automation): apply only with each platform's own quick, easy or one-click apply. The `fit` gate denies jobs whose apply mode is external or unconfirmed, and the `safety` gate denies `leave_platform` and `create_account`, so a run cannot apply on a company site. The user's own queued links still go through with a flag. Company career pages are not explored while it is on.
+
 ## [0.22.0] - 2026-12-10
 
 ### Added

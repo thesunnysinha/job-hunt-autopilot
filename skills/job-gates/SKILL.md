@@ -14,9 +14,9 @@ Run with: `echo '<json>' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.p
 
 | Gate | Call it | Input |
 |---|---|---|
-| `fit` | before opening Apply on a job | `profile`, `job`, `applied` (list of `company|role` keys in lowercase from the panel), optional `user_queued` (true for jobs from the panel queue: location, experience and pay become `flags`, hard denies stay) |
+| `fit` | before opening Apply on a job | `profile`, `job`, `applied` (list of `company|role` keys in lowercase from the panel), optional `user_queued` and `profile.quick_apply_only` (from `quickApplyOnly`; with it on, the job's `apply_mode` must be `quick`, `easy` or `one_click`, otherwise it is denied) (true for jobs from the panel queue: location, experience and pay become `flags`, hard denies stay) |
 | `answer` | before typing any screening answer | `profile`, `proposal` (question, kind, topic, skill, value, source) |
-| `safety` | before submit, account creation, messages, uploads, terms, follow, or anything near passwords and CAPTCHAs | `action`, `hunt_authorized`, `user_approved` |
+| `safety` | before submit, account creation, messages, uploads, terms, follow, or anything near passwords and CAPTCHAs | `action` (adds `leave_platform`), `hunt_authorized`, `user_approved`, `quick_apply_only`, `user_queued` |
 | `tailor` | before saving a tailored resume or cover letter | `base_resume_text`, `tailored_resume_text`, skills lists, `cover_letter_text`, `pages`, `max_pages` |
 | `lint` | after humanizing any text | `text` |
 | `drivepath` | before creating Drive folders or files | `root`, `company`, `role`, `candidate` |
