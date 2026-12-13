@@ -30,6 +30,8 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlsplit
 
+import jobhunt_posting
+
 USER_AGENT = "job-hunt-autopilot-feeds (+https://github.com/thesunnysinha/job-hunt-autopilot)"
 TIMEOUT = 15.0
 MAX_BYTES = 8_000_000
@@ -214,16 +216,29 @@ def _iso(v) -> str | None:
         return m.group(1) if m else None
 
 
+def _desc(v) -> tuple[str, dict | None]:
+    """The posting text with hidden HTML and invisible characters removed, and the guard's verdict."""
+    if not isinstance(v, str) or not v.strip():
+        return "", None
+    raw = html.unescape(v) if "&lt;" in v else v
+    g = jobhunt_posting.clean({"html": raw} if re.search(r"<[a-zA-Z/!]", raw) else {"text": raw})
+    return g["text"], {"verdict": g["verdict"], "labels": g["labels"]}
+
+
 def _job(b, company, title, link, location="", remote=None, posted=None, description=""):
     title = re.sub(r"\s+", " ", str(title or "")).strip()
     if not title or not isinstance(link, str) or not link.startswith("https://"):
         return None
-    return {
+    text, check = _desc(description)
+    job = {
         "company": company or _company_name(b), "role": title, "location": (location or "").strip() or None,
         "exp_min": None, "exp_max": None, "salary_max_lpa": None, "remote": remote, "ats": b["ats"],
         "apply_mode": "external", "link": link, "posted": posted, "source": "feed", "board": b["key"],
-        "description": description[:DESC_CHARS],
+        "description": text[:DESC_CHARS],
     }
+    if check:
+        job["posting_check"] = check
+    return job
 
 
 def _company_name(b) -> str:
@@ -237,7 +252,7 @@ def parse_greenhouse(data, b):
     for r in (data or {}).get("jobs", []) if isinstance(data, dict) else []:
         loc = (r.get("location") or {}).get("name", "") if isinstance(r.get("location"), dict) else ""
         out.append(_job(b, None, r.get("title"), r.get("absolute_url"), loc, "remote" in loc.lower() or None,
-                        _iso(r.get("first_published") or r.get("updated_at")), _text(r.get("content"))))
+                        _iso(r.get("first_published") or r.get("updated_at")), r.get("content")))
     return [j for j in out if j]
 
 
@@ -249,7 +264,7 @@ def parse_lever(data, b):
         loc = "; ".join(x for x in locs if isinstance(x, str))
         wt = str(r.get("workplaceType") or "").lower()
         out.append(_job(b, None, r.get("text"), r.get("hostedUrl"), loc, True if wt == "remote" else None,
-                        _iso(r.get("createdAt")), _text(r.get("descriptionPlain") or r.get("description"))))
+                        _iso(r.get("createdAt")), r.get("descriptionPlain") or r.get("description")))
     return [j for j in out if j]
 
 
@@ -262,7 +277,7 @@ def parse_ashby(data, b):
         loc = "; ".join(x for x in locs if isinstance(x, str) and x)
         remote = True if (r.get("isRemote") or str(r.get("workplaceType") or "").lower() == "remote") else None
         out.append(_job(b, None, r.get("title"), r.get("jobUrl"), loc, remote, _iso(r.get("publishedAt")),
-                        _text(r.get("descriptionPlain") or r.get("descriptionHtml"))))
+                        r.get("descriptionPlain") or r.get("descriptionHtml")))
     return [j for j in out if j]
 
 
@@ -278,7 +293,7 @@ def parse_workable(data, b):
         seen.add(link)
         loc = ", ".join(x for x in (r.get("city"), r.get("state"), r.get("country")) if x)
         out.append(_job(b, company, r.get("title"), link, loc, True if r.get("telecommuting") else None,
-                        _iso(r.get("published_on") or r.get("created_at")), _text(r.get("description"))))
+                        _iso(r.get("published_on") or r.get("created_at")), r.get("description")))
     return [j for j in out if j]
 
 
@@ -305,7 +320,7 @@ def parse_recruitee(data, b):
         loc = r.get("location") or ", ".join(x for x in (r.get("city"), r.get("country")) if x)
         out.append(_job(b, r.get("company_name"), title, r.get("careers_url") or r.get("url"), loc,
                         True if r.get("remote") else None, _iso(r.get("published_at") or r.get("created_at")),
-                        _text(r.get("description"))))
+                        r.get("description")))
     return [j for j in out if j]
 
 
@@ -327,7 +342,7 @@ def parse_keka(data, b):
                 if lab and lab not in locs:
                     locs.append(lab)
         out.append(_job(b, None, r.get("title"), f"{origin}/careers/jobdetails/{rid}", "; ".join(locs), None,
-                        _iso(r.get("publishedOn")), _text(r.get("description"))))
+                        _iso(r.get("publishedOn")), r.get("description")))
     return [j for j in out if j]
 
 
@@ -343,7 +358,7 @@ def parse_darwinbox(data, b):
         loc = "; ".join(_text(x) for x in tips if isinstance(x, str) and x)
         posted = _iso(r.get("posted_on")) if isinstance(r.get("posted_on"), (int, float)) and r.get("posted_on") > 0 else _iso(r.get("created_on"))
         out.append(_job(b, None, _text(r.get("title")), f"{origin}/ms/candidatev2/{cid}/careers/jobDetails/{rid}", loc, None,
-                        posted, _text(r.get("jd"))))
+                        posted, r.get("jd")))
     return [j for j in out if j]
 
 
@@ -370,7 +385,7 @@ def parse_zohorecruit(page, b):
             continue
         loc = ", ".join(x for x in (r.get("City"), r.get("State"), r.get("Country")) if isinstance(x, str) and x)
         out.append(_job(b, None, r.get("Posting_Title") or r.get("Job_Opening_Name"), f"{origin}/jobs/Careers/{rid}", loc,
-                        True if r.get("Remote_Job") is True else None, _iso(r.get("Date_Opened")), _text(r.get("Job_Description"))))
+                        True if r.get("Remote_Job") is True else None, _iso(r.get("Date_Opened")), r.get("Job_Description")))
     return [j for j in out if j]
 
 
