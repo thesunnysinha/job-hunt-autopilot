@@ -10,7 +10,7 @@ Forms keep asking the same things. A question the profile cannot answer is asked
 ## When the hunt hits a gap
 
 1. A question the `answer` gate denies for a missing fact, or that `answer-preparer` returns as `unanswered`, becomes one `answers/{id}` doc: `question` (the form's wording, short), `answer: ""`, `pending: true`, `source: "stated"`, `kind` (`years`, `money`, `notice`, `choice`, `text`), `options` when the form showed choices, `askedAt`, and `jobs` (the `company|role` keys that asked it). Id: a slug of the question so the same question is one doc.
-2. Before writing, search existing `answers` for the same or a near-identical question. If one is pending, add the job key to its `jobs`; if one is answered, use it and do not ask again.
+2. Before writing, search existing `answers` for the same or a near-identical question (`jobhunt_answers.py match` does this by shared words and `aliases`). If one is pending, add the job key to its `jobs`; if one is answered, use it and do not ask again.
 3. The job is left as `blocked` with "needs your answer: <question>" (via `report-blocker`) and is retried on the next run once the answer exists.
 4. The run report lists pending questions once each, with how many jobs wait on it. The panel Answers tab shows them first as "Waiting for your answer".
 
@@ -21,10 +21,12 @@ The user may answer in the panel (the Answers tab sets `pending: false`) or in c
 1. In chat, save exactly what the user said: set `answer` to their words or value, `pending: false`, `source: "stated"`, `updated`. For a number (years, CTC, notice days) save the number. Never widen it: "45 days notice" is not "can join in 30".
 2. If the answer is a profile field (`noticeDays`, CTC fields, `totalExp`, locations), tell the user which field it matches and update `profile/main` only if they say so.
 3. Read the doc back after writing. Say in one line what was saved.
-4. Jobs waiting on that answer go back to the next run: set their applications `blocked` reason to "answer saved, retry" so `report-blocker` picks them up.
+4. When the user says an answer also covers a question worded differently ("same as the office question"), add that wording to the answer's `aliases` list (at most 20) instead of saving a second answer, so the answer bank matches it next time.
+5. Jobs waiting on that answer go back to the next run: set their applications `blocked` reason to "answer saved, retry" so `report-blocker` picks them up.
 
 ## Rules
 
 - Never write an answer the user did not give. An estimate stays `source: "estimate"` and is flagged.
 - Never save passwords, codes, ID numbers or bank details as answers.
+- Self-identification questions (gender, race, veteran, disability) are answered only from what the user said. If they say they prefer not to answer these, save `self_identification: "decline"` in `profile.facts`; the answer bank then picks the form's decline option.
 - Notice period dropdowns without the exact value follow profile `noticeOptionRule` (`longer`, `shorter`, `nearest`, `ask`), which only the user sets. While it is `unset`, the gate keeps the next longer option and the report says the rule is not set.
