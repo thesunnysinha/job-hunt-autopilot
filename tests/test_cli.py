@@ -143,7 +143,7 @@ def _crawl(cmd, data):
 
 
 def test_crawl_plan_rotates_and_respects_avoid_and_cooldown():
-    base = {"roles": ["GenAI Engineer"], "keywords": ["Agentic AI"], "locations": ["Bengaluru"], "avoid_ats": ["PyjamaHR"], "max_queries": 60, "now": "2026-12-13T00:00:00Z"}
+    base = {"roles": ["GenAI Engineer"], "keywords": ["Agentic AI"], "locations": ["Hyderabad"], "avoid_ats": ["PyjamaHR"], "max_queries": 60, "now": "2026-12-13T00:00:00Z"}
     p = _crawl("plan", base)
     assert p["total_combinations"] > 10 and not any("pyjamahr" in q["q"] for q in p["queries"])
     ids = [q["id"] for q in p["queries"]]

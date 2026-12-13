@@ -3,9 +3,9 @@ from pathlib import Path
 import pytest
 import jobhunt.gates as g
 
-P = dict(total_exp=3.8, skill_years={"python": 3.5}, ctc_current=22.27, ctc_expected=28, ctc_min=24, notice_days=45,
-         locations=["Bengaluru", "Mumbai"], deal_breakers=["night shift"], mnc_relax=True)
-J = dict(company="Acme", role="AI Engineer", platform="LinkedIn", location="Bengaluru")
+P = dict(total_exp=3.6, skill_years={"python": 3.5}, ctc_current=22.9, ctc_expected=28, ctc_min=24, notice_days=45,
+         locations=["Hyderabad", "Mumbai"], deal_breakers=["night shift"], mnc_relax=True)
+J = dict(company="Acme", role="AI Engineer", platform="LinkedIn", location="Hyderabad")
 
 def fit(**jo):
     return g.fit_gate(g.FitInput(profile=P, job={**J, **jo}))
@@ -30,11 +30,11 @@ def test_estimate_is_flagged():
     d = ans(value=2); assert d.allow and "estimate" in d.flags
 def test_skill_years_cap():
     assert ans(topic="skill", skill="python", value=3.5, source="stated").allow
-    assert not ans(topic="skill", skill="python", value=3.8, source="stated").allow
+    assert not ans(topic="skill", skill="python", value=3.6, source="stated").allow
     assert not ans(topic="skill", skill="python", value=4.0, source="stated").allow
 def test_skill_unknown_stated_denied(): assert not ans(topic="skill", skill="rust", value=1, source="stated").allow
 def test_ctc_must_match():
-    assert ans(kind="money", topic="ctc_current", value="22.27", source="stated").allow
+    assert ans(kind="money", topic="ctc_current", value="22.9", source="stated").allow
     assert not ans(kind="money", topic="ctc_current", value="30", source="stated").allow
 def test_unknown_profile_value_denied():
     p = {**P, "ctc_expected": None}
@@ -75,7 +75,7 @@ def test_user_queued_job_bypasses_soft_fit_checks_but_not_hard_ones():
     from jobhunt.gates.fit import FitInput, fit_gate
     from jobhunt.models import Job, Profile
 
-    prof = Profile(total_exp=3.8, ctc_min=28, locations=["Bengaluru"], avoid_ats=["PyjamaHR"])
+    prof = Profile(total_exp=3.6, ctc_min=28, locations=["Hyderabad"], avoid_ats=["PyjamaHR"])
     far = Job(company="X", role="Staff Engineer", platform="linkedin", location="Oslo", min_exp=9, salary_max_lpa=10)
     assert not fit_gate(FitInput(profile=prof, job=far)).allow
     d = fit_gate(FitInput(profile=prof, job=far, user_queued=True))
@@ -196,7 +196,7 @@ def _gate(name, data):
 
 
 def test_quick_apply_only_fit_and_safety():
-    prof = {"total_exp": 3.8, "quick_apply_only": True}
+    prof = {"total_exp": 3.6, "quick_apply_only": True}
     job = lambda m: {"company": "A", "role": "B", "platform": "X", "apply_mode": m}
     for m in ("easy", "quick", "one_click"):
         assert _gate("fit", {"profile": prof, "job": job(m)})[0] == 0
@@ -204,7 +204,7 @@ def test_quick_apply_only_fit_and_safety():
         assert _gate("fit", {"profile": prof, "job": job(m)})[0] == 3
     code, d = _gate("fit", {"profile": prof, "job": job("external"), "user_queued": True})
     assert code == 0 and d["flags"]
-    assert _gate("fit", {"profile": {"total_exp": 3.8}, "job": job("external")})[0] == 0
+    assert _gate("fit", {"profile": {"total_exp": 3.6}, "job": job("external")})[0] == 0
     assert _gate("safety", {"action": "leave_platform", "quick_apply_only": True})[0] == 3
     assert _gate("safety", {"action": "create_account", "quick_apply_only": True, "user_approved": True})[0] == 3
     assert _gate("safety", {"action": "leave_platform"})[0] == 0
@@ -220,7 +220,7 @@ def _items(**over):
 def test_sync_auto_fix_rules():
     ok = {"platform": "Naukri", "auto_fix_profiles": True, "items": _items(
         headline={"state": "fixed", "evidence": "read back: GenAI Engineer", "note": "was Software Engineer"},
-        resume={"state": "manual", "note": "Upload Sunny_Sinha.pdf on Naukri", "why_manual": "the browser cannot upload files"})}
+        resume={"state": "manual", "note": "Upload Sample_Person.pdf on Naukri", "why_manual": "the browser cannot upload files"})}
     assert _gate("sync", ok)[0] == 0
     assert _gate("sync", {**ok, "items": _items(headline={"state": "stale", "note": "differs"})})[0] == 3
     assert _gate("sync", {**ok, "items": _items(summary={"state": "manual", "note": "fix it"})})[0] == 3
