@@ -11,7 +11,7 @@ Every blocked or failed record must be actionable on its own: company, the real 
 
 Sign-up, login, external-form or company-site blocks depend on `quickApplyOnly`:
 - `quickApplyOnly` true (and the job was not queued by the user): do not write `blocked`. The gate refuses it. Write `skipped` with reason "Company site, quick apply only", and save the job link to `leads` with status `review` (company, role, url) so it shows as "for you to apply".
-- `quickApplyOnly` false: write `blocked`, `blockedKind` `signup` or `login`, and a `handoff` of the same kind. `nextStep` says Claude can open the account-creator once the user approves the account in chat; the user types the password and the code (Claude may read the code from Gmail and show it).
+- `quickApplyOnly` false: write `blocked`, `blockedKind` `signup` or `login`, and a `handoff` of the same kind. `nextStep` says the account-creator can be opened once the user approves the account in chat; the user types the password and the code (the code may be read from Gmail and shown).
 
 1. Write the `applications/{id}` doc: `status: "blocked"` (or `failed`), `reason` (one plain sentence: what is needed from the user), `blockedKind` (`captcha`, `login`, `signup`, `password`, `otp`, `upload`, `form`, `external`, `other`), `blockedUrl` (the exact https page where it stopped; may be empty only for a `failed` record with no page), and `link` as before.
 2. Screenshot the blocked page, best effort:

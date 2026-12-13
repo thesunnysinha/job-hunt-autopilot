@@ -239,8 +239,8 @@ def test_edit_platform_profile_gate():
 
 
 def _blk(**kw):
-    base = dict(current="new", new="blocked", reason="Company site needs a sign-up before the form opens", company="Hybrowlabs",
-                role="Backend Engineer", kind="signup", url="https://careers.hybrowlabs.com/apply/1", next_step="You approve the account, Claude pre-fills it, you type the password")
+    base = dict(current="new", new="blocked", reason="Company site needs a sign-up before the form opens", company="Contoso",
+                role="Backend Engineer", kind="signup", url="https://example.com/careers/apply/1", next_step="You approve the account, the form is pre-filled, you type the password")
     base.update(kw)
     return g.transition_gate(g.TransitionInput(**base))
 
@@ -265,6 +265,6 @@ def test_blocked_off_platform_under_quick_apply_only_must_be_skipped():
 
 
 def test_failed_without_a_page_is_allowed_but_blocked_still_needs_one():
-    assert _blk(new="failed", kind="other", url="", reason="Browser crashed before the form loaded", next_step="Claude retries on the next run").allow
+    assert _blk(new="failed", kind="other", url="", reason="Browser crashed before the form loaded", next_step="the next run retries").allow
     assert not _blk(new="failed", kind="other", url="http://x", reason="Browser crashed before the form loaded").allow
     assert not _blk(url="").allow
