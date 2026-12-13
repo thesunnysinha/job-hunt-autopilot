@@ -70,3 +70,16 @@ def test_guard_wired():
         assert "jobhunt_posting.py clean" in (ROOT / p).read_text(), p
     assert "review" in (ROOT / "agents/fit-triager.md").read_text()
     assert "posting_flag" in (ROOT / "agents/applicator.md").read_text()
+
+
+def test_small_print_and_layout_offsets_stay_visible():
+    html = (
+        '<p style="font-size:0.875rem">Requirements: Python and PyTorch.</p>'
+        '<p style="font-size:11px">Benefits: health cover.</p>'
+        '<p style="margin-left:-200px">Location: Bengaluru.</p>'
+        '<p style="font-size:1px">tiny</p><p style="font-size:0.2em">tinier</p>'
+    )
+    r = guard.clean({"html": html})
+    for kept in ("Requirements: Python and PyTorch.", "Benefits: health cover.", "Location: Bengaluru."):
+        assert kept in r["text"]
+    assert "tiny" not in r["text"] and r["findings"]["hidden_blocks"] == 2

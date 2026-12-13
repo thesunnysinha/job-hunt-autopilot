@@ -44,15 +44,24 @@ HIDDEN_STYLE = [
     re.compile(r"display\s*:\s*none", re.I),
     re.compile(r"visibility\s*:\s*(hidden|collapse)", re.I),
     re.compile(r"(?<![-\w])opacity\s*:\s*0*(?:\.0+)?\s*(?:;|$|!)", re.I),
-    re.compile(r"font-size\s*:\s*(?:0*(?:\.\d+)?|1)(?:px|pt|em|rem)?\s*(?:;|$|!)", re.I),
     re.compile(r"(?<![-\w])color\s*:\s*transparent", re.I),
     re.compile(r"clip\s*:\s*rect\(\s*0", re.I),
     re.compile(r"clip-path\s*:\s*inset\(\s*(?:50|100)%", re.I),
-    re.compile(r"(?:left|top|right|text-indent)\s*:\s*-\d{3,}(?:px|em|rem)?", re.I),
+    re.compile(r"(?<![-\w])(?:left|top|right|text-indent)\s*:\s*-\d{3,}(?:px|em|rem)?", re.I),
 ]
 ZERO_BOX = re.compile(r"(?:height|width|max-height|max-width)\s*:\s*0(?:px)?\s*(?:;|$)", re.I)
 OVERFLOW_HIDDEN = re.compile(r"overflow\s*:\s*hidden", re.I)
-TINY_FONT = HIDDEN_STYLE[3]
+FONT_SIZE = re.compile(r"(?<![-\w])font-size\s*:\s*(\d*\.?\d+)\s*(px|pt|em|rem|%)?\s*(?:;|$|!)", re.I)
+
+
+def _tiny_font(style: str) -> bool:
+    """Text no one can read: 1px or 1pt or less, under 0.3em or 0.3rem, under 30%, or a bare 0.
+    Ordinary small print such as 0.875rem or 11px stays visible."""
+    for value, unit in FONT_SIZE.findall(style):
+        v, u = float(value), (unit or "").lower()
+        if (u in ("px", "pt") and v <= 1) or (u in ("em", "rem") and v < 0.3) or (u == "%" and v < 30) or (not u and v == 0):
+            return True
+    return False
 
 AI_WORD = r"(?:ai|llm|language\s+model|chatbot|chatgpt|gpt|claude|assistant|bot|model|agent|automated\s+(?:reviewer|system|screener))"
 INSTRUCTION_PATTERNS = [
@@ -83,7 +92,7 @@ CYR_GREEK = re.compile(r"[Ͱ-ϿЀ-ӿ]")
 
 
 def _hidden_style(style: str) -> bool:
-    if any(p.search(style) for p in HIDDEN_STYLE):
+    if any(p.search(style) for p in HIDDEN_STYLE) or _tiny_font(style):
         return True
     return bool(ZERO_BOX.search(style) and OVERFLOW_HIDDEN.search(style))
 
@@ -110,7 +119,7 @@ class _Reader(HTMLParser):
         a = {k.lower(): (v or "") for k, v in attrs}
         style = a.get("style", "")
         hidden = ("hidden" in a) or a.get("aria-hidden", "").lower() == "true" or _hidden_style(style) or (tag == "input" and a.get("type", "").lower() == "hidden")
-        tiny = bool(TINY_FONT.search(style))
+        tiny = _tiny_font(style)
         parent_hidden, parent_skip, _ = self._state()
         if hidden and not parent_hidden and not parent_skip:
             self.blocks += 1

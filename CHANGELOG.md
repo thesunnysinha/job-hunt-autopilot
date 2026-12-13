@@ -7,6 +7,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 ### Fixed
 
 - Catch-up runs: active hours that run past midnight, such as 21 to 2, are now understood. Before, every hour counted as outside them.
+- Hidden-text guard: ordinary small print, such as text at 0.875rem or 11px, and boxes with a negative margin are no longer removed from a posting as hidden. Only text at 1px or less, under 0.3em or 30%, or moved far off screen counts as hidden.
+- Answer bank: a saved answer is no longer reused for a question that swaps a key word, such as work authorization for India and for the US, or experience with Python and with Java. Those now come back as questions for you. Word endings are folded so "working" and "work" still match.
 
 ## [0.28.0] - 2026-12-13
 
