@@ -34,7 +34,7 @@ Draft a reply only for `opportunity`, `interview_invite`, `assessment`, `recruit
 
 1. Write short, plain text from facts in the panel profile and answers only. Never invent availability, pay, dates or experience. If a fact is missing, ask for it politely instead of guessing, or leave the item `none` with a `draftNote` telling the user what is missing.
 2. Run the draft through the `humanize-text` skill, then the `lint` gate (`${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.py lint`). Retry up to the profile `maxRetries` if it denies. No em or en dashes ever.
-3. For an `opportunity`, write a short interested reply that names the role, states only facts from the profile (notice period, location, expected CTC only if the mail asks), and includes the latest resume as a Drive link: the newest tailored pack for that company in `applications.resumeFile`, else `baseResumeFileId` from `profile/main`. Save the link in `inbox/{threadId}.resumeLink`. Never share or change permissions on a file; if you cannot tell that the link opens for the recruiter, say so in `draftNote`. If the profile has no resume link, leave the line out and say so in `draftNote`.
+3. For an `opportunity`, write a short interested reply that names the role, states only facts from the profile (notice period, location, expected CTC only if the mail asks), and ends with "I've attached my resume." Set `inbox/{threadId}.attachResume: true` and `resumeFileId` to the resume to attach: the newest tailored pack for that company in `applications.resumeFile`, else `baseResumeFileId` from `profile/main`. Do not put a Drive link in the text: a private link cannot be opened by the recruiter and used to hold approved replies back. Never share a file or change its Drive permissions. If the profile has no resume file, leave the line out and say so in `draftNote`.
 4. Save as `draft` with `draftStatus: "proposed"`. Never write `approved`: only the user does, in the panel.
 
 ## 2b. Follow-ups after silence (mode `followup`)
@@ -55,8 +55,10 @@ For each `inbox` doc with `draftStatus: "approved"`:
 
 1. Run the `safety` gate with action `send_reply` and `user_approved: true` (the panel approval is the user's explicit approval for exactly this message).
 2. Run the `reply` gate with `draft_status`, `approved_body` (the doc's `approvedBody`), `send_body` (what you will send, identical), `thread_sender` and `to` (the original sender). It allows only the exact approved text to the original sender, no cc. An allow also opens a single-use 15 minute window that the PreToolUse guard checks before any Gmail send.
-3. Send with the Gmail `reply` tool in the same thread. Then set `draftStatus: "sent"`, `sentAt`. On a deny set `draftStatus: "proposed"` with a `draftNote` saying why.
-4. Never forward, delete, archive, label or mark mail. Never send anything the user did not approve.
+3. Resume attachment. If the doc has `attachResume: true`, or the approved text contains a Drive link to a resume (older drafts), attach that one resume file: `resumeFileId`, else the file id in the link. Download it with the Google Drive connector to a local PDF named like `Resume_<Name>.pdf`, pass `attachments: [<file id>]`, `resume_file_id` and `attach_resume` to the `reply` gate, and send with a Gmail tool that takes attachments and replies in the thread (for example `send_message` with `replyToMessageId` and the file). Send the approved text exactly as approved; do not remove a link line. A private Drive link is no longer a reason to hold an approved reply: the attached PDF is what the recruiter opens. Only when no Gmail tool here can attach a file, send without it only if the approved text needs no attachment (no resume link, no `attachResume`); otherwise keep `draftStatus: "approved"` and set `draftNote` to say which step failed.
+4. After the send, set `draftStatus: "sent"`, `sentAt`, and `attached` (the file name) when a file went with it. On a gate deny set `draftStatus: "proposed"` with a `draftNote` saying why.
+5. Approved replies are sent in every run, scheduled or manual, before the lanes start, so an approval never waits for a later run. The run report says how many were sent and lists any still held with the reason.
+6. Never forward, delete, archive, label or mark mail. Never send anything the user did not approve.
 
 ## Report
 

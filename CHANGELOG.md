@@ -4,6 +4,12 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Fixed
+
+- Approved replies are no longer held because the resume Drive link is private: the run attaches your resume PDF and sends the exact approved text. New drafts say the resume is attached.
+- Inbox shows drafts waiting for your decision first, then approved replies waiting to send.
+- Every sidebar section with waiting items shows a count, not only Needs attention.
+
 ## [0.36.0] - 2026-12-13
 
 ### Added

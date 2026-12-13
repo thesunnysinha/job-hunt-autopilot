@@ -125,7 +125,7 @@ def test_explore_settings_wired():
 def test_mail_opportunity_team_flow():
     root = Path(__file__).resolve().parent.parent
     chk = (root / "skills/check-inbox/SKILL.md").read_text()
-    for n in ("opportunity", "leads/{id}", "resumeLink", "Never write `queue`", "Never share or change permissions"):
+    for n in ("opportunity", "leads/{id}", "attachResume", "Never write `queue`", "Never share a file or change its Drive permissions"):
         assert n in chk, n
     assert "leads" in (root / "skills/run-pipeline/SKILL.md").read_text() and "link-validator" in (root / "skills/run-pipeline/SKILL.md").read_text()
     html = (root / "skills/setup-dashboard/references/dashboard.html").read_text()
@@ -341,3 +341,13 @@ def test_interview_prep_wired():
         assert n in HTML, n
     assert "jobhunt_prep.py plan" in (root / "skills/run-pipeline/SKILL.md").read_text()
     assert "`preps/{threadId}`" in (root / "skills/setup-dashboard/SKILL.md").read_text()
+
+
+def test_inbox_drafts_first_and_count_badges_on_every_section():
+    html = (Path(__file__).resolve().parent.parent / "skills/setup-dashboard/references/dashboard.html").read_text()
+    assert 'mailRank=m=>m.draftStatus==="proposed"?0:m.draftStatus==="approved"?1' in html
+    assert "sort((a,b)=>mailRank(a)-mailRank(b)" in html
+    assert "function navCounts(at)" in html
+    for key in ("inbox:", "applications:", "referrals:", "accounts:", "platforms:", "answers:", "sync:", "queue:"):
+        assert key in html.split("function navCounts(at)")[1].split("}}")[0]
+    assert 'C[id]?h("span",{class:"badge"' in html

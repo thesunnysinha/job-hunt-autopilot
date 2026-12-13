@@ -31,20 +31,30 @@ def body_key(body: str) -> str:
     return hashlib.sha256(" ".join(body.split()).encode()).hexdigest()
 
 
-def ledger_allow(body: str) -> None:
+def ledger_allow(body: str, files: int = 0) -> None:
     d = ledger_dir()
     d.mkdir(parents=True, exist_ok=True)
-    (d / body_key(body)).write_text(str(int(time.time())))
+    (d / body_key(body)).write_text(json.dumps({"t": int(time.time()), "files": int(files)}))
 
 
-def ledger_consume(body: str) -> bool:
+def ledger_consume(body: str, files: int = 0) -> bool:
+    """True once if this exact text passed a send gate in the last 15 minutes with at least `files` attachments allowed."""
     f = ledger_dir() / body_key(body)
     try:
-        ok = time.time() - int(f.read_text()) <= LEDGER_TTL
+        raw = f.read_text().strip()
+        rec = json.loads(raw) if raw.startswith("{") else {"t": int(raw), "files": 0}
+        ok = time.time() - int(rec["t"]) <= LEDGER_TTL and files <= int(rec.get("files", 0))
         f.unlink(missing_ok=True)
         return ok
-    except (OSError, ValueError):
+    except (OSError, ValueError, KeyError, TypeError):
         return False
+
+
+def _attachments(tool_input: dict) -> int:
+    for k, v in (tool_input or {}).items():
+        if k.lower() in {"attachments", "attachment", "files"} and isinstance(v, list):
+            return len(v)
+    return 0
 
 
 def _texts(obj) -> list[str]:
@@ -85,8 +95,8 @@ def check_tool(name: str, tool_input: dict) -> str | None:
             return "email has no body to verify against an approved draft"
         if any(c in body for c in EM):
             return "email contains an em or en dash"
-        if not ledger_consume(body):
-            return "this exact text has not passed the reply or referral_send gate in the last 15 minutes (jobhunt_gates.py reply|referral_send)"
+        if not ledger_consume(body, _attachments(tool_input)):
+            return "this exact text (and its attachment) has not passed the reply or referral_send gate in the last 15 minutes (jobhunt_gates.py reply|referral_send)"
         return None
     if DB_WRITE.search(name):
         if re.search(r"inbox/", blob) and re.search(r"draftStatus\W+approved", blob):

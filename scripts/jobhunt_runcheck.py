@@ -106,13 +106,9 @@ def check(s: dict) -> dict:
         if str(m.get("heldReason") or "").strip():
             out.append(_f("reply_held", "info", f"Approved reply to {who} is held on purpose: {str(m['heldReason']).strip()}"))
             continue
-        if m.get("resumeLink") and m.get("resumeShared") is False:
-            msg = f"Approved reply to {who} not sent: the resume Drive link is private, so the recruiter cannot open it."
-            fix = 'In Drive set the resume to "Anyone with the link: Viewer". The next run sends it.'
-            out.append(_f("reply_sent", "fail" if stale else "warn", msg, "user", fix))
-            actions.append(f"{who}: {fix}")
-        elif m.get("resumeLink") and m.get("resumeShared") is None:
-            out.append(_f("reply_sent", "fail" if stale else "warn", f"Approved reply to {who} not sent and link sharing was not checked.", "claude", "Check the link sharing read only, then send or hold with a reason."))
+        if m.get("resumeLink") or m.get("attachResume"):
+            out.append(_f("reply_sent", "fail" if stale else "warn", f"Approved reply to {who} not sent.", "claude",
+                          "Attach the resume PDF and send the approved text (check-inbox section 3); a private Drive link is not a reason to hold it."))
         else:
             out.append(_f("reply_sent", "fail" if stale else "warn", f"Approved reply to {who} not sent and no reason is recorded.", "claude", "Send it or write why it is held."))
 

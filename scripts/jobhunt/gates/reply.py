@@ -18,6 +18,9 @@ class ReplyInput(Strict):
     thread_sender: str = Field(description="address that wrote the original message")
     to: str = Field(description="address the reply goes to")
     cc: list[str] = Field(default_factory=list)
+    attachments: list[str] = Field(default_factory=list, description="Drive file ids of files to attach; only the user's resume is allowed")
+    resume_file_id: str = Field(default="", description="Drive file id of the resume the approved text links to or says is attached")
+    attach_resume: bool = Field(default=False, description="the approved draft says the resume is attached (inbox attachResume)")
 
 
 def _addr(s: str) -> str:
@@ -34,6 +37,14 @@ def reply_gate(i: ReplyInput) -> Decision:
         return deny("reply may only go to the sender of the original message")
     if i.cc:
         return deny("no cc or extra recipients on automated replies")
+    if i.attachments:
+        rid = i.resume_file_id.strip()
+        if not rid:
+            return deny("an attachment needs the resume file id the approved draft refers to")
+        if any(a.strip() != rid for a in i.attachments) or len(i.attachments) > 1:
+            return deny("only the one resume file the approved draft refers to may be attached")
+        if rid not in i.approved_body and not i.attach_resume:
+            return deny("the approved text neither links this resume nor says it is attached")
     if "—" in i.send_body or "–" in i.send_body:
         return deny("contains an em or en dash")
     import sys
@@ -42,5 +53,5 @@ def reply_gate(i: ReplyInput) -> Decision:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     import guardlib
 
-    guardlib.ledger_allow(i.send_body)  # lets the PreToolUse hook pass exactly this text, once, for 15 minutes
-    return Decision(allow=True, reasons=["approved text, original sender only"])
+    guardlib.ledger_allow(i.send_body, files=len(i.attachments))  # lets the PreToolUse hook pass exactly this text, once, for 15 minutes
+    return Decision(allow=True, reasons=["approved text, original sender only" + (", resume attached" if i.attachments else "")])

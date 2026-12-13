@@ -271,13 +271,12 @@ def test_runcheck_clean_run_passes():
     assert code == 0 and out["status"] == "pass", out
 
 
-def test_runcheck_fails_unsent_approved_reply_with_private_resume():
+def test_runcheck_unsent_approved_reply_with_private_resume_is_claudes_to_send():
     inbox = [{"id": "m1", "company": "Example Co", "draftStatus": "approved", "approvedAt": "2026-12-12T21:00:00Z",
               "resumeLink": "https://drive.google.com/file/d/x/view", "resumeShared": False}]
     code, out = _check(_snap(inbox=inbox))
     f = [x for x in out["findings"] if x["id"] == "reply_sent"][0]
-    assert code == 3 and out["status"] == "fail" and f["for"] == "user" and "Anyone with the link" in f["fix"]
-    assert out["user_actions"]
+    assert code == 3 and out["status"] == "fail" and f["for"] == "claude" and "Attach the resume PDF" in f["fix"]
 
 
 def test_runcheck_reply_approved_during_run_only_warns():

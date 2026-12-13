@@ -104,6 +104,18 @@ def test_reply_gate_requires_exact_approved_text_and_original_sender():
     assert not _reply(approved_body="a — b", send_body="a — b").allow
 
 
+def test_reply_gate_allows_only_the_linked_or_promised_resume(tmp_path, monkeypatch):
+    monkeypatch.setenv("JOBHUNT_LEDGER_DIR", str(tmp_path))
+    linked = "Resume: https://drive.google.com/file/d/RES123/view"
+    assert _reply(approved_body=linked, send_body=linked, attachments=["RES123"], resume_file_id="RES123").allow
+    said = "I've attached my resume."
+    assert _reply(approved_body=said, send_body=said, attachments=["RES123"], resume_file_id="RES123", attach_resume=True).allow
+    assert not _reply(approved_body=said, send_body=said, attachments=["RES123"], resume_file_id="RES123").allow
+    assert not _reply(approved_body=linked, send_body=linked, attachments=["OTHER"], resume_file_id="RES123").allow
+    assert not _reply(approved_body=linked, send_body=linked, attachments=["RES123", "RES123"], resume_file_id="RES123").allow
+    assert not _reply(approved_body=linked, send_body=linked, attachments=["RES123"]).allow
+
+
 def test_safety_gate_mail_actions():
     from jobhunt.gates.safety import SafetyInput, safety_gate
 
