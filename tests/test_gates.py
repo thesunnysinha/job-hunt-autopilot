@@ -283,3 +283,9 @@ def test_failed_without_a_page_is_allowed_but_blocked_still_needs_one():
     assert _blk(new="failed", kind="other", url="", reason="Browser crashed before the form loaded", next_step="Claude retries on the next run").allow
     assert not _blk(new="failed", kind="other", url="http://x", reason="Browser crashed before the form loaded").allow
     assert not _blk(url="").allow
+
+
+def test_whole_number_skill_years_never_borrow_total_experience():
+    prop = dict(question="Years of PyTorch", kind="years", topic="skill", skill="pytorch", value=4, source="estimate", whole_number=True)
+    prof = dict(total_exp=3.8, skill_years={}, year_rounding="nearest")
+    assert not g.answer_gate(g.AnswerInput(profile=prof, proposal=prop)).allow

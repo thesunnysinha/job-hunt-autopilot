@@ -317,3 +317,13 @@ def test_runcheck_scheduled_run_without_schedule_data_warns():
     s["run"]["trigger"] = "scheduled"
     s["schedule"] = {}
     assert any(x["id"] == "schedule_alive" and x["severity"] == "warn" for x in _check(json.dumps(s))[1]["findings"])
+
+
+def test_question_key_ignores_trailing_context_and_word_order():
+    def k(q):
+        return json.loads(run("jobhunt_facts.py", "key", json.dumps({"question": q})).stdout)["key"]
+    base = k("How many years of work experience with Python?")
+    assert base == "years:python"
+    assert k("How many years of experience do you have with Python in production?") == base
+    assert k("Experience in python (in years)") == base
+    assert k("Years of experience in FastAPI for backend services") == "years:fastapi"

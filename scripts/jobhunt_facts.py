@@ -13,8 +13,10 @@ import re
 import sys
 
 STOP = set("a an the of in on with for to your you are is do does did have has any how many much what which years year experience experiences work working worked hands total relevant overall yrs yr exp".split())
-YEARS = re.compile(r"(?:years?|yrs?)\b.*?\b(?:of\s+)?(?:(?:work|hands[- ]on|professional|relevant)\s+)?(?:experience\s+)?(?:with|in|on|using|of)\s+(?P<skill>[a-z0-9+#./ -]{2,40})", re.I)
+YEARS = re.compile(r"(?:years?|yrs?)\b.*?\b(?:of\s+)?(?:(?:work|hands[- ]on|professional|relevant)\s+)?(?:experience\s+)?\b(?:with|in|on|using|of)\b\s+(?P<skill>[a-z0-9+#./ -]{2,40})", re.I)
 YEARS2 = re.compile(r"(?P<skill>[a-z0-9+#./-]{2,30}(?: [a-z0-9+#./-]{2,20})?)\s+(?:experience|exp)\b.*?(?:years|yrs)|(?:years|yrs).*?\b(?P<skill2>[a-z0-9+#./-]{2,30})\s+experience", re.I)
+EXPIN = re.compile(r"\bexperience\s+\b(?:with|in|on|using|of)\b\s+(?P<skill>[a-z0-9+#./ -]{2,40})", re.I)
+CUT = {"in", "for", "at", "on", "using", "with", "as", "within", "during", "across", "while", "when", "where", "of", "to"}
 YESNO = re.compile(r"^(?:are|do|did|have|has|can|will|would|is|were|was|could)\b", re.I)
 
 
@@ -33,8 +35,21 @@ def make_key(question: str, options: list[str] | None = None) -> dict:
         m2 = YEARS2.search(q)
         if m2:
             skill = m2.group("skill") or m2.group("skill2")
+        elif re.search(r"\b(?:years?|yrs?)\b", q) and EXPIN.search(q):
+            skill = EXPIN.search(q).group("skill")
     if skill:
-        words = [w for w in re.split(r"[\s,/]+", skill) if w and w not in STOP][:3]
+        words = []
+        for w in re.split(r"[\s,/]+", skill):
+            if not w:
+                continue
+            if w in CUT:
+                if words:
+                    break
+                continue
+            if w in STOP:
+                continue
+            words.append(w)
+        words = words[:3]
         if words:
             return {"key": "years:" + _slug(words), "kind": "years", "skill": " ".join(words)}
     words = [w for w in re.findall(r"[a-z0-9+#]+", q) if w not in STOP][:6]

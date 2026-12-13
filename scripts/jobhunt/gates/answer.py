@@ -47,7 +47,7 @@ def answer_gate(i: AnswerInput) -> Decision:
     p, a = i.profile, i.proposal
     flags = ["estimate"] if a.source == "estimate" else []
     if a.kind == "years" and a.whole_number and not a.options:
-        base = p.total_exp if a.topic == "total_exp" else p.skill_years.get((a.skill or "").lower(), p.total_exp if a.source == "estimate" else None)
+        base = p.total_exp if a.topic == "total_exp" else p.skill_years.get((a.skill or "").lower())
         if base is None:
             return deny("no stated years for this skill: ask the user once")
         want = _round(base, p.year_rounding)

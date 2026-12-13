@@ -6,6 +6,11 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [0.27.0] - 2026-12-13
 
+### Fixed
+
+- Question keys ignore trailing context ("with Python in production", "for backend services") and read "Experience in X (in years)" as years, so one question stays one question.
+- A whole-number years answer for a skill with no stated years is always asked once. It no longer borrows total experience as an estimate.
+
 ### Added
 - Unknown form questions are asked once, not once per job. The answer-preparer gives each unanswerable question a stable key (`scripts/jobhunt_facts.py key`), the question is saved once in `questions`, and every blocked job that needs it waits on it. The panel shows an "Answer once, used for every job" card; after you answer, the answer is saved to your profile and every waiting job retries by itself (`jobhunt_facts.py retry`).
 - `yearRounding` profile rule (nearest, up, down) and a `whole_number` flag on the answer gate, so a whole-number years field is answered under your rule instead of blocking the job for a decision. Setup asks for the rule and the common yes/no facts up front.
