@@ -269,3 +269,23 @@ def test_runcheck_flags_thin_blocked_records():
     good = [{"id": "b3", "company": "X", "role": "Engineer", "status": "blocked", "runId": "r1", "blockedUrl": "https://x.com/a",
              "blockedKind": "signup", "nextStep": "You approve the account, Claude pre-fills it", "reason": "Company site needs a sign-up before the form opens"}]
     assert _check(_snap(applications=good))[1]["status"] == "pass"
+
+
+
+def test_runcheck_platform_without_id_is_invalid_not_a_crash():
+    s = json.loads(_snap())
+    s["platforms"].append({"enabled": True, "loginStatus": "ok"})
+    assert _check(json.dumps(s))[0] in (2, 3)
+
+
+def test_runcheck_held_reply_with_reason_is_not_a_failure():
+    inbox = [{"id": "m1", "company": "X", "draftStatus": "approved", "approvedAt": "2026-12-12T21:00:00Z", "heldReason": "recruiter asked to wait until Monday"}]
+    code, out = _check(_snap(inbox=inbox))
+    assert code == 0 and not any(x["id"] == "reply_sent" for x in out["findings"])
+
+
+def test_runcheck_scheduled_run_without_schedule_data_warns():
+    s = json.loads(_snap())
+    s["run"]["trigger"] = "scheduled"
+    s["schedule"] = {}
+    assert any(x["id"] == "schedule_alive" and x["severity"] == "warn" for x in _check(json.dumps(s))[1]["findings"])
