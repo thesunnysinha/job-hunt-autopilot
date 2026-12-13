@@ -95,4 +95,8 @@ Handoffs are structured data, not chat. Pass each agent only what it needs. Save
 - If subagents are unavailable, run the same stages yourself in order, still calling the workflow CLI between them.
 - If Python is unavailable, follow the table and loop by hand and say so in the report.
 
-End with the reporter's report: sent per platform, tailored packs saved (Drive folder links), tracker mode and any rows not logged, retries used, jobs dropped and why, answers flagged as estimates, gaps the job asked for that the resume lacks.
+## Last step: check the run
+
+After the reporter, always start the `run-checker` agent (the `check-run` skill) with the run id, even when the run stopped early or only some lanes ran. It checks the run independently and writes `check` on the `runs` doc; a `fail` turns a `done` run into `needs_attention`. Put its status and every fail and warn, user actions first, at the top of the final report. Never skip it, and never report the run as clean before it returns.
+
+End with the reporter's report, led by the run-checker result: sent per platform, tailored packs saved (Drive folder links), tracker mode and any rows not logged, retries used, jobs dropped and why, answers flagged as estimates, gaps the job asked for that the resume lacks.

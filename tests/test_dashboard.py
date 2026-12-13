@@ -174,3 +174,15 @@ def test_crawler_wired():
     html = (root / "skills/setup-dashboard/references/dashboard.html").read_text()
     for n in ("exploreWebCrawler", "crawlQueriesPerRun", "for you to apply"):
         assert n in html, n
+
+
+def test_run_checker_wired():
+    root = Path(__file__).resolve().parent.parent
+    agent = (root / "agents/run-checker.md").read_text()
+    for n in ("jobhunt_runcheck.py check", "get_permissions" if False else "get_file_permissions", "needs_attention", "Never change sharing"):
+        assert n in agent, n
+    assert "run-checker" in (root / "skills/run-pipeline/SKILL.md").read_text()
+    assert "run-checker" in (root / "skills/setup-schedule/references/scheduled-prompt.md").read_text()
+    html = (root / "skills/setup-dashboard/references/dashboard.html").read_text()
+    for n in ("Last run check", "needs_attention"):
+        assert n in html, n

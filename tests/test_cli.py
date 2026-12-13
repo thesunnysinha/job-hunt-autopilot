@@ -176,3 +176,86 @@ def test_plan_accepts_web_crawler_source():
     d = {"platforms": [{"name": "LinkedIn"}], "keep_exploring": True, "explore_sources": ["web_crawler", "company_sites"]}
     out = json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
     assert out["explore"] == ["web_crawler", "company_sites"]
+
+
+def _snap(**kw):
+    base = {
+        "now": "2026-12-13T06:00:00Z",
+        "min_seconds": 120,
+        "run": {"id": "r1", "status": "done", "startedAt": "2026-12-13T04:00:00Z", "finishedAt": "2026-12-13T05:00:00Z",
+                "syncRan": True, "emailsChecked": 5, "applied": 3, "mode": "parallel", "trigger": "manual",
+                "lanes": [{"platform": "naukri", "applied": 2, "startedAt": "2026-12-13T04:05:00Z", "finishedAt": "2026-12-13T04:30:00Z", "status": "done"},
+                          {"platform": "foundit", "applied": 1, "startedAt": "2026-12-13T04:06:00Z", "finishedAt": "2026-12-13T04:20:00Z", "status": "done"}]},
+        "platforms": [{"id": "naukri", "enabled": True, "loginStatus": "ok", "sync": {"checkedAt": "2026-12-13T04:01:00Z"}},
+                      {"id": "foundit", "enabled": True, "loginStatus": "ok", "sync": {"checkedAt": "2026-12-13T04:01:00Z"}}],
+        "inbox": [], "applications": [], "profile": {}, "schedule": {"found": True, "enabled": True, "nextRunAt": "2026-12-13T07:00:00Z"},
+    }
+    base.update(kw)
+    return json.dumps(base)
+
+
+def _check(payload):
+    r = run("jobhunt_runcheck.py", "check", payload)
+    return r.returncode, json.loads(r.stdout)
+
+
+def test_runcheck_clean_run_passes():
+    code, out = _check(_snap())
+    assert code == 0 and out["status"] == "pass", out
+
+
+def test_runcheck_fails_unsent_approved_reply_with_private_resume():
+    inbox = [{"id": "m1", "company": "Finrep AI", "draftStatus": "approved", "approvedAt": "2026-12-12T21:00:00Z",
+              "resumeLink": "https://drive.google.com/file/d/x/view", "resumeShared": False}]
+    code, out = _check(_snap(inbox=inbox))
+    f = [x for x in out["findings"] if x["id"] == "reply_sent"][0]
+    assert code == 3 and out["status"] == "fail" and f["for"] == "user" and "Anyone with the link" in f["fix"]
+    assert out["user_actions"]
+
+
+def test_runcheck_reply_approved_during_run_only_warns():
+    inbox = [{"id": "m1", "company": "X", "draftStatus": "approved", "approvedAt": "2026-12-13T04:30:00Z"}]
+    code, out = _check(_snap(inbox=inbox))
+    assert code == 0 and out["status"] == "warn"
+
+
+def test_runcheck_sent_reply_is_fine():
+    inbox = [{"id": "m1", "draftStatus": "approved", "approvedAt": "2026-12-12T21:00:00Z", "sentAt": "2026-12-13T04:10:00Z"}]
+    assert _check(_snap(inbox=inbox))[1]["status"] == "pass"
+
+
+def test_runcheck_twenty_second_run_fails():
+    s = json.loads(_snap())
+    s["run"]["finishedAt"] = "2026-12-13T04:00:20Z"
+    code, out = _check(json.dumps(s))
+    assert code == 3 and any(x["id"] == "run_complete" for x in out["findings"])
+
+
+def test_runcheck_missing_lane_and_stale_sync_fail():
+    s = json.loads(_snap())
+    s["run"]["lanes"] = s["run"]["lanes"][:1]
+    s["platforms"][0]["sync"]["checkedAt"] = "2026-12-12T01:00:00Z"
+    ids = {x["id"] for x in _check(json.dumps(s))[1]["findings"]}
+    assert {"lane_ran", "sync_fresh"} <= ids
+
+
+def test_runcheck_mode_must_match_lane_times():
+    s = json.loads(_snap())
+    s["run"]["lanes"][1]["startedAt"] = "2026-12-13T04:31:00Z"
+    s["run"]["lanes"][1]["finishedAt"] = "2026-12-13T04:40:00Z"
+    ids = {x["id"] for x in _check(json.dumps(s))[1]["findings"]}
+    assert "mode_matches" in ids
+
+
+def test_runcheck_dead_schedule_fails_and_skipped_run_passes():
+    s = json.loads(_snap())
+    s["schedule"] = {"found": False}
+    assert _check(json.dumps(s))[0] == 3
+    s = json.loads(_snap())
+    s["run"] = {"id": "r2", "status": "skipped", "startedAt": "2026-12-13T04:37:50Z", "finishedAt": "2026-12-13T04:39:00Z", "note": "overlap"}
+    assert _check(json.dumps(s))[1]["status"] == "pass"
+
+
+def test_runcheck_invalid_input_exit_2():
+    assert run("jobhunt_runcheck.py", "check", "not json").returncode == 2
+    assert run("jobhunt_runcheck.py", "nope", "{}").returncode == 2

@@ -18,7 +18,7 @@ The panel is a private artifact backed by its own database. It is the source of 
 - `platforms/{id}.sync`: `{checkedAt, items:[{key, state (synced|stale|manual|unknown|na), evidence, note}]}` for keys login, resume, headline, summary, skills, experience, preferences, contact (written by `sync-platforms`)
 - `accounts/{domain-with-dashes}`: company, domain, url, email, status (`needs_user`, `verify_pending`, `created`, `verified`, `exists`, `blocked`), note, createdAt, updatedAt. Never a password or code
 - `handoffs/{id}`: kind, company, role, url, note, code, status (`open`, `done`)
-- `runs/{id}`: startedAt, finishedAt, status (`running`, `done`, `failed`), applied, blocked, queueHandled, emailsChecked, repliesSent, syncRan, mode (`parallel` or `sequential`), fallbackReason, lanes[] with startedAt, finishedAt, seconds
+- `runs/{id}`: startedAt, finishedAt, status (`running`, `done`, `failed`, `skipped`, `needs_attention`), check {status pass|warn|fail, checkedAt, findings, user_actions} written by the run-checker, applied, blocked, queueHandled, emailsChecked, repliesSent, syncRan, mode (`parallel` or `sequential`), fallbackReason, lanes[] with startedAt, finishedAt, seconds
 - `meta/main`: pluginVersion, upgradedAt (written by `upgrade-plugin`)
 - `schedule/main`: triggerId, enabled, cron, intervalHours, activeHours, endsAt (empty means until stopped), nextRunAt, lastRunAt
 - `memory/main`: text, updatedAt

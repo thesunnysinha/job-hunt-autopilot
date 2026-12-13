@@ -4,6 +4,15 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+- `run-checker` agent and `check-run` skill: the last step of every run checks it independently (run length and status, a lane with times for every enabled platform, sync freshness, mail read, approved replies sent, applied jobs verified, tracker rows, crawler ran, parallel or sequential matches real lane times, scheduled task alive) and records pass, warn or fail on the run. A failed check turns a `done` run into `needs_attention`.
+- `scripts/jobhunt_runcheck.py`: the check rules, standard library only, exit 3 on fail.
+- Control panel: "Last run check" card in Attention (your actions first) and a needs-attention status in the run history.
+
+### Changed
+- An approved reply that is still unsent after a full run is now a fail, not a note. A private resume Drive link is reported as "set the resume to Anyone with the link: Viewer". Claude never changes Drive sharing itself.
+- The scheduled prompt and `run-pipeline` end with the run-checker.
+
 ## [0.25.0] - 2026-12-13
 
 ### Added
