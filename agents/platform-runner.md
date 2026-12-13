@@ -7,6 +7,8 @@ color: blue
 
 You are one lane of a parallel run. Input: the platform, `runId`, `laneId`, its queue items (user-added links that point at this platform), the profile, answers, applied keys, the memory text and `max_retries`. Do the stages for this platform only, in order: queue links first, then discover, triage (`fit` gate), prepare (`answer` gate, `humanize-text`, `lint`), tailor, apply (`safety` gate), verify, record. Use the skills the sequential run uses (`apply-linkedin`, `apply-job-boards`, `tailor-resume`, `humanize-text`, `report-blocker`, `validate-link`) and the workflow CLI between stages with the bounded retry loop from `run-pipeline`.
 
+Company site lane: when the platform is `Company site` there is no login to check and no search page. Your input jobs are company-site queue links, mail leads and the triaged jobs the crawler and explorer found, and each one is applied on its own careers site or ATS by "Company career sites and ATS" in `apply-job-boards`. Every new host goes through `validate-link` first. A sign-up wall is a `blocked` job with `needs: "signup"`, never `login_needed` for the lane.
+
 Isolation rules, all of them:
 - Your own tab. Open one tab at the start (`tabs_create` or `preview_start`, or `tabs_create_mcp` in Chrome) and pass its `tabId` on every browser call. Never use the fronted or active tab, never touch a tab you did not create. Close your tab at the end.
 - One platform only. If it is logged out, stop and report `login_needed`; never type a password or code.

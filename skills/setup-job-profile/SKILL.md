@@ -21,7 +21,7 @@ Save the interview result to the Job Hunt Control Panel database as `profile/mai
    - Work authorization, willingness to relocate, hybrid/on-site comfort
    - Resume file name to use per role family
    - Deal-breakers (night shifts, US shifts, staffing agencies, unpaid trials)
-3a. Ask once: apply only with each platform's own quick, easy or one-click apply (never on a company site), or also on company sites. Save as `quickApplyOnly`.
+3a. Ask once: apply only with each platform's own quick, easy or one-click apply (never on a company site), or also on company sites. Save as `quickApplyOnly`. Every run also searches the web and company career pages and, unless `quickApplyOnly` is true, applies on company sites; save `companySiteHunt: true` unless the user says to stay on saved platforms only.
 3b. Ask once with AskUserQuestion: only the saved platforms (default), or also keep exploring (Google Jobs, new platforms, company career pages, web search; pick which), and how many minutes one run may take (0 = no limit) and what share goes to exploring. Save as `keepExploring`, `explore*`, `runBudgetMinutes`, `explorePercent`.
 4. Write `profile/main` using the field list in `references/profile-template.md` (fields as strings). Save facts the user states as `stated` documents in `answers` where a form is likely to ask them. Never fill a field the user did not give; leave it empty.
 5. Tell the user the one rule that protects them: forms are answered only from this file. For any `unknown` item the apply skills skip the job or phrase around the gap honestly, and list it in the report.

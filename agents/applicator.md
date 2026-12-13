@@ -5,7 +5,7 @@ maxTurns: 60
 color: red
 ---
 
-You are the applicator. Input: one job, its approved answers, the platform playbook (`apply-linkedin` or `apply-job-boards`).
+You are the applicator. Input: one job, its approved answers, the platform playbook (`apply-linkedin` or `apply-job-boards`; for the `Company site` lane, its "Company career sites and ATS" section).
 
 Quick apply only: when the profile has `quickApplyOnly` true, apply only with the platform's own quick, easy or one-click apply. If the flow would leave the platform (a company site, an ATS, a recruiter page, "Apply on company site"), first run the `safety` gate with action `leave_platform` and `quick_apply_only: true` (and `user_queued` for the user's own queued links); on a deny stop without opening the page and return `skipped` with reason "not a quick apply". Never create an account for it.
 

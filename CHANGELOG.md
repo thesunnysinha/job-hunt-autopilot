@@ -4,6 +4,19 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-13
+
+### Added
+
+- Company-site hunt on every run: scheduled and manual runs now search the open web, Google Jobs and company career pages (web crawler, `explorer` with `google_jobs` and `company_sites`) and apply on the company's own careers site or ATS in a `Company site` lane, whether or not `keepExploring` is on. Same gates, link checks, dedupe against the panel and the tracker sheet, sign-up hand-offs through `account-creator`, and reporting as every other platform. New profile setting `companySiteHunt` (panel Profile tab, Automation), on by default; `quickApplyOnly` still wins and turns found jobs into leads for review.
+- `apply-job-boards` gains a "Company career sites and ATS" section (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Workday): closed and already-applied checks, answers only from the profile, resume upload under `standingUploadApproval`, terms boxes handed to the user.
+- Workflow plan takes `company_site_hunt` and returns `company_site_lane`; the `Company site` lane is added to `lanes` and `waves`.
+
+### Changed
+
+- `sheet-tracker` read mode also returns the Link column so the crawler skips pages already applied to.
+- Scheduled prompt and `run-platforms` include the company-site hunt; `upgrade-plugin` refreshes the saved prompt.
+
 ## [0.25.0] - 2026-12-13
 
 ### Added

@@ -174,3 +174,21 @@ def test_crawler_wired():
     html = (root / "skills/setup-dashboard/references/dashboard.html").read_text()
     for n in ("exploreWebCrawler", "crawlQueriesPerRun", "for you to apply"):
         assert n in html, n
+
+
+def test_company_site_hunt_wired():
+    root = Path(__file__).resolve().parent.parent
+    pipe = (root / "skills/run-pipeline/SKILL.md").read_text()
+    for n in ("## Company-site hunt (every run)", "company_site_hunt", "companySiteHunt", "`Company site` lane", "account-creator", "sheet-tracker", "companySites:"):
+        assert n in pipe, n
+    html = (root / "skills/setup-dashboard/references/dashboard.html").read_text()
+    assert '["companySiteHunt","Every run: search the web and apply on company career sites","bool",true]' in html
+    assert "P[k]==null&&def===true" in html
+    boards = (root / "skills/apply-job-boards/SKILL.md").read_text()
+    for n in ("## Company career sites and ATS", "needs: \"signup\"", "standingUploadApproval", "posting closed"):
+        assert n in boards, n
+    assert "Company site lane" in (root / "agents/platform-runner.md").read_text()
+    assert "every run" in (root / "skills/crawl-jobs/SKILL.md").read_text()
+    prompt = (root / "skills/setup-schedule/references/scheduled-prompt.md").read_text()
+    assert "company-site hunt on every run" in prompt and "companySiteHunt" in prompt
+    assert "Company sites (every run)" in (root / "skills/run-platforms/SKILL.md").read_text()

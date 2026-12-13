@@ -48,10 +48,14 @@ Never invent queue items, and never write `pending` yourself. Only the user adds
 6. Run the `fit` gate from `job-gates` on every job before applying (pass the existing applications as `applied`). If it denies, record the job as `skipped` with the reason and move on.
 7. Run the `answer` gate for every screening answer and the `safety` gate before submit, account creation, uploads or messages. Run the `transition` gate before every status write.
 
+## Company sites (every run)
+
+After the enabled platforms, do the company-site hunt from `run-pipeline` ("Company-site hunt") yourself, unless profile `companySiteHunt` is false: run `crawl-jobs` and the `google_jobs` and `company_sites` sources of `explore-sources`, triage with the `fit` gate, then apply on each kept job's own careers site or ATS by "Company career sites and ATS" in `apply-job-boards`. With `quickApplyOnly` true, save those jobs as `leads` with `status: "review"` instead of applying.
+
 ## Recording results
 
 After each job, write one `applications/{id}` document: company, role, platform, status (`applied`, `blocked`, `failed` or `skipped`), date, reason (what blocked it: CAPTCHA, account needed, upload needed, 406), link. For every new screening answer used, write or update an `answers` document with source `stated` if it came from the profile, `estimate` if it was a judgment call. Writes need `ifVersion` for existing documents; read first.
 
 ## Report
 
-End with a short report: applications sent per platform, platforms needing login or failed, blocked jobs with exactly what the user must do, and answers flagged as estimates. Point the user to the control panel's "Needs attention" tab. No em dashes.
+End with a short report: applications sent per platform (company sites as their own line), platforms needing login or failed, blocked jobs with exactly what the user must do, and answers flagged as estimates. Point the user to the control panel's "Needs attention" tab. No em dashes.

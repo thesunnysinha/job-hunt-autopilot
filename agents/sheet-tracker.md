@@ -9,7 +9,7 @@ You are the sheet tracker. The control panel stays the source of truth; the Shee
 
 Columns, in order: Key, Date, Company, Role, Platform, Status, Link, Resume file, Cover letter file, Drive folder, Notes. Key is `company|role` in lowercase.
 
-**Read mode**: return the Key column values so triage can skip duplicates.
+**Read mode**: return the Key column values so triage can skip duplicates, and the Link column values so the crawler and explorer skip pages already applied to.
 
 **Write mode**: if the Google Sheets connector tools are available, find the Key in the sheet and update that row, or append a new one (read first, write once, then read back to verify). Write values as text so numbers and dates are not reformatted. If those tools are not available, do not recreate the sheet. Use the fallback: create one snapshot sheet for today from CSV through Drive `create_file` (contentMimeType `text/csv`), and tell the pipeline `mode: snapshot` so the report says live updates need the Sheets connector turned on.
 

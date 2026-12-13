@@ -123,6 +123,10 @@ def advance(t: Ticket, e: Evidence) -> Result:
     return Result(ok=True, stage=nxt, next_agent=AGENT_FOR.get(nxt))
 
 
+COMPANY_SITE_LANE = "Company site"
+COMPANY_SITE_SOURCES = ("web_crawler", "google_jobs", "company_sites")
+
+
 class Platform(Strict):
     name: str
     needs_browser: bool = True
@@ -136,6 +140,7 @@ class PlanInput(Strict):
     keep_exploring: bool = Field(False, description="profile keepExploring: also look for new platforms and jobs outside the saved platforms")
     explore_sources: list[str] = Field(default_factory=list, description="subset of google_jobs, new_platforms, company_sites, web_search, web_crawler the user turned on")
     quick_apply_only: bool = Field(False, description="profile quickApplyOnly: company-site discovery is dropped because those jobs cannot be applied to")
+    company_site_hunt: bool = Field(True, description="profile companySiteHunt (unset means on): every run searches the web, Google Jobs and company career pages and applies in a Company site lane, whether or not keep_exploring is on")
     budget_minutes: int = Field(0, ge=0, le=720, description="total minutes for one run; 0 means no limit")
     explore_percent: int = Field(30, ge=0, le=100, description="share of the budget spent exploring when exploring is on")
 
@@ -151,6 +156,7 @@ class Plan(Strict):
     explore: list[str] = Field(default_factory=list, description="exploration sources to run; empty when exploring is off")
     apply_minutes: int = Field(0, description="minutes for the platform lanes; 0 means no limit")
     explore_minutes: int = Field(0, description="minutes for exploration; 0 means no limit")
+    company_site_lane: bool = Field(False, description="a Company site lane applies on company career sites and ATS forms this run")
 
 
 def plan(i: PlanInput) -> Plan:
@@ -160,7 +166,6 @@ def plan(i: PlanInput) -> Plan:
     browser = [p.name for p in active if p.needs_browser]
     other = [p.name for p in active if not p.needs_browser]
     lanes = browser + other
-    waves = [lanes[k:k + i.max_parallel] for k in range(0, len(lanes), i.max_parallel)]
     notes = ["each platform is one lane agent with its own browser tab; jobs inside a lane run one at a time"]
     if i.max_parallel == 1:
         notes.append("max_parallel is 1: lanes run one after another")
@@ -168,9 +173,20 @@ def plan(i: PlanInput) -> Plan:
         notes.append(f"up to {i.max_parallel} lanes at once; a platform never has two lanes, so one account is never driven twice")
     allowed = {"google_jobs", "new_platforms", "company_sites", "web_search", "web_crawler"}
     explore = [x for x in i.explore_sources if x in allowed] if i.keep_exploring else []
+    company_lane = False
+    if i.company_site_hunt:
+        explore += [x for x in COMPANY_SITE_SOURCES if x not in explore]
+        if i.quick_apply_only:
+            notes.append("company-site hunt is on but quick apply only is on: jobs found on company sites are saved as leads for the user to apply, not applied")
+        else:
+            if not any(n.lower() == COMPANY_SITE_LANE.lower() for n in lanes):
+                lanes.append(COMPANY_SITE_LANE)
+            company_lane = True
+            notes.append("company-site hunt: every run searches the web, Google Jobs and company career pages, and the Company site lane applies on the company's own site or ATS")
     if i.quick_apply_only and "company_sites" in explore:
         explore = [x for x in explore if x != "company_sites"]
         notes.append("quick apply only: company career pages are not explored")
+    waves = [lanes[k:k + i.max_parallel] for k in range(0, len(lanes), i.max_parallel)]
     if explore:
         notes.append("exploring is on: sources are read-only until the user approves a new platform or account")
     apply_m = explore_m = 0
@@ -179,4 +195,4 @@ def plan(i: PlanInput) -> Plan:
         apply_m = i.budget_minutes - explore_m
         notes.append(f"time budget {i.budget_minutes} min: {apply_m} applying, {explore_m} exploring; stop starting new jobs when a share is used")
     return Plan(serial_browser_lane=browser, explore=explore, apply_minutes=apply_m, explore_minutes=explore_m, parallel_lane=other, skipped=skipped, notes=notes, lanes=lanes,
-                max_parallel=i.max_parallel, waves=waves)
+                max_parallel=i.max_parallel, waves=waves, company_site_lane=company_lane)

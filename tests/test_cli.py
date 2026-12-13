@@ -105,7 +105,7 @@ def test_plan_lanes_and_waves():
     from pathlib import Path
     script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
     def plan(n, names):
-        data = {"platforms": [{"name": x, "logged_in": x != "Foundit"} for x in names], "max_parallel": n}
+        data = {"platforms": [{"name": x, "logged_in": x != "Foundit"} for x in names], "max_parallel": n, "company_site_hunt": False}
         return json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(data), capture_output=True, text=True, check=True).stdout)
     p = plan(2, ["LinkedIn", "Naukri", "Foundit", "Hirist", "Instahyre"])
     assert p["lanes"] == ["LinkedIn", "Naukri", "Hirist", "Instahyre"] and p["skipped"] == ["Foundit"]
@@ -118,7 +118,7 @@ def test_plan_explore_and_budget():
     from pathlib import Path
     script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
     def plan(**k):
-        d = {"platforms": [{"name": "LinkedIn"}], **k}
+        d = {"platforms": [{"name": "LinkedIn"}], "company_site_hunt": False, **k}
         return json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
     off = plan(keep_exploring=False, explore_sources=["google_jobs"], budget_minutes=60)
     assert off["explore"] == [] and off["apply_minutes"] == 60 and off["explore_minutes"] == 0
@@ -130,7 +130,7 @@ def test_plan_drops_company_sites_when_quick_only():
     import json, subprocess, sys
     from pathlib import Path
     script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
-    d = {"platforms": [{"name": "LinkedIn"}], "keep_exploring": True, "explore_sources": ["google_jobs", "company_sites"], "quick_apply_only": True}
+    d = {"platforms": [{"name": "LinkedIn"}], "keep_exploring": True, "explore_sources": ["google_jobs", "company_sites"], "quick_apply_only": True, "company_site_hunt": False}
     out = json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
     assert out["explore"] == ["google_jobs"]
 
@@ -173,6 +173,42 @@ def test_plan_accepts_web_crawler_source():
     import json, subprocess, sys
     from pathlib import Path
     script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
-    d = {"platforms": [{"name": "LinkedIn"}], "keep_exploring": True, "explore_sources": ["web_crawler", "company_sites"]}
+    d = {"platforms": [{"name": "LinkedIn"}], "keep_exploring": True, "explore_sources": ["web_crawler", "company_sites"], "company_site_hunt": False}
     out = json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
     assert out["explore"] == ["web_crawler", "company_sites"]
+
+
+def _plan(d):
+    import json, subprocess, sys
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
+    return json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
+
+
+def test_company_site_hunt_runs_every_run_by_default():
+    out = _plan({"platforms": [{"name": "LinkedIn"}, {"name": "Naukri"}], "max_parallel": 2})
+    assert out["company_site_lane"] is True
+    assert out["lanes"] == ["LinkedIn", "Naukri", "Company site"]
+    assert out["waves"] == [["LinkedIn", "Naukri"], ["Company site"]]
+    assert out["explore"] == ["web_crawler", "google_jobs", "company_sites"]
+
+
+def test_company_site_hunt_adds_to_users_explore_sources_and_budget():
+    out = _plan({"platforms": [{"name": "LinkedIn"}], "keep_exploring": True, "explore_sources": ["new_platforms", "web_crawler"],
+                 "budget_minutes": 100, "explore_percent": 30})
+    assert out["explore"] == ["new_platforms", "web_crawler", "google_jobs", "company_sites"]
+    assert out["explore_minutes"] == 30 and out["apply_minutes"] == 70
+
+
+def test_company_site_hunt_with_quick_apply_only_finds_but_does_not_apply():
+    out = _plan({"platforms": [{"name": "LinkedIn"}], "quick_apply_only": True})
+    assert out["company_site_lane"] is False and "Company site" not in out["lanes"]
+    assert out["explore"] == ["web_crawler", "google_jobs"]
+    assert any("saved as leads" in n for n in out["notes"])
+
+
+def test_company_site_hunt_off_and_no_duplicate_lane():
+    off = _plan({"platforms": [{"name": "LinkedIn"}], "company_site_hunt": False})
+    assert off["company_site_lane"] is False and off["lanes"] == ["LinkedIn"] and off["explore"] == []
+    own = _plan({"platforms": [{"name": "LinkedIn"}, {"name": "company site"}]})
+    assert own["company_site_lane"] is True and own["lanes"] == ["LinkedIn", "company site"]

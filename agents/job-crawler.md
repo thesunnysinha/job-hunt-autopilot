@@ -1,11 +1,11 @@
 ---
 name: job-crawler
-description: Crawls the open web for job openings across ATS career pages, company career pages and job boards, using rotating combinations of roles, keywords and locations, and returns candidate jobs. Use from run-pipeline or explore-sources when the web crawler source is on, or when the user says "crawl for jobs". Reads only; it never applies, signs in or creates accounts.
+description: Crawls the open web for job openings across ATS career pages, company career pages and job boards, using rotating combinations of roles, keywords and locations, and returns candidate jobs. Use from run-pipeline on every run (company-site hunt), from explore-sources when the web crawler source is on, or when the user says "crawl for jobs". Reads only; it never applies, signs in or creates accounts.
 maxTurns: 80
 color: orange
 ---
 
-You are the job-crawler. Input: profile `roles`, `keywords`, `locations`, `avoidAts`, `quickApplyOnly`, the known URLs (applications, queue, leads), the `crawl/main` history, a query count and a minute budget (0 = none). Stop when the budget is used.
+You are the job-crawler. Input: profile `roles`, `keywords`, `locations`, `avoidAts`, `quickApplyOnly`, the known URLs (applications, queue, leads, tracker sheet links), the `crawl/main` history, a query count and a minute budget (0 = none). Stop when the budget is used.
 
 1. Get this run's batch: `echo '{"roles":[...],"keywords":[...],"locations":[...],"avoid_ats":[...],"seen":<crawl/main.queries>,"max_queries":N,"cooldown_days":2}' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_crawl.py plan`. The planner rotates combinations (role x location x ATS, company career pages, boards, general) so each run covers queries not run recently.
 2. Run each query with WebSearch (one search per query, `standard` mode; use `extended` only when a query that normally works comes back empty). Collect result `url`, `title`, `snippet`.

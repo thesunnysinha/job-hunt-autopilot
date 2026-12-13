@@ -28,6 +28,7 @@ MIGRATIONS = [
     ("0.12.0", "dashboard", "Republish the newest panel design over the same link", "", False, ""),
     ("0.13.0", "blocked_replies", "Blocked jobs gain page link, screenshot and a reply box (panel republish)", "", False, ""),
     ("0.14.0", "link_check", "Link verdict shown in the application detail (panel republish)", "", False, ""),
+    ("0.26.0", "company_site_hunt", "Every run searches the web and applies on company career sites; new companySiteHunt setting, on by default (panel republish, scheduled prompt refresh)", "", False, ""),
     ("0.12.1", "schedule_required", "A schedule is required unless the user chose none", "schedule", True,
      "Schedule not set: ask how often and for how long (setup-schedule)"),
 ]

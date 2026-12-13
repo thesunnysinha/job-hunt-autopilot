@@ -1,6 +1,6 @@
 ---
 name: apply-job-boards
-description: Applies on Naukri, Foundit, Hirist and Instahyre, including jobs that redirect to the company site. Use when the user says "apply on Naukri", "apply on all platforms", "apply on company site", or "continue the hunt".
+description: Applies on Naukri, Foundit, Hirist and Instahyre, including jobs that redirect to the company site, and on company career sites and ATS forms (Greenhouse, Lever, Ashby, Workable and the like) for the Company site lane. Use when the user says "apply on Naukri", "apply on all platforms", "apply on company site", or "continue the hunt".
 ---
 
 # Naukri, Foundit, Hirist, Instahyre
@@ -26,7 +26,20 @@ Skip this section entirely when profile `quickApplyOnly` is true (unless the job
 
 The built-in browser blocks new tabs. Instead load, in the same tab:
 `https://www.naukri.com/cloudgateway-apply/apply-services/v0/apply/saveCompanyApply?id=&file=<naukriJobId>&logstr=jdrestapi`
-This lands on the employer page. First run the `link-validator` agent on the redirect chain; only `genuine` or `third_party` may continue, anything else is skipped with the reason. Then complete the form only if it needs no account, no CAPTCHA and no file upload. Fill inputs with the native value setter plus `input`, `change` and `blur` events. Phone fields with a country selector need a real click on the selector, then pick the country. If blocked, hand off to the user with the link and exactly what is needed.
+This lands on the employer page. First run the `link-validator` agent on the redirect chain; only `genuine` or `third_party` may continue, anything else is skipped with the reason. Then complete the form by "Company career sites and ATS" below. Fill inputs with the native value setter plus `input`, `change` and `blur` events. Phone fields with a country selector need a real click on the selector, then pick the country. If blocked, hand off to the user with the link and exactly what is needed.
+
+## Company career sites and ATS
+
+Used by the `Company site` lane on every run (jobs from the web crawler, Google Jobs, company career pages, queue links and mail leads) and after a board redirects to the employer. Skip it when `quickApplyOnly` is true, except for the user's own queue links.
+
+1. Before opening the page, run `link-validator` on the link; only `genuine` or `third_party` continue. Check the key against applied keys again (another lane or the sheet may have it).
+2. Open the posting. If it says closed, filled or no longer accepting, record `skipped` with "posting closed". If the page shows you already applied, record `applied` with that text as the confirmation and do not submit.
+3. Find the apply form on the same host or the ATS it links to (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Workday, the company's own form). Never follow a link to a different, unvalidated host.
+4. Read every field first. Answer only from the profile and prepared answers through the `answer` gate; an unprepared required question returns `needs_answer`. Optional questions with no saved answer stay empty. Demographic and voluntary self-identification questions get "Decline to answer" or stay empty.
+5. Resume and cover letter upload: with `standingUploadApproval` true, upload the tailored or base resume; otherwise run the `safety` gate for `upload_file` and on a deny return `blocked` with "resume upload needs your approval".
+6. A form that needs an account or sign-in returns `blocked` with `needs: "signup"` and the page link; the orchestrator runs `account-creator`. A CAPTCHA, password or code is never typed or solved: return `blocked` with what the user must do. A box that agrees to terms or attests something is the user's step: return `blocked` with the page link.
+7. Run the `safety` gate for `submit_application`, submit once, then let the `verifier` read the confirmation page or message. No confirmation means not applied.
+8. Fill inputs with the native value setter plus `input`, `change` and `blur` events. Phone fields with a country selector need a real click on the selector, then the country. If an upload or a new tab fails for a tool limit, use `browser-fallback`.
 
 ## Other boards
 
