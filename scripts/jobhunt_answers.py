@@ -21,6 +21,14 @@ Output, per question:
   needs: "answer" (ask the user, record-answers), "user" (the user's own step: passwords, codes, consent,
   attestations, ID numbers), or "skip" (optional and nothing backs it).
 
+Where the profile and saved answers say nothing, it looks in `profile.source_facts`: what the user's own resume
+and then their LinkedIn profile state (`{resume: {degrees, employers: [{name, title, current}], skill_years}, linkedin: {...}}`,
+filled by setup-job-profile and sync-platforms). Those answers come back with match.via "resume" or "linkedin" and in
+`found`, to be saved to the answer bank with their source. Nothing is worked out from dates or guessed.
+
+Other commands: `gaps` turns what is still missing into one pending answer per fact for the panel, and `ready` lists
+blocked applications whose answers have since been given (see the functions below).
+
 Layered like JobApplyAgent's resolver (Levon Zhao, MIT, see THIRD_PARTY_NOTICES.md): contact fields,
 self-identification, experience, notice and pay, then saved answers by token overlap (Jaccard or
 containment, whichever is higher). JobApplyAgent's built-in defaults (sponsorship, relocation, referral)
@@ -63,6 +71,107 @@ CTC_CUR = re.compile(r"\b(current|present|last drawn)\b.{0,30}\b(ctc|salary|comp
 CTC_EXP = re.compile(r"\b(expected|desired|expectation|asking)\b.{0,30}\b(ctc|salary|compensation|package|pay)\b|\bexpected ctc\b|\bsalary expectation", re.I)
 YEARS = re.compile(r"\b(how many|number of|no\.? of|total)?\s*years?\b.{0,40}\b(experience|exp)\b|\b(experience|exp)\b.{0,20}\b(in )?years?\b", re.I)
 SKILL_IN = re.compile(r"\b(?:experience|exp|worked)\b(?:\s+\w+){0,3}?\s+(?:in|with|using|on)\s+([A-Za-z0-9+#./ -]{1,40}?)\s*(?:\?|\*|$|\(|,)", re.I)
+# Facts read from the user's own resume and LinkedIn profile (profile.source_facts), used only as written there.
+BACHELOR_Q = re.compile(r"\bbachelor|\bundergrad|\bb\.?\s?tech\b|\bb\.?\s?e\b\.?|engineering degree|\bgraduate\b(?!\s+school)", re.I)
+MASTER_Q = re.compile(r"\bmaster'?s?\b|\bm\.?\s?tech\b|post ?graduat|\bmba\b|\bm\.?\s?sc\b", re.I)
+PHD_Q = re.compile(r"\bph\.?\s?d\b|\bdoctorate\b", re.I)
+BACHELOR_DEG = re.compile(r"bachelor|\bb\.?\s?tech\b|\bb\.?\s?e\b|\bb\.?\s?sc\b|\bbca\b|\bb\.?\s?s\b|undergrad", re.I)
+MASTER_DEG = re.compile(r"master|\bm\.?\s?tech\b|\bm\.?\s?e\b|\bm\.?\s?sc\b|\bmca\b|\bmba\b|\bm\.?\s?s\b", re.I)
+PHD_DEG = re.compile(r"ph\.?\s?d|doctor", re.I)
+DEGREE_ASK = re.compile(r"\b(do you have|have you (?:completed|earned|got|obtained)|do you hold|did you complete|are you a)\b", re.I)
+WORKED_AT = re.compile(r"\b(?:have you|did you|are you)\s+(?:ever\s+)?(?:previously\s+|currently\s+|formerly\s+)?(?:worked|been employed|been an? (?:employee|intern|contractor)|employed|an? (?:current or )?(?:former|ex-?|past) employee)\s+(?:at|with|for|by|of)\s+(.{2,60}?)\s*(?:\?|\(|,|$|\s+before|\s+previously|\s+in the past)", re.I)
+FORMER_OF = re.compile(r"\b(?:former|ex-?|past) employee (?:of|at)\s+(.{2,60}?)\s*(?:\?|\(|,|$)", re.I)
+CUR_COMPANY = re.compile(r"\b(current|present|latest|most recent)\s+(company|employer|organi[sz]ation|firm)\b|\bcompany name\b|\bwhere do you (?:currently )?work\b", re.I)
+CUR_TITLE = re.compile(r"\b(current|present|latest|most recent)\s+(job\s+)?(title|designation|role|position)\b", re.I)
+SKILL_ALIASES = {
+    "python programming": "python", "python development": "python", "core python": "python",
+    "generative ai": "genai", "gen ai": "genai", "gen-ai": "genai", "llms": "llm", "large language models": "llm",
+    "large language model": "llm", "machine learning": "ml", "artificial intelligence": "ai", "amazon web services": "aws",
+    "react.js": "react", "reactjs": "react", "node.js": "node", "nodejs": "node", "k8s": "kubernetes", "postgres": "postgresql",
+    "retrieval augmented generation": "rag", "retrieval-augmented generation": "rag", "fast api": "fastapi",
+    "agentic ai": "ai agents", "agents": "ai agents", "ai agent": "ai agents", "llm agents": "ai agents",
+}
+SOURCES = ("resume", "linkedin")
+
+
+def canon_skill(s: str) -> str:
+    s = re.sub(r"\s+", " ", str(s or "").strip().lower().strip(".:*?"))
+    s = re.sub(r"^(the|a|an)\s+", "", s)
+    s = re.sub(r"\s+(technologies|technology|framework|language|stack)$", "", s)
+    return SKILL_ALIASES.get(s, s)
+
+
+def _co(s: str) -> str:
+    s = re.sub(r"[^a-z0-9 ]", " ", str(s or "").lower())
+    s = re.sub(r"\b(private|pvt|limited|ltd|inc|llc|llp|corp|corporation|co|company|technologies|technology|solutions|labs|india|the)\b", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _source_facts(profile: dict):
+    """Yield (source, facts) for the resume first, then LinkedIn, skipping empty ones."""
+    sf = profile.get("source_facts") or {}
+    for src in SOURCES:
+        f = sf.get(src)
+        if isinstance(f, dict) and f:
+            yield src, f
+
+
+def skill_years_known(profile: dict, answers: list[dict]) -> dict:
+    """Per-skill years the user stated: profile first, then answered bank entries, then years written in the
+    resume or LinkedIn as a number for that skill. Nothing is worked out from job dates."""
+    out = {}
+    for src, f in reversed(list(_source_facts(profile))):
+        for k, v in (f.get("skill_years") or {}).items():
+            try:
+                out[canon_skill(k)] = (float(v), src)
+            except (TypeError, ValueError):
+                pass
+    for a in answers:
+        if a.get("skill") and a.get("pending") is not True and str(a.get("answer", "")).strip():
+            try:
+                out[canon_skill(a["skill"])] = (float(str(a["answer"]).strip()), "answer:" + str(a.get("id", "")))
+            except ValueError:
+                pass
+    for k, v in (profile.get("skill_years") or {}).items():
+        out[canon_skill(k)] = (float(v), "profile")
+    return out
+
+
+def _yes_no(opts: list[str], yes: bool) -> str | None:
+    word = "Yes" if yes else "No"
+    return pick_option(word, opts) if opts else word
+
+
+def _source_answer(label: str, opts: list[str], profile: dict):
+    """(value, fact_key, source) from the resume, then LinkedIn, or None. Only what those pages state."""
+    for src, f in _source_facts(profile):
+        degrees = [str(d) for d in (f.get("degrees") or []) if d]
+        employers = [e for e in (f.get("employers") or []) if isinstance(e, dict) and e.get("name")]
+        yn = not opts or (pick_option("Yes", opts) is not None and pick_option("No", opts) is not None)
+        if degrees and yn and (DEGREE_ASK.search(label) or opts):
+            for q, deg, key in ((PHD_Q, PHD_DEG, "has_phd"), (MASTER_Q, MASTER_DEG, "has_masters"), (BACHELOR_Q, BACHELOR_DEG, "has_bachelors")):
+                if q.search(label):
+                    has = any(deg.search(d) for d in degrees)
+                    v = _yes_no(opts, has)
+                    if v is not None:
+                        return v, key, src
+                    break
+        m = WORKED_AT.search(label) or FORMER_OF.search(label)
+        if m and employers:
+            want = _co(m.group(1))
+            if want and want not in ("this company", "us", "our company", "our organization", "this organization"):
+                hit = any(want == _co(e["name"]) or (len(want) > 3 and (want in _co(e["name"]) or _co(e["name"]) in want)) for e in employers)
+                v = _yes_no(opts, hit)
+                if v is not None:
+                    return v, "worked_at_" + re.sub(r"[^a-z0-9]+", "_", want).strip("_"), src
+        cur = next((e for e in employers if e.get("current")), None)
+        if CUR_COMPANY.search(label) and not opts and cur:
+            return str(cur["name"]), "current_company", src
+        if CUR_TITLE.search(label) and not opts and cur and cur.get("title"):
+            return str(cur["title"]), "current_title", src
+    return None
+
+
 DECLINE = re.compile(r"decline|prefer not|do not wish|don't wish|not to (?:say|answer|disclose)|rather not|choose not", re.I)
 
 
@@ -136,11 +245,11 @@ def _pick_numeric(options, expected, rule=None, days=False):
     return best[0] if best else None
 
 
-def saved_answer(label: str, answers: list[dict]) -> tuple[dict, float] | None:
+def saved_answer(label: str, answers: list[dict], include_pending: bool = False) -> tuple[dict, float] | None:
     best = None
     want = _norm(label)
     for a in answers:
-        if not isinstance(a, dict) or a.get("pending") or not str(a.get("answer", "")).strip():
+        if not isinstance(a, dict) or (not include_pending and (a.get("pending") or not str(a.get("answer", "")).strip())):
             continue
         texts = [a.get("question", "")] + [x for x in a.get("aliases", []) or [] if isinstance(x, str)]
         for t in texts:
@@ -216,18 +325,29 @@ def resolve(q: dict, answers: list[dict], profile: dict) -> dict:
                                  "source": "stated", **({"options": opts} if opts else {})},
                        match={"via": "profile", "field": field})
             return out
+    found = _source_answer(label, opts, profile)
+    if found:
+        value, key, src = found
+        out.update(category="source_fact",
+                   proposal={"question": label, "kind": "choice" if opts else "text", "topic": "other", "value": value,
+                             "source": "stated", "fact_key": key, **({"options": opts} if opts else {})},
+                   match={"via": src, "field": key, "fact_value": value})
+        return out
     if YEARS.search(label):
         sm = SKILL_IN.search(label)
-        skill = sm.group(1).strip().lower() if sm else None
-        years = profile.get("skill_years") or {}
-        if skill and skill not in ("total", "overall", "the industry", "industry", "software", "it"):
-            out["category"] = "skill_years"
-            known = years.get(skill)
+        skill = canon_skill(sm.group(1)) if sm else None
+        if skill and skill not in ("total", "overall", "industry", "software", "it"):
+            out.update(category="skill_years", skill=skill)
+            known = skill_years_known(profile, answers).get(skill)
             if known is None:
                 out["needs"] = "answer"
                 return out
-            out.update(proposal={"question": label, "kind": "years", "topic": "skill", "skill": skill, "value": known, "source": "stated"},
-                       match={"via": "profile", "field": f"skill_years.{skill}"})
+            years, via = known
+            value = _pick_numeric(opts, years) if opts else years
+            out.update(proposal={"question": label, "kind": "years", "topic": "skill", "skill": skill,
+                                 "value": value if value is not None else years, "source": "stated", **({"options": opts} if opts else {})},
+                       match={"via": via.split(":")[0] if via.startswith("answer") else via, "field": f"skill_years.{skill}",
+                              **({"id": via.split(":", 1)[1]} if via.startswith("answer") else {})})
             return out
         if profile.get("total_exp") is not None:
             val = profile["total_exp"]
@@ -262,6 +382,15 @@ def match(d: dict) -> dict:
     results = [resolve(q, answers, profile) for q in d.get("questions", []) if isinstance(q, dict)]
     return {
         "results": results,
+        # Per-skill years for the answer gate's profile.skill_years on this run, with where each came from.
+        "skill_years": {k: v[0] for k, v in skill_years_known(profile, answers).items()},
+        "skill_years_from": {k: v[1].split(":")[0] for k, v in skill_years_known(profile, answers).items()},
+        # Answers taken from the resume or LinkedIn: save each to the panel answer bank (record-answers) so the
+        # next run reads it without looking again. The user can edit or remove it there.
+        "found": [{"id": "src-" + _slug(r["match"]["field"]), "question": r["label"], "answer": str(r["proposal"]["value"]),
+                   "source": "stated", "foundIn": r["match"]["via"], "factKey": r["match"]["field"], "pending": False,
+                   **({"skill": r["skill"], "kind": "years"} if r.get("skill") else {})}
+                  for r in results if r["proposal"] and r["match"] and r["match"].get("via") in SOURCES],
         "answered": sum(1 for r in results if r["proposal"]),
         "needs_answer": [r["label"] for r in results if r["needs"] == "answer"],
         "users_step": [r["label"] for r in results if r["needs"] == "user"],
@@ -272,16 +401,94 @@ def match(d: dict) -> dict:
     }
 
 
+def _slug(s: str, n: int = 60) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", str(s).lower()).strip("-")[:n].strip("-") or "question"
+
+
+def gaps(d: dict) -> dict:
+    """One pending answer per missing fact across all jobs of a run, merged into what the panel already holds.
+
+    Input: answers (panel docs), now (ISO time), jobs: [{key, needs: [{label, kind?, skill?, options?}], denied: [{question,
+    reason, skill?}]}] where `needs` are match results with needs "answer" (after resume and LinkedIn were tried) and
+    `denied` are answer-gate denials. Output: writes [{id, doc}] to merge into `answers`, waiting {jobKey: [answer ids]}
+    for the application's `waitingOn`, and reuse [{jobKey, id}] where an answer already exists (retry now)."""
+    answers = {a["id"]: a for a in d.get("answers", []) if isinstance(a, dict) and a.get("id")}
+    now = d.get("now", "")
+    writes: dict[str, dict] = {}
+    waiting: dict[str, list[str]] = {}
+    reuse = []
+
+    def want(job: str, aid: str, base: dict, label: str):
+        cur = answers.get(aid)
+        if cur and cur.get("pending") is not True and str(cur.get("answer", "")).strip():
+            reuse.append({"jobKey": job, "id": aid})
+            return
+        doc = writes.get(aid) or {**base, **{k: v for k, v in (cur or {}).items() if k != "id"}}
+        doc.setdefault("answer", "")
+        doc.update(pending=True, source=doc.get("source") or "stated", askedAt=doc.get("askedAt") or now)
+        jobs = list(dict.fromkeys([*(doc.get("jobs") or []), job]))
+        doc["jobs"] = jobs[-200:]
+        if label and label != doc.get("question"):
+            al = [x for x in (doc.get("aliases") or []) if x != label]
+            doc["aliases"] = (al + [label])[-20:]
+        writes[aid] = doc
+        waiting.setdefault(job, [])
+        if aid not in waiting[job]:
+            waiting[job].append(aid)
+
+    bank = list(answers.values())
+    for j in d.get("jobs", []):
+        key = str(j.get("key", ""))
+        for n in j.get("needs", []) or []:
+            label = str(n.get("label", "")).strip()
+            if not label:
+                continue
+            skill = n.get("skill")
+            if skill:
+                sk = canon_skill(skill)
+                want(key, "years-" + _slug(sk, 40), {"question": f"Years of experience with {sk}", "kind": "years", "skill": sk}, label)
+                continue
+            hit = saved_answer(label, bank, include_pending=True)
+            aid = hit[0]["id"] if hit else _slug(label)
+            base = {"question": label, "kind": n.get("kind") or ("choice" if n.get("options") else "text")}
+            if n.get("options"):
+                base["options"] = [o for o in n["options"] if isinstance(o, str)][:30]
+            want(key, aid, base, label)
+        for g in j.get("denied", []) or []:
+            reason = str(g.get("reason", ""))
+            if "rounding rule" in reason:
+                want(key, "year-rounding", {"question": "A form takes whole years only and your experience has decimals: round nearest, up or down?",
+                                            "kind": "choice", "options": ["nearest", "up", "down"], "profileField": "yearRounding"}, "")
+            elif "no stated years" in reason and g.get("skill"):
+                sk = canon_skill(g["skill"])
+                want(key, "years-" + _slug(sk, 40), {"question": f"Years of experience with {sk}", "kind": "years", "skill": sk}, str(g.get("question", "")))
+    return {"writes": [{"id": k, "doc": v} for k, v in writes.items()], "waiting": waiting, "reuse": reuse}
+
+
+def ready(d: dict) -> dict:
+    """Blocked applications whose waitingOn answers are now all answered, and profile fields those answers set."""
+    answers = {a["id"]: a for a in d.get("answers", []) if isinstance(a, dict) and a.get("id")}
+    done = {k for k, a in answers.items() if a.get("pending") is not True and str(a.get("answer", "")).strip()}
+    retry = [a.get("id") for a in d.get("applications", []) if isinstance(a, dict) and a.get("status") == "blocked"
+             and a.get("waitingOn") and all(w in done for w in a["waitingOn"])]
+    patch = {}
+    r = answers.get("year-rounding")
+    if r and "year-rounding" in done and str(r["answer"]).strip().lower() in ("nearest", "up", "down"):
+        patch["yearRounding"] = str(r["answer"]).strip().lower()
+    return {"retry": retry, "profile_patch": patch}
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 2 or argv[1] != "match":
-        print(json.dumps({"ok": False, "reasons": ["usage: jobhunt_answers.py match"]}))
+    cmds = {"match": match, "gaps": gaps, "ready": ready}
+    if len(argv) != 2 or argv[1] not in cmds:
+        print(json.dumps({"ok": False, "reasons": ["usage: jobhunt_answers.py match|gaps|ready"]}))
         return 2
     try:
         d = json.loads(sys.stdin.read() or "{}")
     except json.JSONDecodeError as e:
         print(json.dumps({"ok": False, "reasons": [f"invalid JSON: {e}"]}))
         return 2
-    print(json.dumps(match(d), ensure_ascii=False))
+    print(json.dumps(cmds[argv[1]](d), ensure_ascii=False))
     return 0
 
 

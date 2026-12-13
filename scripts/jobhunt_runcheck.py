@@ -10,6 +10,7 @@ Snapshot: {now, run, platforms[], inbox[], applications[], profile, schedule, cr
 from __future__ import annotations
 
 import json
+import re
 import sys
 from datetime import datetime, timezone
 
@@ -139,6 +140,26 @@ def check(s: dict) -> dict:
         out.append(_f("blockers_actionable", "fail", "Blocked this run without enough detail to act on: " + "; ".join(thin_now[:5]) + ".", "claude", "Reopen the page, read the role and link, and rewrite the record through the transition gate."))
     if thin_old:
         out.append(_f("blockers_old", "warn", f"{len(thin_old)} older blocked records are too thin to act on, for example {thin_old[0]}.", "claude", "Rewrite from the saved link if there is one; otherwise ask the user for the link or to dismiss the row."))
+
+    # jobs blocked on a form question must be tied to a pending answer, and be retried once it is answered
+    ans = {a.get("id"): a for a in s.get("answers") or [] if isinstance(a, dict)}
+    done = {k for k, a in ans.items() if a.get("pending") is not True and str(a.get("answer") or "").strip()}
+    asked = re.compile(r"\b(answer|question|years of|skill years|rounding|screening)\b", re.I)
+    unlinked, stuck = [], []
+    for a in s.get("applications") or []:
+        if a.get("status") != "blocked":
+            continue
+        if a.get("waitingOn"):
+            if a.get("runId") != run.get("id") and all(w in done for w in a["waitingOn"]):
+                stuck.append(a.get("company") or a.get("id"))
+        elif a.get("runId") == run.get("id") and (a.get("blockedKind") == "answer" or asked.search(str(a.get("reason") or ""))):
+            unlinked.append(a.get("company") or a.get("id"))
+    if unlinked:
+        out.append(_f("answers_recorded", "fail", f"{len(unlinked)} job(s) blocked on a form question with no pending answer for you, for example {unlinked[0]}.", "claude",
+                      "Look in the resume and LinkedIn first, then write the rest with jobhunt_answers.py gaps and set waitingOn (record-answers)."))
+    if stuck:
+        out.append(_f("answers_retried", "warn", f"{len(stuck)} job(s) have every answer they waited on but were not retried, for example {stuck[0]}.", "claude",
+                      "Run jobhunt_answers.py ready at the start of the run and queue its retry list."))
 
     # exploring
     if prof.get("keepExploring") and prof.get("exploreWebCrawler"):

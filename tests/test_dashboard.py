@@ -351,3 +351,9 @@ def test_inbox_drafts_first_and_count_badges_on_every_section():
     for key in ("inbox:", "applications:", "referrals:", "accounts:", "platforms:", "answers:", "sync:", "queue:"):
         assert key in html.split("function navCounts(at)")[1].split("}}")[0]
     assert 'C[id]?h("span",{class:"badge"' in html
+
+
+def test_answers_show_where_they_came_from_and_how_many_jobs_wait():
+    html = HTML
+    for s in ('FOUND_IN={resume:"from your resume",linkedin:"from your LinkedIn"}', "jobs wait", "function ansInput(r)", "Pick your answer"):
+        assert s in html, s

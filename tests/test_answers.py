@@ -23,7 +23,7 @@ def run(questions, saved=SAVED, facts=None):
 
 
 def gate(result, out, facts=None):
-    profile = {**PROFILE, "facts": {**(facts or {}), **out["facts"]}}
+    profile = {**PROFILE, "facts": {**(facts or {}), **out["facts"]}, "skill_years": {**PROFILE["skill_years"], **out.get("skill_years", {})}}
     return g.answer_gate(g.AnswerInput(profile=profile, proposal=result["proposal"]))
 
 
@@ -118,3 +118,80 @@ def test_a_swapped_key_word_is_a_different_question():
     assert similarity("Years of experience with Python", "Years of experience with Java") < 0.6
     assert similarity("Do you require visa sponsorship for the UK?", "Do you require visa sponsorship for the US?") < 0.6
     assert similarity("Notice period", "What is your notice period?") >= 0.6
+
+
+SOURCE = {"resume": {"degrees": ["B.Tech in Computer Science"], "employers": [
+    {"name": "Northwind Labs Pvt Ltd", "title": "AI Engineer", "current": True}, {"name": "Contoso", "title": "Backend Engineer"}],
+    "skill_years": {"Kubernetes": 2}},
+    "linkedin": {"skill_years": {"LangChain": 1.5, "Kubernetes": 9}}}
+
+
+def run_src(questions, saved=SAVED):
+    profile = {**PROFILE, "facts": {}, "contact": CONTACT, "source_facts": SOURCE}
+    return A.match({"questions": questions, "answers": saved, "profile": profile})
+
+
+def test_resume_then_linkedin_answer_missing_facts_with_their_source():
+    out = run_src([
+        {"label": "Do you have a bachelor's degree?", "options": ["Yes", "No"]},
+        {"label": "Do you have a Master's degree?", "options": ["Yes", "No"]},
+        {"label": "Have you previously worked at Northwind Labs?", "options": ["Yes", "No"]},
+        {"label": "Have you worked for Fabrikam before?", "options": ["Yes", "No"]},
+        {"label": "Current company"},
+        {"label": "Current designation"},
+        {"label": "Years of experience in Kubernetes?"},
+        {"label": "How many years of experience with LangChain?"},
+    ])
+    r = out["results"]
+    assert [x["proposal"]["value"] for x in r] == ["Yes", "No", "Yes", "No", "Northwind Labs Pvt Ltd", "AI Engineer", 2.0, 1.5]
+    assert [x["match"]["via"] for x in r] == ["resume"] * 7 + ["linkedin"]
+    for x in r:
+        assert gate(x, out).allow, x
+    found = {f["factKey"]: f for f in out["found"]}
+    assert found["has_bachelors"]["foundIn"] == "resume" and found["has_bachelors"]["pending"] is False
+    assert found["skill_years.langchain"]["skill"] == "langchain" and found["skill_years.langchain"]["foundIn"] == "linkedin"
+
+
+def test_found_answers_are_reused_next_time_and_reworded_skills_share_one_answer():
+    saved = SAVED + [{"id": "years-python", "question": "Years of experience with python", "skill": "python", "answer": "4", "source": "stated"}]
+    profile = {**PROFILE, "skill_years": {}, "facts": {}, "contact": CONTACT}
+    out = A.match({"questions": [{"label": "Years of experience in Python programming?"}], "answers": saved, "profile": profile})
+    r = out["results"][0]
+    assert r["proposal"]["value"] == 4.0 and r["match"] == {"via": "answer", "field": "skill_years.python", "id": "years-python"}
+    assert out["skill_years"]["python"] == 4.0
+
+
+def test_nothing_is_guessed_when_sources_are_silent():
+    out = run_src([{"label": "Do you need visa sponsorship?", "options": ["Yes", "No"], "required": True}, {"label": "Years of experience in Rust?"}], saved=[])
+    assert [x["needs"] for x in out["results"]] == ["answer", "answer"] and out["found"] == []
+
+
+def test_gaps_ask_once_per_fact_and_ready_retries_waiting_jobs():
+    d = {"now": "2026-12-13T20:00:00Z", "answers": [{"id": "visa", "question": "Do you need visa sponsorship?", "answer": "", "pending": True, "jobs": ["a|x"]}],
+         "jobs": [
+             {"key": "b|y", "needs": [{"label": "Years of experience in Python?", "skill": "Python programming"},
+                                      {"label": "Will you need visa sponsorship?", "options": ["Yes", "No"]}]},
+             {"key": "c|z", "needs": [{"label": "How many years have you used python?", "skill": "python"}],
+              "denied": [{"question": "Total years", "reason": "form needs a whole number but 3.8 has decimals and no rounding rule is saved"}]}]}
+    out = A.gaps(d)
+    ids = {w["id"]: w["doc"] for w in out["writes"]}
+    assert set(ids) == {"years-python", "visa", "year-rounding"}
+    assert ids["years-python"]["jobs"] == ["b|y", "c|z"] and ids["years-python"]["pending"] is True
+    assert ids["visa"]["jobs"] == ["a|x", "b|y"] and "Will you need visa sponsorship?" in ids["visa"]["aliases"]
+    assert out["waiting"] == {"b|y": ["years-python", "visa"], "c|z": ["years-python", "year-rounding"]}
+    answers = [{"id": "years-python", "answer": "4", "pending": False}, {"id": "visa", "answer": "", "pending": True},
+               {"id": "year-rounding", "answer": "Up", "pending": False}]
+    apps = [{"id": "b", "status": "blocked", "waitingOn": ["years-python", "visa"]},
+            {"id": "c", "status": "blocked", "waitingOn": ["years-python", "year-rounding"]},
+            {"id": "d", "status": "applied", "waitingOn": ["years-python"]}]
+    assert A.ready({"answers": answers, "applications": apps}) == {"retry": ["c"], "profile_patch": {"yearRounding": "up"}}
+
+
+def test_stated_skill_years_above_total_are_the_users_word():
+    p = {**PROFILE, "skill_years": {"python": 5}, "year_rounding": "nearest"}
+    ok = g.answer_gate(g.AnswerInput(profile=p, proposal={"question": "Years in Python", "kind": "years", "topic": "skill", "skill": "python", "value": 5, "source": "stated"}))
+    assert ok.allow and any("above total" in f for f in ok.flags)
+    whole = g.answer_gate(g.AnswerInput(profile=p, proposal={"question": "Years in Python", "kind": "years", "topic": "skill", "skill": "python", "value": 5, "source": "stated", "whole_number": True}))
+    assert whole.allow
+    bad = g.answer_gate(g.AnswerInput(profile=p, proposal={"question": "Years in Go", "kind": "years", "topic": "skill", "skill": "go", "value": 5, "source": "estimate"}))
+    assert not bad.allow

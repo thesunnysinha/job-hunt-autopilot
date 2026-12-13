@@ -365,3 +365,18 @@ def test_runcheck_warns_on_questions_waiting_for_the_user():
     f = [x for x in res["findings"] if x["id"] == "questions_open"]
     assert f and f[0]["severity"] == "warn" and "2 job" in f[0]["message"]
     assert any("Whole-number years" in a for a in res["user_actions"])
+
+
+def test_runcheck_answer_blocks_need_a_pending_answer_and_a_retry():
+    apps = [{"id": "a1", "company": "Example Co", "role": "AI Engineer", "status": "blocked", "runId": "r1", "blockedKind": "answer",
+             "reason": "needs your answer: years of Python", "nextStep": "answer it", "blockedUrl": "https://example.com/j/1"},
+            {"id": "a2", "company": "Old Co", "role": "AI Engineer", "status": "blocked", "runId": "r0", "blockedKind": "answer",
+             "reason": "needs your answer: years of Python", "nextStep": "answer it", "blockedUrl": "https://example.com/j/2", "waitingOn": ["years-python"]}]
+    answers = [{"id": "years-python", "answer": "4", "pending": False}]
+    code, out = _check(_snap(applications=apps, answers=answers))
+    ids = {f["id"]: f for f in out["findings"]}
+    assert ids["answers_recorded"]["severity"] == "fail" and "Example Co" in ids["answers_recorded"]["message"]
+    assert ids["answers_retried"]["severity"] == "warn" and "Old Co" in ids["answers_retried"]["message"]
+    apps[0]["waitingOn"] = ["visa"]
+    code, out = _check(_snap(applications=apps, answers=answers + [{"id": "visa", "pending": True, "answer": "", "jobs": ["x"]}]))
+    assert "answers_recorded" not in {f["id"] for f in out["findings"]}

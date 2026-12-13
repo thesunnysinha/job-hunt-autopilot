@@ -4,6 +4,17 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+
+- Before asking you for a missing form detail, the hunt looks in your resume and then your LinkedIn profile (read only), using only what they state. Each answer found there is saved to Answers with "from your resume" or "from your LinkedIn", so the next run reuses it; you can edit or remove it.
+
+### Fixed
+
+- Skill years and yes/no questions are asked once: "years in Python" and "Python programming experience" are one answer, and every job waiting on it is listed with it.
+- Jobs blocked on a question now record which answers they wait on and retry by themselves on the next run once you answer. The run check flags a question block with no pending answer, and a job that has its answers but was not retried.
+- Years you stated for a skill are accepted even when they are above your total work experience, and flagged in the report instead of blocking the job.
+- Answers asks with a dropdown when the form offered choices, and a number box for years.
+
 ## [0.37.0] - 2026-12-13
 
 ### Fixed

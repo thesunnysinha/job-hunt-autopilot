@@ -56,8 +56,10 @@ def answer_gate(i: AnswerInput) -> Decision:
         n = _num(a.value)
         if n is None or n != want:
             return deny(f"whole-number answer must be {want:g} under the saved rounding rule '{p.year_rounding}'")
-        if want > math.ceil(p.total_exp):
+        if want > math.ceil(p.total_exp) and a.topic == "total_exp":
             return deny(f"{want:g} years exceeds total experience {p.total_exp}")
+        if want > math.ceil(p.total_exp):
+            flags.append(f"stated {a.skill} years are above total work experience {p.total_exp}")
         return Decision(allow=True, reasons=[f"{base} rounded {p.year_rounding} to {want:g}"], flags=flags + ([f"rounded from {base}"] if base != want else []))
     if a.topic == "ctc_current":
         if p.ctc_current is None:
@@ -88,10 +90,12 @@ def answer_gate(i: AnswerInput) -> Decision:
             return deny("years answer must be a number")
         if a.topic == "total_exp" and n != p.total_exp:
             return deny(f"total experience is {p.total_exp}, not {n}")
-        if n > p.total_exp:
+        known = p.skill_years.get((a.skill or "").lower()) if a.topic == "skill" else None
+        if n > p.total_exp and not (known is not None and n <= known):
             return deny(f"{n} years exceeds total experience {p.total_exp}")
+        if n > p.total_exp:
+            flags.append(f"stated {a.skill} years are above total work experience {p.total_exp}")
         if a.topic == "skill":
-            known = p.skill_years.get((a.skill or "").lower())
             if known is None and a.source == "stated":
                 return deny("no stated years for this skill: mark it as an estimate or ask")
             if known is not None and n > known:

@@ -26,7 +26,7 @@ Run with: `echo '<json>' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.p
 
 ## Building the inputs
 
-- `profile`: map the panel's `profile/main` fields. `total_exp` and the CTC fields are numbers in LPA. Put per-skill years from saved answers into `skill_years` (lowercase keys). Copy deal-breakers and locations as lists. Map `yearRounding` to `year_rounding` (`exact` when unset). Map `noticeOptionRule` to `notice_rule` (`longer`, `shorter`, `nearest` or `ask`; leave it out when unset or `unset`). Saved `answers` with a non-empty `answer` and `pending` not true go into `facts`.
+- `profile`: map the panel's `profile/main` fields. `total_exp` and the CTC fields are numbers in LPA. Put per-skill years into `skill_years` (lowercase keys) from `jobhunt_answers.py match` output `skill_years`, which already joins the profile, saved answers and years written in the resume or LinkedIn. Copy deal-breakers and locations as lists. Map `yearRounding` to `year_rounding` (`exact` when unset). Map `noticeOptionRule` to `notice_rule` (`longer`, `shorter`, `nearest` or `ask`; leave it out when unset or `unset`). Saved `answers` with a non-empty `answer` and `pending` not true go into `facts`.
 - `source` on an answer is `stated` only if the number comes from the profile or a saved stated answer. Any judgment call is `estimate`; the gate flags it so the report says so.
 - `hunt_authorized` is true only when the user started or scheduled the hunt. `user_approved` is true only for an explicit yes in chat.
 - Save a denied job as `skipped` with the gate's reason, so it is not re-checked next run.

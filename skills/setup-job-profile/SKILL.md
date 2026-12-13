@@ -30,5 +30,5 @@ Save the interview result to the Job Hunt Control Panel database as `profile/mai
 
 ## Rules
 
-- Do not infer salary, experience or skills from a resume. Ask.
+- Do not infer salary, experience or skills from a resume. Ask. What the resume and the user's LinkedIn profile state in words (degrees, employers and titles, years written next to a skill) is saved as `resumeFacts` and `linkedinFacts` (`record-answers/references/source-facts.md`) and used before asking; nothing is worked out from dates.
 - Never store passwords, government IDs or card numbers.
