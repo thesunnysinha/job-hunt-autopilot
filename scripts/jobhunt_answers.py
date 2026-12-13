@@ -33,6 +33,7 @@ import re
 import sys
 
 THRESHOLD = 0.6
+SWAP_FLOOR = 0.75  # when each wording has a word the other lacks, they must share this much to count as one question
 STOPWORDS = set("""a an the is are was were be been being am do does did have has had having i me my mine we our you your
 yours he she it its they them their this that these those of in on at to for from by with about as into through during before
 after above below up down out over under again further then once here there when where why how all any both each few more
@@ -65,9 +66,20 @@ SKILL_IN = re.compile(r"\b(?:experience|exp|worked)\b(?:\s+\w+){0,3}?\s+(?:in|wi
 DECLINE = re.compile(r"decline|prefer not|do not wish|don't wish|not to (?:say|answer|disclose)|rather not|choose not", re.I)
 
 
+def _stem(w: str) -> str:
+    """Folds the common endings so "working" meets "work" and "days" meets "day"."""
+    if len(w) > 5 and w.endswith("ing"):
+        return w[:-3]
+    if len(w) > 4 and w.endswith("ed"):
+        return w[:-2]
+    if len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+        return w[:-1]
+    return w
+
+
 def tokens(s: str) -> set[str]:
     s = re.sub(r"[^a-z0-9 ]", " ", str(s).lower())
-    return {w for w in s.split() if len(w) > 1 and w not in STOPWORDS}
+    return {_stem(w) for w in s.split() if len(w) > 1 and w not in STOPWORDS}
 
 
 def similarity(a: str, b: str) -> float:
@@ -76,8 +88,11 @@ def similarity(a: str, b: str) -> float:
         return 0.0
     jac = len(x & y) / len(x | y)
     small, big = (x, y) if len(x) <= len(y) else (y, x)
-    cont = len(small & big) / len(small) if len(small) >= 2 else 0.0
-    return max(jac, cont)
+    if len(small) >= 2 and small <= big:
+        return 1.0  # one wording holds the other whole: "notice period" and "what is your notice period"
+    if x - y and y - x and jac < SWAP_FLOOR:
+        return 0.0  # a word was swapped (India for US, Python for Java): a different question, not a rewording
+    return jac
 
 
 def _norm(s: str) -> str:

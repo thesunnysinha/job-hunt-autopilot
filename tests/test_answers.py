@@ -110,3 +110,11 @@ def test_cli():
     assert p.returncode == 0 and json.loads(p.stdout)["results"][0]["proposal"]["value"] == "asha@example.com"
     bad = subprocess.run([sys.executable, str(script), "match"], input="{", capture_output=True, text=True)
     assert bad.returncode == 2
+
+
+def test_a_swapped_key_word_is_a_different_question():
+    from jobhunt_answers import similarity
+    assert similarity("Are you authorized to work in India?", "Are you authorized to work in the US?") < 0.6
+    assert similarity("Years of experience with Python", "Years of experience with Java") < 0.6
+    assert similarity("Do you require visa sponsorship for the UK?", "Do you require visa sponsorship for the US?") < 0.6
+    assert similarity("Notice period", "What is your notice period?") >= 0.6

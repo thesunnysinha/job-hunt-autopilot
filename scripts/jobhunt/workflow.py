@@ -258,7 +258,8 @@ def catch_up(i: CatchUpInput) -> CatchUp:
         return CatchUp(catch_up=False, aborted=aborted, missed=missed, reasons=reasons + ["the next scheduled run starts within 30 minutes"])
     if i.active_hours and i.local_hour is not None:
         lo, hi = i.active_hours
-        if not lo <= i.local_hour < hi:
+        inside = lo <= i.local_hour < hi if lo <= hi else (i.local_hour >= lo or i.local_hour < hi)  # (21, 2) runs past midnight
+        if not inside:
             return CatchUp(catch_up=False, aborted=aborted, missed=missed, reasons=reasons + ["outside the hours the user allowed"])
     return CatchUp(catch_up=True, aborted=aborted, missed=missed, reasons=reasons)
 
