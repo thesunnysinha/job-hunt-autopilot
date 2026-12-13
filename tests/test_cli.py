@@ -287,7 +287,7 @@ def test_facts_retry_only_when_every_question_is_answered():
     d = {"applications": [{"id": "a", "status": "blocked", "missingFacts": ["years:python"]},
                           {"id": "b", "status": "blocked", "missingFacts": ["years:python", "years:postgresql"]},
                           {"id": "c", "status": "applied", "missingFacts": ["years:python"]}],
-         "questions": [{"key": "years:python", "status": "answered", "answer": "3.8"}, {"key": "years:postgresql", "status": "open"}]}
+         "questions": [{"key": "years:python", "status": "answered", "answer": "3.6"}, {"key": "years:postgresql", "status": "open"}]}
     out = json.loads(run("jobhunt_facts.py", "retry", json.dumps(d)).stdout)
     assert out["retry"] == ["a"] and out["waiting"][0]["id"] == "b" and out["waiting"][0]["open"] == ["years:postgresql"]
 

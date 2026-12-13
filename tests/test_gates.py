@@ -264,7 +264,7 @@ def test_blocked_off_platform_under_quick_apply_only_must_be_skipped():
     assert g.transition_gate(g.TransitionInput(current="new", new="skipped", reason="Company site, quick apply only")).allow
 
 
-def _years(value, rounding="exact", topic="total_exp", skill=None, total=3.8, skills=None):
+def _years(value, rounding="exact", topic="total_exp", skill=None, total=3.6, skills=None):
     prof = dict(total_exp=total, skill_years=skills or {}, year_rounding=rounding)
     prop = dict(question="Years of experience", kind="years", topic=topic, skill=skill, value=value, source="stated", whole_number=True)
     return g.answer_gate(g.AnswerInput(profile=prof, proposal=prop))
@@ -275,7 +275,7 @@ def test_whole_number_needs_a_rounding_rule():
     assert not d.allow and any("rounding" in r for r in d.reasons)
     assert _years(4, "nearest").allow and _years(4, "up").allow and _years(3, "down").allow
     assert not _years(4, "down").allow and not _years(3, "up").allow
-    assert _years(4, "up", topic="skill", skill="python", skills={"python": 3.8}).allow
+    assert _years(4, "up", topic="skill", skill="python", skills={"python": 3.6}).allow
     assert not _years(5, "up").allow
 
 
@@ -287,5 +287,5 @@ def test_failed_without_a_page_is_allowed_but_blocked_still_needs_one():
 
 def test_whole_number_skill_years_never_borrow_total_experience():
     prop = dict(question="Years of PyTorch", kind="years", topic="skill", skill="pytorch", value=4, source="estimate", whole_number=True)
-    prof = dict(total_exp=3.8, skill_years={}, year_rounding="nearest")
+    prof = dict(total_exp=3.6, skill_years={}, year_rounding="nearest")
     assert not g.answer_gate(g.AnswerInput(profile=prof, proposal=prop)).allow
