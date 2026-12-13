@@ -58,7 +58,9 @@ def test_migrate_notice_on_version_change(tmp_path, monkeypatch):
     import subprocess, sys, os
     from pathlib import Path
     script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_migrate.py"
+    import time
     env = {**os.environ, "JOBHUNT_STATE_DIR": str(tmp_path)}
+    (tmp_path / "latest").write_text(f"{time.time()} 0.0.0")  # no network: a newer release on GitHub must not change this test
     first = subprocess.run([sys.executable, str(script), "notice"], capture_output=True, text=True, env=env)
     assert first.stdout.strip() == ""            # first sight is silent
     (tmp_path / "version").write_text("0.1.0")
