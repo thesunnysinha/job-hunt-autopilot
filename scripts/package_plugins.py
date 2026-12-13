@@ -10,8 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 COMMON = (
-    "LICENSE", "README.md", "agents", "assets", "docs", "requirements-runtime.txt",
-    "scripts/guardlib.py", "scripts/jobhunt", "scripts/jobhunt_crawl.py", "scripts/jobhunt_gates.py",
+    "LICENSE", "README.md", "THIRD_PARTY_NOTICES.md", "agents", "assets", "docs", "requirements-runtime.txt",
+    "scripts/guardlib.py", "scripts/jobhunt", "scripts/jobhunt_crawl.py", "scripts/jobhunt_gates.py", "scripts/jobhunt_live.py",
     "scripts/jobhunt_workflow.py", "scripts/shotprep.py", "skills",
 )
 HOSTS = {

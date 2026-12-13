@@ -4,6 +4,12 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+
+- ATS playbooks: `apply-job-boards` now has playbooks for Greenhouse, Lever, Ashby, Workable, Workday, SmartRecruiters, iCIMS, BambooHR and Recruitee, plus `_choice-fields.md` for lists, typeaheads and radio menus on any form. Adapted from AIHawk (MIT) and rewritten to this plugin's rules: passwords, CAPTCHAs, consent and attestation boxes and accounts are always handed to the user.
+- Closed-job check: `scripts/jobhunt_live.py check` asks one plain request per posting on Greenhouse, Lever, Ashby, Workable, Workday, BambooHR and Paylocity and says `open`, `closed` or `unclear`. The crawler and the Company site lane drop closed postings before opening them; unclear never drops a job. Signals adapted from AIHawk (MIT).
+- `THIRD_PARTY_NOTICES.md` lists the MIT projects parts of the plugin are adapted from.
+
 ## [0.27.0] - 2026-12-13
 
 ### Added
