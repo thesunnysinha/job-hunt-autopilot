@@ -4,6 +4,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-13
+
 ### Added
 - Data-first boards: Hirist, Foundit, Naukri and Wellfound lanes read jobs through the JSON the site's own pages load in the signed-in tab (`apply-job-boards/references/data-first.md`), with a fallback to pages.
 - `jobhunt_workflow.py confirm`: an application counts as applied only when the platform's applied list shows it (listing id, link, or company and role); Wellfound's 5 minute undo window is waited out. Unshown ones become `blocked` with kind `unconfirmed`.
