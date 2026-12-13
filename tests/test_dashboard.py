@@ -233,3 +233,33 @@ def test_five_extras_wired():
         assert n in ra, n
     assert "record-answers" in read("agents/answer-preparer.md")
     assert "notice_rule" in read("skills/job-gates/SKILL.md")
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_insights_view_renders_with_sample_and_empty_data(tmp_path):
+    js = re.search(r"<script>(.*)</script>", HTML, re.S).group(1)
+    pick = lambda name: re.search(rf"^function {name}\(.*?(?=^function |\Z)", js, re.S | re.M).group(0)
+    sample = re.search(r"S\.insights=\{as_of[^\n]*", js).group(0)
+    harness = """
+const text=n=>n.nodeType===3?n.data:(n.kids||[]).map(text).join(" ");
+global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},set className(v){this.attrs.class=v},
+  addEventListener(){},setAttribute(k,v){this.attrs[k]=v},append(c){this.kids.push(c)}}),
+  createTextNode:s=>({nodeType:3,data:s})};
+const S={insights:{}};
+""" + "\n".join(pick(n) for n in ("h", "kpi", "pct", "insightTable", "insightsView")) + """
+let out=insightsView().map(text).join(" ");
+if(!out.includes("No insights yet"))throw new Error("empty state missing");
+""" + sample + """
+out=insightsView().map(text).join(" ");
+for(const need of ["Per-site scorecard","LinkedIn","78%","~14","signup (2)","Replies by fit score","fit 5","60%","(few)"])
+  if(!out.includes(need))throw new Error("missing "+need);
+console.log("ok");
+"""
+    f = tmp_path / "v.js"
+    f.write_text(harness)
+    r = subprocess.run(["node", str(f)], capture_output=True, text=True)
+    assert r.returncode == 0 and r.stdout.strip() == "ok", r.stderr
+
+
+def test_insights_section_wired():
+    assert '["insights","Insights"]' in HTML and 'listen(db,"insights","insights",true)' in HTML

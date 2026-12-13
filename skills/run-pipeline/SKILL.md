@@ -24,7 +24,8 @@ You coordinate; specialist agents (in `agents/`) do each stage. Each job is a Ti
 5. Before any step on a page outside the job platform (a company site, ATS or recruiter), run `link-validator`; only `genuine` or `third_party` proceed. Queue first (below), then normal discovery.
 6. Open hand-offs (`handoff-to-user`) for any account, code or CAPTCHA step. When the blocker is a missing company-site account, run `account-creator`; it hands the password, code or CAPTCHA to the user. Skip jobs with an open hand-off.
 6b. Recruiter questions: each lane answers pending recruiter questions on existing applications first (`answer-recruiter-questions`). Sum the lanes into `questionnaires: {found, answered, waitingOnYou}`. Questions nothing could answer become pending `answers` docs (`record-answers`).
-7. At the end update the `runs` doc (`status: "done"`, `finishedAt`, `applied`, `blocked`, `queueHandled`, `emailsChecked`, `repliesSent`, `realReplies`, `questionnaires`, `pendingQuestions`) and append lessons to memory.
+7. Every ticket carries `origin` (`queue`, `mail_lead`, `search`, `crawler`, `feed` or `explorer`) and the `startedAt` and `finishedAt` of its apply attempt, so the reporter can store them and refresh `insights/main` (per-site scorecard and source funnel).
+8. At the end update the `runs` doc (`status: "done"`, `finishedAt`, `applied`, `blocked`, `queueHandled`, `emailsChecked`, `repliesSent`, `realReplies`, `questionnaires`, `pendingQuestions`) and append lessons to memory.
 
 ## Parallel lanes (default)
 
