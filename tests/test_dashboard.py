@@ -368,3 +368,8 @@ def test_your_turn_lists_questions_drafts_and_linkedin_submits():
 
 def test_old_rows_can_be_put_away():
     assert 'expired:"put away (old)"' in HTML and '"expired","resolved"]' in HTML
+
+
+def test_written_answer_drafts_wait_for_approval():
+    for s in ('r.kind==="essay"||r.draft', '"Approve this answer"', "It is used only after you approve it."):
+        assert s in HTML, s

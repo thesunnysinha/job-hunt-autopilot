@@ -163,3 +163,24 @@ def test_expire_puts_away_old_blocked_rows_and_keeps_the_link():
     assert got["old"]["link"] == "https://example.com/1" and got["old"]["status"] == "expired"
     assert got["waits_long"]["link"] == "https://example.com/4" and "your answer" in got["waits_long"]["expiredWhy"]
     assert got["closed"]["expiredWhy"] == "the posting closed"
+
+
+def test_confirm_counts_only_what_the_platform_shows():
+    from datetime import datetime, timezone
+    from jobhunt.workflow import ConfirmInput, confirm
+    now = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
+    out = confirm(ConfirmInput(now=now, platform="Naukri", claims=[
+        {"id": "a", "company": "Acme Technologies Pvt Ltd", "role": "AI Engineer"},
+        {"id": "b", "listingId": "123"},
+        {"id": "c", "url": "https://www.naukri.com/job-listings-x-456?src=srp"},
+        {"id": "d", "company": "Web Job Co", "role": "GenAI Developer"},
+    ], history=[{"company": "Acme", "role": "AI  Engineer"}, {"listingId": "123"}, {"url": "https://www.naukri.com/job-listings-x-456"}]))
+    st = {u["id"]: u["status"] for u in out.updates}
+    assert st == {"a": "applied", "b": "applied", "c": "applied", "d": "blocked"}
+    d = next(u for u in out.updates if u["id"] == "d")
+    assert d["reason"] == "submitted, but the platform shows no proof yet" and d["blockedKind"] == "unconfirmed"
+    w = confirm(ConfirmInput(now=now, platform="Wellfound", undo_minutes=5,
+                             claims=[{"id": "e", "listingId": "9", "submittedAt": "2026-12-13T11:58:00Z"},
+                                     {"id": "f", "listingId": "8", "submittedAt": "2026-12-13T11:50:00Z"}],
+                             history=[{"listingId": "8"}]))
+    assert w.wait == ["e"] and [u["id"] for u in w.updates] == ["f"] and w.updates[0]["status"] == "applied"

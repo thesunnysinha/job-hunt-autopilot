@@ -627,3 +627,74 @@ def expire(i: ExpireInput) -> Expiry:
             out.updates.append({"id": a.id, "status": "expired", "expiredAt": now.isoformat(), "expiredWhy": why, **({"link": link} if link else {})})
     out.reasons.append(f"{len(out.updates)} old row(s) put away")
     return out
+
+
+class Claim(Strict):
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    id: str
+    company: str = ""
+    role: str = ""
+    url: str = ""
+    listingId: str = ""
+    submittedAt: datetime | None = None
+
+
+class HistoryItem(Strict):
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    company: str = ""
+    role: str = ""
+    url: str = ""
+    listingId: str = ""
+
+
+class ConfirmInput(Strict):
+    now: datetime
+    platform: str = Field(min_length=1)
+    claims: list[Claim] = Field(description="applications this run says it submitted on the platform")
+    history: list[HistoryItem] = Field(description="what the platform's own applied list shows, read after the applies")
+    undo_minutes: int = Field(0, ge=0, le=60, description="the platform's undo window (Wellfound 5): confirm only after it")
+
+
+class Confirmation(Strict):
+    updates: list[dict] = Field(default_factory=list)
+    wait: list[str] = Field(default_factory=list, description="still inside the undo window: read the list again later")
+    reasons: list[str] = Field(default_factory=list)
+
+
+_CO_TAIL = re.compile(r"\b(private|pvt|limited|ltd|inc|llc|llp|corp(?:oration)?|co|company|india|technologies|technology|solutions)\b\.?", re.I)
+
+
+def _co_key(company: str, role: str) -> str:
+    c = re.sub(r"[^a-z0-9 ]+", " ", _CO_TAIL.sub(" ", company.lower()))
+    r = re.sub(r"[^a-z0-9 ]+", " ", role.lower())
+    return " ".join(c.split()) + "|" + " ".join(r.split())
+
+
+def confirm(i: ConfirmInput) -> Confirmation:
+    """An application counts only when the platform's own applied list shows it.
+
+    A success message, a JSON 200 or a changed button is not proof: Naukri "web jobs" answer 200 without applying and
+    Wellfound applies can still be undone for 5 minutes. Matching is by listing id, then link, then company and role."""
+    now = _utc(i.now)
+    ids = {h.listingId for h in i.history if h.listingId}
+    urls = {_norm_url(h.url) for h in i.history if h.url}
+    keys = {_co_key(h.company, h.role) for h in i.history if h.company and h.role}
+    out = Confirmation()
+    for c in i.claims:
+        if i.undo_minutes and c.submittedAt and (now - _utc(c.submittedAt)).total_seconds() < i.undo_minutes * 60:
+            out.wait.append(c.id)
+            continue
+        seen = ((c.listingId and c.listingId in ids) or (c.url and _norm_url(c.url) in urls)
+                or (c.company and c.role and _co_key(c.company, c.role) in keys))
+        if seen:
+            out.updates.append({"id": c.id, "status": "applied", "confirmedAt": now.isoformat(),
+                                "confirmation": f"shown in {i.platform}'s applied list"})
+        else:
+            out.updates.append({"id": c.id, "status": "blocked", "blockedKind": "unconfirmed",
+                                "reason": "submitted, but the platform shows no proof yet",
+                                "nextStep": f"the next run checks {i.platform}'s applied list again"})
+    ok = sum(1 for u in out.updates if u["status"] == "applied")
+    out.reasons.append(f"{ok} confirmed, {len(out.updates) - ok} not shown yet, {len(out.wait)} inside the undo window")
+    return out

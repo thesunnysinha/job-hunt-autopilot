@@ -7,6 +7,10 @@ description: Applies on Naukri, Foundit, Hirist and Instahyre, including jobs th
 
 This is the playbook used by `run-platforms` for platforms with applyMode `board`. Read the profile and saved answers from the Job Hunt Control Panel database (`profile/main`, `answers`). User must be signed in on each site. Answer questions only from the profile. Never create accounts or type passwords; if a site needs sign-in, ask the user and wait.
 
+## Data first
+
+On Hirist, Foundit, Naukri and Wellfound, read jobs through the site's own data first, as `references/data-first.md` says: it is faster, loads fewer pages and draws fewer CAPTCHAs. Every application is confirmed in the site's applied list with `jobhunt_workflow.py confirm`.
+
 ## Site playbooks
 
 Before working on a site, check `references/platforms/<site>.md`. If it exists, follow it over the generic steps below. If a site has no playbook, use the generic steps and, at the end of the run, tell the user what you learned so it can be contributed using `references/platforms/_TEMPLATE.md`.

@@ -4,6 +4,14 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+- Data-first boards: Hirist, Foundit, Naukri and Wellfound lanes read jobs through the JSON the site's own pages load in the signed-in tab (`apply-job-boards/references/data-first.md`), with a fallback to pages.
+- `jobhunt_workflow.py confirm`: an application counts as applied only when the platform's applied list shows it (listing id, link, or company and role); Wellfound's 5 minute undo window is waited out. Unshown ones become `blocked` with kind `unconfirmed`.
+- Written answers: open-ended questions (projects, hardest problem, why this company, Cutshort questionnaires) come back as `needs: "draft"`. `answer-preparer` drafts them only from the resume, LinkedIn, profile and approved answers, `jobhunt_answers.py drafts` saves them as pending, and the panel shows each draft to edit and approve. Nothing is typed before approval.
+
+### Fixed
+- The transition gate now knows the `to_submit` and `expired` statuses and the `answer` and `unconfirmed` blocker kinds, so those writes are no longer denied.
+
 ## [0.40.0] - 2026-12-13
 
 ### Added

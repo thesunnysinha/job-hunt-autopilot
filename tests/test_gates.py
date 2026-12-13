@@ -56,6 +56,12 @@ def test_transitions():
     assert t("new", "applied") and t("blocked", "resolved") and not t("applied", "failed")
     assert not t("new", "blocked") and not t("new", "blocked", "captcha")
     assert t("new", "skipped", "company site, quick apply only")
+    assert t("new", "to_submit") and t("to_submit", "applied") and t("to_submit", "expired") and t("blocked", "expired")
+    assert t("expired", "applied") and not t("to_submit", "failed") and not t("applied", "expired")
+    full = dict(company="Acme", role="AI Engineer", url="https://acme.example/jobs/1", next_step="Next run checks the applied list")
+    for kind in ("answer", "unconfirmed"):
+        assert g.transition_gate(g.TransitionInput(current="new", new="blocked", kind=kind,
+                                                   reason="submitted, but the platform shows no proof yet", **full)).allow
 
 def test_cli_fail_closed():
     script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_gates.py"

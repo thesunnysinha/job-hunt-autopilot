@@ -18,7 +18,8 @@ Output, per question:
   Top-level `facts` maps each proposal's fact_key to the value it stands for; merge it into the profile's facts
   for this gate run only. A self-identification question is answered only when profile.facts.self_identification
   says the user declines and the form offers a decline option.
-  needs: "answer" (ask the user, record-answers), "user" (the user's own step: passwords, codes, consent,
+  needs: "answer" (ask the user, record-answers), "draft" (a written answer: draft it from the resume, LinkedIn and
+  profile with `drafts` for the user to approve; never type it before then), "user" (the user's own step: passwords, codes, consent,
   attestations, ID numbers), or "skip" (optional and nothing backs it).
 
 Where the profile and saved answers say nothing, it looks in `profile.source_facts`: what the user's own resume
@@ -27,7 +28,8 @@ filled by setup-job-profile and sync-platforms). Those answers come back with ma
 `found`, to be saved to the answer bank with their source. Nothing is worked out from dates or guessed.
 
 Other commands: `gaps` turns what is still missing into one pending answer per fact for the panel, and `ready` lists
-blocked applications whose answers have since been given (see the functions below).
+blocked applications whose answers have since been given, and `drafts`
+saves written-answer drafts for approval (see the functions below).
 
 Layered like JobApplyAgent's resolver (Levon Zhao, MIT, see THIRD_PARTY_NOTICES.md): contact fields,
 self-identification, experience, notice and pay, then saved answers by token overlap (Jaccard or
@@ -92,6 +94,11 @@ SKILL_ALIASES = {
     "agentic ai": "ai agents", "agents": "ai agents", "ai agent": "ai agents", "llm agents": "ai agents",
 }
 SOURCES = ("resume", "linkedin")
+# A question that wants a written answer in the user's own words, not a fact: drafted for the user's approval, never typed unapproved.
+OPEN_ENDED = re.compile(r"\b(describe|tell (?:us|me)|explain|walk (?:us|me) through|share (?:an?|one|some)|give (?:an?|us an?) example|"
+                        r"why (?:do|are|would|should) you|what (?:is|was|were) (?:the|your) (?:hardest|biggest|most|toughest|proudest)|"
+                        r"how (?:did|do|would) you(?! (?:hear|find|come|learn|know))|about yourself|cover letter|motivat|in (?:a few|\d+) (?:words|sentences|lines))\b", re.I)
+DRAFT_FROM = ("resume", "linkedin", "profile", "answers")
 
 
 def canon_skill(s: str) -> str:
@@ -372,6 +379,10 @@ def resolve(q: dict, answers: list[dict], profile: dict) -> dict:
                    match={"via": "saved_answer", "id": a.get("id"), "score": round(score, 2), "fact_value": value,
                           "saved": str(a["answer"]).strip()})
         return out
+    if not opts and _kind_of(q) == "text" and (t == "textarea" or OPEN_ENDED.search(label)):
+        out["category"] = "open_ended"
+        out["needs"] = "draft" if required else "skip"
+        return out
     out["needs"] = "answer" if required else "skip"
     return out
 
@@ -451,6 +462,8 @@ def gaps(d: dict) -> dict:
             hit = saved_answer(label, bank, include_pending=True)
             aid = hit[0]["id"] if hit else _slug(label)
             base = {"question": label, "kind": n.get("kind") or ("choice" if n.get("options") else "text")}
+            if n.get("needs") == "draft":
+                base["kind"] = "essay"
             if n.get("options"):
                 base["options"] = [o for o in n["options"] if isinstance(o, str)][:30]
             want(key, aid, base, label)
@@ -478,10 +491,50 @@ def ready(d: dict) -> dict:
     return {"retry": retry, "profile_patch": patch}
 
 
+def drafts(d: dict) -> dict:
+    """Save written-answer drafts for the user's approval.
+
+    Input: answers (panel docs), now, drafts: [{question, text, from: [resume|linkedin|profile|answers], id?, replace?}].
+    A draft is written only from what those sources state and goes on the pending answer as `draft`; the answer itself
+    stays empty until the user approves it on the panel, so nothing types it before then. An answer the user already
+    gave is never replaced, and a draft already waiting is kept unless `replace` is true.
+    Output: writes [{id, doc}], skipped [{question, why}]."""
+    answers = {a["id"]: a for a in d.get("answers", []) if isinstance(a, dict) and a.get("id")}
+    bank = list(answers.values())
+    now = d.get("now", "")
+    writes, skipped = [], []
+    for x in d.get("drafts", []) or []:
+        q = str(x.get("question", "")).strip()
+        text = str(x.get("text", "")).strip()
+        src = [s for s in (x.get("from") or []) if isinstance(s, str)]
+        if not q:
+            continue
+        if not src or any(s not in DRAFT_FROM for s in src):
+            skipped.append({"question": q, "why": "a draft must say which of resume, linkedin, profile or answers it was written from"})
+            continue
+        if not 20 <= len(text) <= 2000:
+            skipped.append({"question": q, "why": "draft must be 20 to 2000 characters"})
+            continue
+        hit = saved_answer(q, bank, include_pending=True)
+        aid = str(x.get("id") or (hit[0]["id"] if hit else _slug(q)))
+        cur = answers.get(aid) or {}
+        if cur.get("pending") is not True and str(cur.get("answer", "")).strip():
+            skipped.append({"question": q, "why": "already answered by the user"})
+            continue
+        if cur.get("draft") and not x.get("replace"):
+            skipped.append({"question": q, "why": "a draft is already waiting for the user"})
+            continue
+        doc = {"question": q, **{k: v for k, v in cur.items() if k != "id"}}
+        doc.update(kind="essay", pending=True, answer="", draft=text, draftFrom=list(dict.fromkeys(src)), draftedAt=now,
+                   source=doc.get("source") or "stated", askedAt=doc.get("askedAt") or now)
+        writes.append({"id": aid, "doc": doc})
+    return {"writes": writes, "skipped": skipped}
+
+
 def main(argv: list[str]) -> int:
-    cmds = {"match": match, "gaps": gaps, "ready": ready}
+    cmds = {"match": match, "gaps": gaps, "ready": ready, "drafts": drafts}
     if len(argv) != 2 or argv[1] not in cmds:
-        print(json.dumps({"ok": False, "reasons": ["usage: jobhunt_answers.py match|gaps|ready"]}))
+        print(json.dumps({"ok": False, "reasons": ["usage: jobhunt_answers.py match|gaps|ready|drafts"]}))
         return 2
     try:
         d = json.loads(sys.stdin.read() or "{}")

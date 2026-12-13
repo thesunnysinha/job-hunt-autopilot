@@ -16,9 +16,9 @@ Run it inside the platform lane, after the queue and before discovery, for every
 
 ## Answer
 
-1. For each item, send the questions to `answer-preparer` (the `answer` gate, `humanize-text` and `lint` for free text). Answer only from `profile/main` and saved `answers`. Never guess.
+1. For each item, send the questions to `answer-preparer` (the `answer` gate, `humanize-text` and `lint` for free text). Answer only from `profile/main` and saved `answers`. Never guess. Open-ended questions (projects, hardest problem, why this company) get a draft from the resume, LinkedIn and profile for the user to approve, as "Written answers" in `answer-preparer` says; an approved draft is a saved answer from then on.
 2. If every required question passed the gate, fill them, run the `safety` gate for `submit_application` with `hunt_authorized` true, submit once, and read the page back for the sent or answered state.
-3. If any required question has no saved answer, do not submit a partial set. Follow `record-answers`: write the question as a pending answer for the user and leave the item for the next run. A question that asks for a document, a call slot, a test link, a password, a code or a CAPTCHA is the user's: write a hand-off through `handoff-to-user` with the page link.
+3. If any required question has no saved answer, do not submit a partial set. Follow `record-answers`: write the question as a pending answer for the user (with a draft for written answers) and leave the item for the next run; it is submitted once every required answer is approved. A question that asks for a document, a call slot, a test link, a password, a code or a CAPTCHA is the user's: write a hand-off through `handoff-to-user` with the page link.
 4. Never message the recruiter beyond the questions asked, never accept terms or attest anything for the user, never change the application itself.
 
 ## Record

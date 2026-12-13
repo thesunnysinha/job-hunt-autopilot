@@ -53,8 +53,9 @@ def test_alias_and_pending_answers():
 
 def test_no_match_is_never_invented():
     out = run([{"label": "Describe your favourite open source project", "required": True},
-               {"label": "Anything else to share?"}])
-    assert [r["needs"] for r in out["results"]] == ["answer", "skip"]
+               {"label": "Anything else to share?"}, {"label": "Which team would you like to join?", "required": True}])
+    assert [r["needs"] for r in out["results"]] == ["draft", "skip", "answer"]
+    assert out["results"][0]["category"] == "open_ended" and out["results"][0]["proposal"] is None
     assert out["answered"] == 0
 
 
@@ -195,3 +196,39 @@ def test_stated_skill_years_above_total_are_the_users_word():
     assert whole.allow
     bad = g.answer_gate(g.AnswerInput(profile=p, proposal={"question": "Years in Go", "kind": "years", "topic": "skill", "skill": "go", "value": 5, "source": "estimate"}))
     assert not bad.allow
+
+
+def test_written_answers_are_drafted_for_approval_and_only_used_once_approved():
+    q = {"label": "Tell us about the hardest problem you solved with LLM agents", "type": "textarea", "required": True}
+    first = run([q], saved=[])
+    assert first["results"][0]["needs"] == "draft"
+    g1 = A.gaps({"answers": [], "now": "2026-12-13T10:00:00Z", "jobs": [{"key": "portone", "needs": first["results"]}]})
+    aid = g1["writes"][0]["id"]
+    assert g1["writes"][0]["doc"]["kind"] == "essay" and g1["waiting"] == {"portone": [aid]}
+    bank = [{"id": aid, **g1["writes"][0]["doc"]}]
+    text = "At my current company I built a multi-agent support flow and cut wrong tool calls with an eval set."
+    bad = A.drafts({"answers": bank, "drafts": [{"question": q["label"], "text": text, "from": ["guess"]},
+                                                {"question": q["label"], "text": "too short", "from": ["resume"]}]})
+    assert bad["writes"] == [] and len(bad["skipped"]) == 2
+    d = A.drafts({"answers": bank, "now": "2026-12-13T10:01:00Z",
+                  "drafts": [{"question": q["label"], "text": text, "from": ["resume", "linkedin"]}]})
+    doc = d["writes"][0]["doc"]
+    assert d["writes"][0]["id"] == aid and doc["draft"] == text and doc["answer"] == "" and doc["pending"] is True
+    assert doc["draftFrom"] == ["resume", "linkedin"] and doc["jobs"] == ["portone"]
+    bank = [{"id": aid, **doc}]
+    assert run([q], saved=bank)["results"][0]["needs"] == "draft"  # a draft is never typed before approval
+    again = A.drafts({"answers": bank, "drafts": [{"question": q["label"], "text": text + " Again.", "from": ["resume"]}]})
+    assert again["writes"] == [] and "already waiting" in again["skipped"][0]["why"]
+    approved = [{**bank[0], "answer": text + " I own the evals.", "pending": False}]
+    out = run([q], saved=approved)
+    r = out["results"][0]
+    assert r["proposal"]["value"] == text + " I own the evals." and gate(r, out).allow
+    assert A.ready({"answers": approved, "applications": [{"id": "portone", "status": "blocked", "waitingOn": [aid]}]})["retry"] == ["portone"]
+    assert A.drafts({"answers": approved, "drafts": [{"question": q["label"], "text": text, "from": ["resume"]}]})["writes"] == []
+
+
+def test_choice_questions_are_never_drafted():
+    out = run([{"label": "How did you hear about this role?", "required": True},
+               {"label": "Describe your notice", "options": ["Immediate", "30 days"], "required": True}], saved=[])
+    assert [r["category"] for r in out["results"]] != ["open_ended", "open_ended"]
+    assert out["results"][0]["needs"] == "answer"
