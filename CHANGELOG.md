@@ -4,6 +4,10 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+
+- Record and replay: after an application is confirmed, the path through that site's form (which field, in which order, from which source, which button) is saved as a recipe in `recipes/{key}`. The next application to the same form replays it page by page with values worked out again from today's profile and answers through the answer gate, and the normal flow takes over at the first step that does not match. A recipe never holds a value, password or code (the guard refuses one), never ticks terms or declarations, and stops before every submit. Two failures in a row turn a recipe off; you can turn any recipe off in Platforms, Saved form recipes. `scripts/jobhunt_recipes.py` (`key`, `record`, `plan`, `result`), tests on the saved Workday form.
+
 ## [0.35.0] - 2026-12-13
 
 ### Added

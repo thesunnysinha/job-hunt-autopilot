@@ -97,6 +97,10 @@ def check_tool(name: str, tool_input: dict) -> str | None:
             return "only the user records what a contact said or did (userAction, userNote)"
         if re.search(r"profile/", blob) and re.search(r"\"uploadApproval\"\s*:", blob):
             return "only the user approves resume uploads, in the panel (uploadApproval)"
+        if re.search(r"recipes/", blob) and re.search(r"\\?\"(value|answer|password|passcode|otp|code|token)\\?\"\s*:", blob, re.I):
+            return "a form recipe stores field labels and sources, never a value, answer, password or code"
+        if re.search(r"recipes/", blob) and re.search(r"\\?\"userDisabled\\?\"\s*:", blob):
+            return "only the user turns a form recipe off or on, in the panel (userDisabled)"
         if re.search(r"queue/", blob) and re.search(r"status\W+pending", blob):
             return "only the user adds jobs to the queue"
         if re.search(r"applications/", blob) and re.search(r"\"(userAction|userNote|userReplyAt)\"\s*:", blob):

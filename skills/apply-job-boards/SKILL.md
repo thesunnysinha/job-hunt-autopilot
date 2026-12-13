@@ -41,6 +41,15 @@ Used by the `Company site` lane on every run (jobs from the web crawler, Google 
 7. Run the `safety` gate for `submit_application`, submit once, then let the `verifier` read the confirmation page or message. No confirmation means not applied.
 8. Fill inputs with the native value setter plus `input`, `change` and `blur` events. Phone fields with a country selector need a real click on the selector, then the country. If an upload or a new tab fails for a tool limit, use `browser-fallback`.
 
+## Saved form recipes (record and replay)
+
+A form the hunt has already got through once does not need to be worked out again. The path is saved as a recipe and replayed from today's answers, with the normal flow taking over at the first step that does not match. Any platform or ATS form, LinkedIn Easy Apply included, can use it.
+
+1. Key: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_recipes.py key` with `{url}` of the apply form. Read `recipes/{key with / as --}`. A recipe with `disabled` or `userDisabled` true is not used.
+2. Replay, one page at a time: run `extract-fields.js`, collect the page's button texts, then `jobhunt_recipes.py plan` with `{recipe, page, fields, buttons, profile, answers}` (the gate profile and panel answers). Do each of `actions` in order with the value given. An `upload` still runs the `safety` gate for `upload_file` first; a `submit` action means stop and follow step 7 (safety gate, submit once, verifier). At `fallback`, stop replaying and finish the form the normal way from that step; `users_steps` stay the user's exactly as in the normal flow. Note the step for the result.
+3. After the verifier rules on an application that used a recipe, run `jobhunt_recipes.py result` with `{recipe, ok, failed_step, now}` (ok is true only for a confirmed application with no fallback) and write the returned recipe back. Two failures in a row turn it off.
+4. Record: when a confirmed application had no recipe in use, or its recipe is turned off by failures, run `jobhunt_recipes.py record` with `{url, verified: true, applicationId, now, steps}`, where `steps` lists what you did in order (`page`, `kind`, `label`, `type`, `source`, `text`, never a value), and write `recipe` to `recipes/{recipe.id}` when `ok`. A recipe stores labels and sources only; the guard refuses a value, answer, password or code in it. Never record from a blocked, failed or unconfirmed application.
+
 ## Other boards
 
 Foundit, Hirist and Instahyre: open the job, use the site's own Apply or Express interest button, answer from the profile. Foundit and Instahyre may be using an old resume; tell the user if so, since uploads need the user or the Chrome extension.

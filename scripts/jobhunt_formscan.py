@@ -270,12 +270,16 @@ GATE_FIELDS = ("total_exp", "skill_years", "ctc_current", "ctc_expected", "ctc_m
 
 
 def replay(data: dict) -> dict:
+    return replay_questions(scan(data.get("html") or "")["questions"], data.get("profile") or {}, data.get("answers") or [])
+
+
+def replay_questions(questions: list[dict], profile: dict, saved_answers: list[dict]) -> dict:
+    """Answer bank and answer gate over a list of {label, type, options, required} questions."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import jobhunt_answers as answers  # noqa: E402
     from jobhunt.gates import AnswerInput, answer_gate  # noqa: E402
 
-    questions = scan(data.get("html") or "")["questions"]
-    profile = data.get("profile") or {}
+    data = {"answers": saved_answers}
     matched = answers.match({"questions": questions, "answers": data.get("answers") or [], "profile": profile})
     gate_profile = {k: profile[k] for k in GATE_FIELDS if k in profile}
     gate_profile["facts"] = {**(profile.get("facts") or {}), **matched["facts"]}
