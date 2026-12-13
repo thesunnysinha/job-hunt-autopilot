@@ -145,7 +145,6 @@ _HOST_CHARS = re.compile(r"^[a-z0-9.-]+$")
 SHARED_HOSTS = ("google.com", "accounts.google.com", "login.microsoftonline.com", "okta.com", "auth0.com",
                 "lever.co", "greenhouse.io", "ashbyhq.com", "workable.com", "smartrecruiters.com", "myworkdayjobs.com",
                 "icims.com", "jobvite.com", "bamboohr.com", "recruitee.com", "teamtailor.com")
-_BOARD_KEYS = {re.sub(r"[^a-z0-9]", "", v.lower()) for v in JOB_BOARDS.values()}
 _SECOND_LEVEL = {"co", "com", "org", "net", "ac", "gov", "edu"}
 
 
@@ -154,6 +153,7 @@ class Platform(Strict):
     needs_browser: bool = True
     logged_in: bool = True
     hosts: list[str] = Field(default_factory=list, description="site hosts of this platform (from its searchUrl and loginUrl), so queue links route to it")
+    browser: Literal["chrome", "run"] | None = Field(default=None, description="the browser the panel set for this platform, carried through unchanged")
 
 
 class QueueItem(Strict):
@@ -230,15 +230,6 @@ def _board(host: str) -> str | None:
     return None
 
 
-def _site_label(host: str) -> str:
-    """The label a site is registered under: naukri for www.naukri.com, glassdoor for glassdoor.co.in.
-    A look-alike such as linkedin.com.example.net gives example, never linkedin."""
-    labels = host.split(".")
-    if len(labels) >= 3 and labels[-2] in _SECOND_LEVEL and len(labels[-1]) == 2:
-        return labels[-3]
-    return labels[-2] if len(labels) >= 2 else ""
-
-
 def _name_key(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", (name or "").lower())
 
@@ -247,30 +238,36 @@ def _shared(host: str) -> bool:
     return any(host == h or host.endswith("." + h) for h in SHARED_HOSTS)
 
 
+def _registered(host: str) -> str:
+    """The registered domain of a host: naukri.com for www.naukri.com, glassdoor.co.in for in.glassdoor.co.in."""
+    labels = host.split(".")
+    n = 3 if len(labels) >= 3 and labels[-2] in _SECOND_LEVEL and len(labels[-1]) == 2 else 2
+    return ".".join(labels[-n:]) if len(labels) >= n else host
+
+
 def _owner(host: str, platforms: list[Platform]) -> Platform | None:
     """The saved platform a link's host belongs to.
 
-    1. One of the platform's own hosts (shared search, sign-in and ATS hosts never count).
+    1. A host on the same registered domain as one of the platform's own hosts (app.turing.com
+       covers jobs.turing.com). Shared search, sign-in and ATS hosts never count.
     2. For a known job board: a platform whose hosts are on the same board, or whose name is the board's.
-    3. For any other site: a platform saved without hosts whose name is the site's registered label.
-       A known board's name never matches this way, so naukri.co cannot pass for Naukri.
+    Nothing else matches: a platform saved without hosts never claims a link by its name, because
+    a name cannot tell turing.com from turing.xyz. Such links go to the Company site lane, which
+    checks every link before it fills anything.
     """
     for p in platforms:
         for h in p.hosts:
             h = _host(h if "://" in h else "https://" + h)
-            if h and not _shared(h) and (host == h or host.endswith("." + h)):
+            if not h or _shared(h):
+                continue
+            reg = _registered(h)
+            if host == reg or host.endswith("." + reg):
                 return p
     board = _board(host)
     if board:
         for p in platforms:
             if _name_key(p.name) == _name_key(board) or any(_board(_host(h if "://" in h else "https://" + h)) == board for h in p.hosts):
                 return p
-        return None
-    label = _site_label(host)
-    for p in platforms:
-        key = _name_key(p.name)
-        if key and not p.hosts and key == label and key not in _BOARD_KEYS:
-            return p
     return None
 
 

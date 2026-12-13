@@ -29,7 +29,7 @@ function asAgent(name, task, data) {
 const anyObject = { type: 'object' }
 const planSchema = {
   type: 'object',
-  required: ['stop', 'runId', 'waves', 'lanes', 'discover', 'companySiteDiscover'],
+  required: ['stop', 'runId', 'waves', 'lanes', 'discover', 'companySiteDiscover', 'queueLanes'],
   properties: {
     stop: { type: 'boolean' },
     stopReason: { type: 'string' },

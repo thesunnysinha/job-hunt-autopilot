@@ -430,4 +430,5 @@ def test_runcheck_queue_link_left_for_time_is_not_a_user_action():
 def test_runcheck_queue_link_with_unreadable_added_time_is_not_failed():
     q = [{"id": "q1", "url": "https://jobs.lever.co/acme/1", "status": "pending", "addedAt": 1765630000000}]
     code, out = _check(_snap(queue=q))
-    assert not [x for x in out["findings"] if x["id"] == "queue_first"]
+    sev = {f["id"]: f["severity"] for f in out["findings"]}
+    assert "queue_first" not in sev and sev.get("queue_dated") == "warn"

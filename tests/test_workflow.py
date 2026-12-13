@@ -272,3 +272,17 @@ def test_board_look_alike_tld_shared_hosts_and_sibling_subdomains():
     assert p.queue_lanes == {"Company site": ["q1", "q2"]}
     p = plan(PlanInput(platforms=[Platform(name="Indeed India", hosts=["in.indeed.com"])], queue=[_q("q1", "https://www.indeed.com/viewjob?jk=1", 10)]))
     assert p.queue_lanes == {"Indeed India": ["q1"]} and not p.queue_unrouted
+
+
+def test_hostless_platform_never_claims_a_link_by_name():
+    p = plan(PlanInput(platforms=[Platform(name="Turing"), Platform(name="Lever")], company_site_hunt=False,
+                       queue=[_q("q1", "https://turing.xyz/jobs/1", 10), _q("q2", "https://jobs.lever.co/acme/1", 11),
+                              _q("q3", "https://www.turing.com/jobs/1", 12)]))
+    assert p.queue_lanes == {"Company site": ["q1", "q2", "q3"]}
+
+
+def test_platform_host_covers_its_registered_domain_only():
+    p = plan(PlanInput(platforms=[Platform(name="Turing", hosts=["app.turing.com"], browser="chrome")], company_site_hunt=False,
+                       queue=[_q("q1", "https://turing.com/jobs/1", 10), _q("q2", "https://jobs.turing.com/2", 11),
+                              _q("q3", "https://turing.com.example.net/3", 12), _q("q4", "https://notturing.com/4", 13)]))
+    assert p.queue_lanes == {"Turing": ["q1", "q2"], "Company site": ["q3", "q4"]}

@@ -171,11 +171,13 @@ def check(s: dict) -> dict:
                       "Return them in the lane's handover list (platform-runner) so the Company site lane applies in the same run."))
     # queue first: links the user added before this run must be taken by it, or carry this run's reason for waiting
     if status in ("done", "failed"):
-        waiting, left, stuck_q = [], [], []
+        waiting, left, stuck_q, undated = [], [], [], []
         for q in s.get("queue") or []:
             if not isinstance(q, dict):
                 continue
             added = _t(q.get("addedAt"))
+            if q.get("status") == "pending" and added is None:
+                undated.append(q)
             if q.get("status") == "in_progress":
                 stuck_q.append(q)
             elif q.get("status") == "pending" and added is not None and added < started:
@@ -183,6 +185,9 @@ def check(s: dict) -> dict:
         if left:
             out.append(_f("queue_first", "fail" if status == "done" else "warn", f"{len(left)} queued link(s) added before this run were left pending with no reason, for example {left[0].get('url') or left[0].get('id')}.", "claude",
                           "Every queue link a run does not take needs this run's lastRunId and a one-line result: queue_unrouted items from the plan, and queue_lanes items a lane never reached (signed out, time budget used, lane stopped), as run-pipeline Parallel lanes step 6c says."))
+        if undated:
+            out.append(_f("queue_dated", "warn", f"{len(undated)} pending queued link(s) have no readable addedAt, so the run check cannot tell whether this run should have taken them, for example {undated[0].get('url') or undated[0].get('id')}.", "claude",
+                          "Write addedAt as an ISO time on every queue doc (the panel's Add to queue does); set it to now on any doc that lacks one."))
         if stuck_q:
             out.append(_f("queue_closed", "warn", f"{len(stuck_q)} queued link(s) are still in progress after the run ended, for example {stuck_q[0].get('url') or stuck_q[0].get('id')}.", "claude",
                           "Run jobhunt_workflow.py recover at the start of the next run; it puts them back to pending."))

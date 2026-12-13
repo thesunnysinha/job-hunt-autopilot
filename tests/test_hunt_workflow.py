@@ -47,7 +47,7 @@ def test_script_parses_and_runs_with_fake_agents(tmp_path):
         "globalThis.args = { trigger: 'scheduled' };\n"
         "globalThis.agent = async (prompt, opts) => {\n"
         "  calls.push(opts.label);\n"
-        "  if (opts.label === 'pre-work') return { stop: false, runId: 'r1', discover: true, explore: ['web_crawler'], companySiteDiscover: true,\n"
+        "  if (opts.label === 'pre-work') return { stop: false, runId: 'r1', discover: true, explore: ['web_crawler'], companySiteDiscover: true, queueLanes: [],\n"
         "    waves: [['LinkedIn', 'Naukri'], ['Company site']],\n"
         "    lanes: [{ platform: 'LinkedIn', input: {} }, { platform: 'Naukri', input: {} }, { platform: 'Company site', input: {} }] };\n"
         "  if (opts.label === 'triage') return { companySite: [{ link: 'https://jobs.example.com/1' }], byPlatform: {} };\n"
