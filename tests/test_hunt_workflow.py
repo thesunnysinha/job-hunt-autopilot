@@ -79,7 +79,7 @@ def _run_with(tmp_path, prework, lane_results=None):
         "  if (opts.label === 'triage') { inputs.triagePrompt = prompt; return { companySite: [{ link: 'https://jobs.example.com/1' }], byPlatform: { Naukri: [{ link: 'n' }] } }; }\n"
         "  if (opts.label === 'record and report') { inputs.record = prompt; return 'report'; }\n"
         f"  const fixed = {json.dumps(lane_results or {})};\n"
-        "  if (opts.label in fixed) { if (fixed[opts.label] === 'throw') throw new Error('lane broke'); return fixed[opts.label]; }\n"
+        "  if (opts.label in fixed) { if (fixed[opts.label] === 'throw') throw new Error('lane broke'); if (fixed[opts.label] === 'stall') throw new Error('agent stalled after 3600000 ms'); return fixed[opts.label]; }\n"
         "  return { ok: true };\n"
         "};\n"
         "const run = async () => {\n" + body + "\n};\n"
@@ -149,5 +149,11 @@ def test_triage_saves_external_jobs_as_leads_when_company_lane_is_queue_only(tmp
 def test_a_queue_lane_that_throws_does_not_stop_the_run(tmp_path):
     res = _run_with(tmp_path, dict(BASE, queueLanes=["Naukri"], companySiteDiscover=True), {"Naukri queue": "throw"})
     assert res["out"] == "report" and "triage" in res["calls"] and "record and report" in res["calls"]
-    assert "Naukri" in res["calls"] and res["inputs"]["Naukri"]["queueDone"] is True
+    assert "Naukri" in res["calls"] and "queueDone" not in res["inputs"]["Naukri"]
     assert "lane broke" in res["inputs"]["record"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_a_queue_lane_that_stalls_is_not_started_again(tmp_path):
+    res = _run_with(tmp_path, dict(BASE, queueLanes=["Naukri"], companySiteDiscover=True), {"Naukri queue": "stall"})
+    assert res["out"] == "report" and "Naukri" not in res["calls"]

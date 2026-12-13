@@ -19,6 +19,8 @@ DONE = {"done", "failed", "skipped"}
 
 def _t(ts):
     if isinstance(ts, (int, float)) and not isinstance(ts, bool):  # epoch seconds or milliseconds
+        if ts < 946684800:  # before 2000: a placeholder, not a time
+            return None
         try:
             return datetime.fromtimestamp(ts / 1000 if ts > 1e11 else ts, tz=timezone.utc)
         except (OverflowError, OSError, ValueError):

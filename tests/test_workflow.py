@@ -254,7 +254,7 @@ def test_queue_look_alike_and_backslash_hosts_do_not_reach_a_platform_lane():
 
 
 def test_queue_short_link_and_board_name_route_to_the_saved_platform():
-    p = plan(PlanInput(platforms=[Platform(name="LinkedIn", hosts=["www.linkedin.com/jobs"]), Platform(name="Glassdoor", hosts=["x.invalid"])],
+    p = plan(PlanInput(platforms=[Platform(name="LinkedIn", hosts=["www.linkedin.com/jobs"]), Platform(name="Glassdoor")],
                        queue=[_q("q1", "https://lnkd.in/gXyz", 10), _q("q2", "https://www.glassdoor.co.in/job/2", 11)]))
     assert p.queue_lanes == {"LinkedIn": ["q1"], "Glassdoor": ["q2"]}
 
@@ -359,3 +359,21 @@ def test_epoch_added_time_keeps_its_order():
                        queue=[_q("q1", "https://www.linkedin.com/jobs/view/1", 12),
                               {"id": "q2", "url": "https://www.linkedin.com/jobs/view/2", "addedAt": 1765238400000}]))
     assert p.queue_lanes["linkedin"] == ["q2", "q1"]
+
+
+def test_board_platform_with_a_sign_in_host_and_board_only_by_sign_in_page():
+    p = plan(PlanInput(platforms=[Platform(name="My LI", hosts=["linkedin.com", "https://accounts.google.com/o"])],
+                       queue=[_q("q1", "https://www.linkedin.com/jobs/view/1", 10)]))
+    assert p.queue_lanes == {"My LI": ["q1"]}
+    p = plan(PlanInput(platforms=[Platform(name="Wellfound", hosts=["https://www.linkedin.com/oauth/v2"])],
+                       queue=[_q("q1", "https://www.linkedin.com/jobs/view/1", 10)]))
+    assert [(m.id, m.reason) for m in p.queue_unrouted] == [("q1", "board_not_saved")]
+    p = plan(PlanInput(platforms=[Platform(name="Dice", hosts=["dicetek.com"])], queue=[_q("q1", "https://www.dice.com/job-detail/1", 10)]))
+    assert [(m.id, m.reason) for m in p.queue_unrouted] == [("q1", "board_not_saved")]
+
+
+def test_decomposed_host_is_a_link_and_zero_time_is_unreadable():
+    p = plan(PlanInput(platforms=[Platform(name="linkedin", hosts=["linkedin.com"])], company_site_hunt=False,
+                       queue=[_q("q1", "https://karriere.mu\u0308ller.de/x", 12),
+                              {"id": "q2", "url": "https://acme.com/jobs/2", "addedAt": 0}]))
+    assert p.queue_lanes == {"Company site": ["q1", "q2"]} and not p.queue_unrouted

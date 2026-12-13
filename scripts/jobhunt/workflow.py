@@ -7,6 +7,7 @@ skipped. The CLI lives in cli.py.
 from __future__ import annotations
 
 import re
+import unicodedata
 from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
 from enum import Enum
@@ -177,6 +178,8 @@ class QueueItem(Strict):
         if v is None or isinstance(v, datetime):
             return v
         if isinstance(v, (int, float)) and not isinstance(v, bool):
+            if v < 946684800:  # before 2000: a placeholder, not a time
+                return None
             try:
                 return datetime.fromtimestamp(v / 1000 if v > 1e11 else v, tz=timezone.utc)
             except (OverflowError, OSError, ValueError):
@@ -245,7 +248,7 @@ def _host(url: str) -> str:
         # could open a different site than the one it names; refuse those.
         try:
             ace = h.encode("idna").decode("ascii")
-            if ace.encode("ascii").decode("idna") != h.lower():
+            if ace.encode("ascii").decode("idna") != unicodedata.normalize("NFKC", h).lower():
                 return ""
         except UnicodeError:
             return ""
@@ -290,17 +293,24 @@ def _own_domain(h: str) -> str:
     return _registered(h)
 
 
+_SIGN_IN = re.compile(r"/(oauth|login|signin|sign-in|sso|auth|authorize|accounts?/login)\b", re.I)
+
+
+def _hosts_raw(p: Platform) -> list[str]:
+    return [_host(x if "://" in x else "https://" + x) for x in p.hosts]
+
+
 def _hosts(p: Platform) -> list[str]:
-    return [h for h in (_host(x if "://" in x else "https://" + x) for x in p.hosts) if h]
+    return [h for h in _hosts_raw(p) if h]
 
 
 def _named_for(p: Platform, board: str) -> bool:
     """A platform named for a board: its own name, or the name with a suffix (Naukri.com, Indeed India),
-    as long as none of its hosts point somewhere else."""
+    that has no hosts saved or at least one host on that board."""
     key, name = _name_key(board), _name_key(p.name)
     if name != key and not (len(key) >= 4 and name.startswith(key)):
         return False
-    return name == key or not _hosts(p) or any(_board(h) == board for h in _hosts(p))
+    return not _hosts(p) or any(_board(h) == board for h in _hosts(p))
 
 
 def _owner(host: str, platforms: list[Platform]) -> Platform | None:
@@ -317,7 +327,11 @@ def _owner(host: str, platforms: list[Platform]) -> Platform | None:
     board = _board(host)
     if board:
         named = [p for p in platforms if _named_for(p, board)]
-        on_board = [p for p in platforms if _hosts(p) and all(_board(h) == board for h in _hosts(p))]
+        on_board = []
+        for p in platforms:
+            own = [h for h, raw in zip(_hosts_raw(p), p.hosts) if h and not _shared(h) and not _SIGN_IN.search(raw)]
+            if own and all(_board(h) == board for h in own):
+                on_board.append(p)
         return (named or on_board or [None])[0]
     for p in platforms:
         for h in _hosts(p):

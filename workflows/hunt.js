@@ -120,7 +120,10 @@ if (plan.discover) {
 await queuePass
 phase('Apply')
 const early = Object.fromEntries(earlyResults.map(r => [r.platform, r.result]))
-const earlyError = Object.fromEntries(earlyResults.filter(r => r.error).map(r => [r.platform, r.error]))
+// A queue pass that broke with an error (not a stall or a cancel) gets its main pass, which then takes
+// its queue links too; one that stalled or was cancelled is treated as stopped.
+const broke = e => e && !/stall|time ?out|abort|cancel/i.test(e)
+const earlyError = Object.fromEntries(earlyResults.filter(r => broke(r.error)).map(r => [r.platform, r.error]))
 // A lane whose queue pass stopped (no result), found the site signed out or was told to rest the site
 // is not started again this run. One that broke with an error still gets its main pass, so the jobs
 // discovery kept for it are not lost.
@@ -131,8 +134,8 @@ for (const wave of plan.waves || []) {
     const extra = isCompanySite(platform)
       ? (plan.companySiteDiscover !== false ? discovered.companySite || [] : [])
       : (discovered.byPlatform || {})[platform] || []
-    if (platform in early && isCompanySite(platform) && !extra.length) return null
-    const again = platform in early ? { queueDone: true, ...(early[platform] && early[platform].browser ? { browser: early[platform].browser } : {}) } : {}
+    if (platform in early && !(platform in earlyError) && isCompanySite(platform) && !extra.length) return null
+    const again = platform in early && !(platform in earlyError) ? { queueDone: true, ...(early[platform] && early[platform].browser ? { browser: early[platform].browser } : {}) } : {}
     return runLane(platform, extra, again, platform)
   }).filter(Boolean)
   results.push(...(await Promise.all(runs)))
@@ -147,7 +150,7 @@ for (const r of results) {
 phase('Record')
 const report = await agent([
   RULES,
-  'You are the orchestrator for the post-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do step 6 and 6b of "Parallel lanes" and steps 7 and 8 of "Every run" with the lane results below: drive-organizer once, sheet-tracker once, sign-up codes through gmail-handler, the runs doc (mode from the lanes\' real start and finish times, runner "workflow", companySites from the discovery counts), and lessons through the memory gate. A lane whose result is null stopped or failed: record it as failed with its error as the note when it has one (otherwise "lane stopped") and do not rerun it. A result with queuePass is one platform that ran twice (its queue links first, then the rest): record one lanes row with startedAt and finishedAt from the result\'s own pass seconds as the two passes\' durations added together, so the gap between them is not counted as a lane running, and queuePassStartedAt and queuePassFinishedAt from queuePass, so the run check sees when each pass ran. Do step 6c (untaken queue links get result, waitReason and lastRunId) before step 7 writes the runs doc.',
+  'You are the orchestrator for the post-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do step 6 and 6b of "Parallel lanes" and steps 7 and 8 of "Every run" with the lane results below: drive-organizer once, sheet-tracker once, sign-up codes through gmail-handler, the runs doc (mode from the lanes\' real start and finish times, queue passes included, runner "workflow", companySites from the discovery counts), and lessons through the memory gate. A lane whose result is null stopped or failed: record it as failed with its error as the note when it has one (otherwise "lane stopped") and do not rerun it. A result with queuePass is one platform that ran twice (its queue links first, then the rest): record one lanes row with startedAt and finishedAt from the result\'s own pass, seconds as the two passes\' durations added together, so the gap between them is not counted as a lane running, and queuePassStartedAt and queuePassFinishedAt from queuePass, so the run check sees when each pass ran. Do step 6c (untaken queue links get result, waitReason and lastRunId) before step 7 writes the runs doc.',
   `runId: ${plan.runId}`,
   `Lane results (JSON): ${JSON.stringify(merged)}`,
   `Discovery counts (JSON): ${JSON.stringify({ searched: discovered.searched || 0, found: discovered.found || 0, review: discovered.review || 0 })}`,
