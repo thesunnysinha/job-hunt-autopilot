@@ -293,7 +293,24 @@ def _own_domain(h: str) -> str:
     return _registered(h)
 
 
-_SIGN_IN = re.compile(r"/(oauth|login|signin|sign-in|sso|auth|authorize|accounts?/login)\b", re.I)
+_SIGN_IN_PATH = re.compile(r"^/(oauth2?|login|signin|sign-in|sso|authorize|auth)(/|$)", re.I)
+_SIGN_IN_LABELS = {"login", "signin", "sso", "auth", "accounts", "account", "id", "oauth"}
+
+
+def _sign_in_page(raw: str) -> bool:
+    """A saved sign-in page (www.linkedin.com/oauth/..., login.naukri.com), not a search page."""
+    text = raw if "://" in raw else "https://" + raw
+    try:
+        parts = urlsplit(text.strip())
+    except ValueError:
+        return False
+    first = (parts.hostname or "").split(".")[0]
+    return first in _SIGN_IN_LABELS or bool(_SIGN_IN_PATH.match(parts.path or ""))
+
+
+def _own_hosts(p: Platform) -> list[str]:
+    """The hosts that say where a platform's own site is: not shared search or sign-in hosts, not sign-in pages."""
+    return [h for h, raw in zip(_hosts_raw(p), p.hosts) if h and not _shared(h) and not _sign_in_page(raw)]
 
 
 def _hosts_raw(p: Platform) -> list[str]:
@@ -310,7 +327,8 @@ def _named_for(p: Platform, board: str) -> bool:
     key, name = _name_key(board), _name_key(p.name)
     if name != key and not (len(key) >= 4 and name.startswith(key)):
         return False
-    return not _hosts(p) or any(_board(h) == board for h in _hosts(p))
+    own = _own_hosts(p)
+    return not own or any(_board(h) == board for h in own)
 
 
 def _owner(host: str, platforms: list[Platform]) -> Platform | None:
@@ -327,11 +345,7 @@ def _owner(host: str, platforms: list[Platform]) -> Platform | None:
     board = _board(host)
     if board:
         named = [p for p in platforms if _named_for(p, board)]
-        on_board = []
-        for p in platforms:
-            own = [h for h, raw in zip(_hosts_raw(p), p.hosts) if h and not _shared(h) and not _SIGN_IN.search(raw)]
-            if own and all(_board(h) == board for h in own):
-                on_board.append(p)
+        on_board = [p for p in platforms if _own_hosts(p) and all(_board(h) == board for h in _own_hosts(p))]
         return (named or on_board or [None])[0]
     for p in platforms:
         for h in _hosts(p):

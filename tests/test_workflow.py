@@ -377,3 +377,12 @@ def test_decomposed_host_is_a_link_and_zero_time_is_unreadable():
                        queue=[_q("q1", "https://karriere.mu\u0308ller.de/x", 12),
                               {"id": "q2", "url": "https://acme.com/jobs/2", "addedAt": 0}]))
     assert p.queue_lanes == {"Company site": ["q1", "q2"]} and not p.queue_unrouted
+
+
+def test_board_named_platform_with_shared_or_sign_in_hosts_keeps_its_links():
+    for hosts in (["https://accounts.google.com/o/oauth2"], ["https://www.google.com/search?q=site:naukri.com"], ["login.naukri.com"], ["https://login.naukri.com"]):
+        p = plan(PlanInput(platforms=[Platform(name="Naukri", hosts=hosts)], queue=[_q("q1", "https://www.naukri.com/job-listings-1", 10)]))
+        assert p.queue_lanes == {"Naukri": ["q1"]}, hosts
+    p = plan(PlanInput(platforms=[Platform(name="My Naukri", hosts=["https://www.naukri.com/sso-developer-jobs"])],
+                       queue=[_q("q1", "https://www.naukri.com/job-listings-1", 10)]))
+    assert p.queue_lanes == {"My Naukri": ["q1"]}
