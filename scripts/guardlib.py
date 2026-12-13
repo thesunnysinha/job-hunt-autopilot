@@ -20,9 +20,13 @@ TYPING_TOOL = re.compile(r"(form_input|type_text|browser_type|fill_form|__fill$|
 MAIL_SEND = re.compile(r"Gmail__(send_message|reply)$", re.I)
 MAIL_FORWARD = re.compile(r"Gmail__forward$", re.I)
 DB_WRITE = re.compile(r"db_write$|db_str_replace$", re.I)
+DB_ANY = re.compile(r"__db_(get|list|query|write|str_replace)$", re.I)
+# the panel's own collections: a call that names one is panel work, whatever artifact it names
+PANEL_PATH = re.compile(r"(?<![\w-])(accounts|answers|applications|contacts|handoffs|inbox|lanes|platforms|profile|queue|recipes|referral_asks|referrals|runs)/")
 
 
 PLUGIN = "job-hunt-autopilot"
+USER_FIELDS = {"draftStatus", "userAction", "userNote", "userReplyAt", "uploadApproval", "userDisabled", "status"}
 _HUNT_SCRIPT = re.compile(r"\bjobhunt_\w+\.py|job-hunt-autopilot", re.I)
 _CONFIG_SLUG = re.compile(r"^\s*dashboard\s*:\s*(\S+)", re.M)
 
@@ -107,6 +111,8 @@ def check_tool(name: str, tool_input: dict) -> str | None:
         if isinstance(tool_input, dict) and tool_input.get("field") and tool_input.get("path"):
             # db_str_replace names the field apart from its new text: check it as the write it makes
             field = str(tool_input["field"]).rsplit(".", 1)[-1].rsplit("/", 1)[-1]
+            if re.match(r"(memory|accounts|recipes)/", str(tool_input["path"])) or field in USER_FIELDS:
+                return "write this field with db_write and its full value, not db_str_replace (only the user writes user fields; memory, accounts and recipes are checked whole)"
             as_write = {"ops": [{"path": str(tool_input["path"]), "data": {field: str(tool_input.get("new_str", ""))}}]}
             reason = check_tool("db_write", as_write)
             if reason:
@@ -216,10 +222,11 @@ def is_hunt_session(session_id: str) -> bool:
         pass
     except OSError:
         return True
-    try:  # an unwritable state folder means marks may have been lost: guard
-        d = sessions_dir()
-        d.mkdir(parents=True, exist_ok=True)
-        return not os.access(d, os.W_OK)
+    try:  # marks may have been lost when the state folder cannot take a write: guard
+        probe = sessions_dir() / (".probe.%d" % os.getpid())
+        _write_atomic(probe, "1")
+        probe.unlink()
+        return False
     except OSError:
         return True
 
@@ -227,9 +234,9 @@ def is_hunt_session(session_id: str) -> bool:
 def _norm_slug(value: str) -> str:
     """An artifact slug from a bare slug, a backquoted one or an artifact URL; UUIDs compare by UUID."""
     v = str(value or "").strip().strip("`'\"<>").rstrip("/")
-    m = _UUID.search(v)
-    if m:
-        return m.group(0).lower()
+    ids = _UUID.findall(v)
+    if ids:
+        return ids[-1].lower()  # the artifact id ends an artifact URL
     return v.rsplit("/", 1)[-1].lower()
 
 
@@ -260,11 +267,35 @@ def panel_slugs(cwd: str | None) -> set[str]:
     return known | found
 
 
+def learn_panel(slug: str) -> None:
+    """Remember an artifact that hunt work used as the panel, so later sessions guard it too."""
+    if not slug:
+        return
+    try:
+        known = {line.strip() for line in _panels_file().read_text().splitlines() if line.strip()}
+    except OSError:
+        known = set()
+    if slug not in known:
+        try:
+            _write_atomic(_panels_file(), "\n".join(sorted(known | {slug})) + "\n")
+        except OSError:
+            pass
+
+
+def touches_panel(name: str, tool_input, slugs) -> bool:
+    """A db call on a known panel, on any artifact while none is known, or naming a panel collection."""
+    if not DB_ANY.search(name):
+        return False
+    if not slugs or _slug_of(tool_input) in slugs:
+        return True
+    return bool(PANEL_PATH.search(json.dumps(tool_input, ensure_ascii=False)))
+
+
 def _slug_of(tool_input: dict) -> str:
     return _norm_slug(_find(tool_input, {"slug", "artifact", "artifact_id", "artifactid", "url"}))
 
 
-def starts_hunt(name: str, tool_input: dict, slugs=frozenset(), prompt: str = "", agent_type: str = "") -> bool:
+def starts_hunt(name: str, tool_input, slugs=frozenset(), prompt: str = "", agent_type: str = "") -> bool:
     """True when this call, prompt or agent belongs to the job hunt."""
     own = _plugin_names()
     if agent_type and (agent_type.startswith(PLUGIN + ":") or agent_type in own):
@@ -280,7 +311,7 @@ def starts_hunt(name: str, tool_input: dict, slugs=frozenset(), prompt: str = ""
         return agent.startswith(PLUGIN + ":") or agent in own
     if name == "Bash":
         return bool(_HUNT_SCRIPT.search(str(ti.get("command", ""))))
-    return bool(slugs) and _slug_of(ti) in slugs
+    return touches_panel(name, ti, slugs)
 
 
 def guarded(name: str, tool_input: dict, session_id: str, slugs=frozenset()) -> bool:
@@ -290,6 +321,4 @@ def guarded(name: str, tool_input: dict, session_id: str, slugs=frozenset()) -> 
         return True
     if not session_id or is_hunt_session(session_id):
         return True
-    if is_db:  # a panel write is guarded in any session, and so is every write while no panel is known
-        return not slugs or _slug_of(tool_input) in slugs
-    return False
+    return is_db and touches_panel(name, tool_input, slugs)  # panel writes are guarded in any session

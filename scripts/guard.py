@@ -19,6 +19,8 @@ try:
     slugs = guardlib.panel_slugs(event.get("cwd"))
     hunt = guardlib.starts_hunt(name, tool_input, slugs, str(event.get("prompt") or ""), str(event.get("agent_type") or ""))
     marked = guardlib.mark_session(session) if hunt else True
+    if hunt and guardlib.DB_ANY.search(name) and guardlib.PANEL_PATH.search(json.dumps(tool_input, ensure_ascii=False)):
+        guardlib.learn_panel(guardlib._slug_of(tool_input))
     guard_all = hunt or not marked or guardlib.guarded(name, tool_input, session, slugs)
 except Exception:
     guard_all = True  # the scope could not be worked out: apply every rule

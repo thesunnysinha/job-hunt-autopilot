@@ -114,7 +114,7 @@ def test_mail_and_panel_rules_apply_only_in_hunt_sessions(tmp_path, monkeypatch)
     (tmp_path / "job-hunt-config.md").write_text("dashboard: panel-123\n")
     cwd = {"cwd": str(tmp_path)}
     mail = {"tool_name": "mcp__Gmail__send_message", "tool_input": {"body": "See you at 7"}, **cwd}
-    other = {"tool_name": "mcp__claude-artifacts__db_write", "tool_input": {"slug": "notes", "ops": [{"path": "queue/q1", "data": {"status": "pending"}}]}, **cwd}
+    other = {"tool_name": "mcp__claude-artifacts__db_write", "tool_input": {"slug": "notes", "ops": [{"path": "memory/m1", "data": {"text": "- 2026-12-13: ask a@example.com"}}]}, **cwd}
     # a personal session that never touched the hunt
     assert _hook({**mail, "session_id": "personal"}) == "allow"
     assert _hook({**other, "session_id": "personal"}) == "allow"
@@ -155,10 +155,22 @@ def test_panel_writes_are_guarded_by_slug_even_in_other_sessions(tmp_path, monke
     assert _hook(url) == "deny"
     # touching the panel made that session a hunt session; another session writing elsewhere is not guarded
     assert _hook({**write, "tool_input": {**write["tool_input"], "slug": "notes"}}) == "deny"
-    assert _hook({**write, "session_id": "other", "tool_input": {**write["tool_input"], "slug": "notes"}}) == "allow"
+    notes = {"slug": "diary", "ops": [{"path": "memory/m1", "data": {"text": "- 2026-12-13: ask a@example.com"}}]}
+    assert _hook({**write, "session_id": "other", "tool_input": notes}) == "allow"
+    # a panel the guard has not learned yet is still known by its collections
+    assert _hook({**write, "session_id": "other2", "tool_input": {**write["tool_input"], "slug": "new-panel"}}) == "deny"
     # a session started in another folder still knows the panel it saw before
     elsewhere = {**write, "session_id": "p3", "cwd": str(tmp_path / "nowhere")}
     assert _hook(elsewhere) == "deny"
+
+
+def test_any_panel_call_starts_the_hunt_while_no_panel_is_known(tmp_path, monkeypatch):
+    monkeypatch.setenv("JOBHUNT_LEDGER_DIR", str(tmp_path / "ledger"))
+    base = {"session_id": "s", "cwd": str(tmp_path / "elsewhere")}
+    assert _hook({**base, "tool_name": "mcp__claude-artifacts__db_get", "tool_input": {"slug": "p1", "path": "inbox/t1"}}) == "allow"
+    assert _hook({**base, "tool_name": "mcp__Gmail__send_message", "tool_input": {"body": "never gated"}}) == "deny"
+    # the panel that hunt work used is learned, so a later session writing to it is guarded
+    assert "p1" in guardlib.panel_slugs(None)
 
 
 def test_db_writes_are_guarded_while_no_panel_is_known(tmp_path, monkeypatch):
@@ -173,7 +185,10 @@ def test_db_str_replace_cannot_write_user_fields():
     assert guardlib.check_tool(r, {"slug": "p", "path": "inbox/t1", "field": "draftStatus", "old_str": "pending", "new_str": "approved"})
     assert guardlib.check_tool(r, {"slug": "p", "path": "applications/a1", "field": "userNote", "old_str": "", "new_str": "x"})
     assert guardlib.check_tool(r, {"slug": "p", "path": "profile/main", "field": "uploadApproval", "old_str": "", "new_str": "yes"})
-    assert guardlib.check_tool(r, {"slug": "p", "path": "inbox/t1", "field": "draftStatus", "old_str": "approved", "new_str": "sent"}) is None
+    # fields the content rules check whole, and every user field, change only through db_write
+    assert guardlib.check_tool(r, {"slug": "p", "path": "memory/m1", "field": "text", "old_str": " at ", "new_str": "@"})
+    assert guardlib.check_tool(r, {"slug": "p", "path": "inbox/t1", "field": "draftStatus", "old_str": "approved", "new_str": "sent"})
+    assert guardlib.check_tool(r, {"slug": "p", "path": "applications/a1", "field": "title", "old_str": "Eng", "new_str": "Engineer"}) is None
 
 
 def test_session_state_fails_closed(monkeypatch, tmp_path):
