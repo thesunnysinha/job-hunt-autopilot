@@ -4,6 +4,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-13
+
 ### Added
 
 - Fit score: `scripts/jobhunt_match.py score` gives every candidate a 1 to 5 fit score from title, skills, experience, location and pay, with a confidence line (`high`, `medium`, `low`) that says how much of that the posting showed. Missing facts lower the confidence, never the score. The triager ranks by it, the panel shows it on each application, and the new profile setting `minFitScore` (off by default) skips jobs below it when the confidence is not low. Jobs the user queued are never held back by it.
