@@ -259,3 +259,22 @@ def test_runcheck_dead_schedule_fails_and_skipped_run_passes():
 def test_runcheck_invalid_input_exit_2():
     assert run("jobhunt_runcheck.py", "check", "not json").returncode == 2
     assert run("jobhunt_runcheck.py", "nope", "{}").returncode == 2
+
+
+def test_runcheck_platform_without_id_is_invalid_not_a_crash():
+    s = json.loads(_snap())
+    s["platforms"].append({"enabled": True, "loginStatus": "ok"})
+    assert _check(json.dumps(s))[0] in (2, 3)
+
+
+def test_runcheck_held_reply_with_reason_is_not_a_failure():
+    inbox = [{"id": "m1", "company": "X", "draftStatus": "approved", "approvedAt": "2026-12-12T21:00:00Z", "heldReason": "recruiter asked to wait until Monday"}]
+    code, out = _check(_snap(inbox=inbox))
+    assert code == 0 and not any(x["id"] == "reply_sent" for x in out["findings"])
+
+
+def test_runcheck_scheduled_run_without_schedule_data_warns():
+    s = json.loads(_snap())
+    s["run"]["trigger"] = "scheduled"
+    s["schedule"] = {}
+    assert any(x["id"] == "schedule_alive" and x["severity"] == "warn" for x in _check(json.dumps(s))[1]["findings"])

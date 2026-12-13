@@ -6,6 +6,10 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [0.26.0] - 2026-12-13
 
+### Fixed
+
+- Run check: a malformed platform entry is an invalid snapshot (exit 2), not a crash. An approved reply held on purpose with `heldReason` no longer fails. A scheduled run given no schedule data warns instead of skipping the check. A failed run no longer reports every missing lane.
+
 ### Added
 - `run-checker` agent and `check-run` skill: the last step of every run checks it independently (run length and status, a lane with times for every enabled platform, sync freshness, mail read, approved replies sent, applied jobs verified, tracker rows, crawler ran, parallel or sequential matches real lane times, scheduled task alive) and records pass, warn or fail on the run. A failed check turns a `done` run into `needs_attention`.
 - `scripts/jobhunt_runcheck.py`: the check rules, standard library only, exit 3 on fail.

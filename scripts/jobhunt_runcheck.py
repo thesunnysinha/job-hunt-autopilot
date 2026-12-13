@@ -64,8 +64,10 @@ def check(s: dict) -> dict:
     for p in s.get("platforms") or []:
         if not p.get("enabled", True) or p.get("loginStatus") != "ok":
             continue
-        lane = by.get(p["id"])
+        lane = by.get(p.get("id"))
         if not lane:
+            if status != "done":
+                continue
             out.append(_f("lane_ran", "fail", f"{p['id']} is enabled and logged in but has no lane in this run."))
         elif not (lane.get("startedAt") and lane.get("finishedAt")):
             out.append(_f("lane_times", "warn", f"{p['id']} lane has no start and finish times, so parallel or sequential cannot be proven."))
@@ -101,6 +103,9 @@ def check(s: dict) -> dict:
         ap = _t(m.get("approvedAt"))
         who = m.get("company") or m.get("fromName") or m.get("id")
         stale = bool(ap and ap < started)
+        if str(m.get("heldReason") or "").strip():
+            out.append(_f("reply_held", "info", f"Approved reply to {who} is held on purpose: {str(m['heldReason']).strip()}"))
+            continue
         if m.get("resumeLink") and m.get("resumeShared") is False:
             msg = f"Approved reply to {who} not sent: the resume Drive link is private, so the recruiter cannot open it."
             fix = 'In Drive set the resume to "Anyone with the link: Viewer". The next run sends it.'
@@ -127,7 +132,9 @@ def check(s: dict) -> dict:
 
     # schedule
     sch = s.get("schedule") or {}
-    if run.get("trigger") == "scheduled" or sch:
+    if run.get("trigger") == "scheduled" and not sch:
+        out.append(_f("schedule_alive", "warn", "The run is scheduled but the check was given no schedule data, so the task was not verified.", "claude", "Read the saved task from the scheduled-task list and pass found, enabled and nextRunAt."))
+    elif run.get("trigger") == "scheduled" or sch:
         nxt = _t(sch.get("nextRunAt"))
         if not sch.get("found"):
             out.append(_f("schedule_alive", "fail", "The scheduled task no longer exists.", "claude", "Run setup-schedule."))
@@ -150,7 +157,7 @@ def main(argv: list[str]) -> int:
         return 2
     try:
         res = check(json.loads(sys.stdin.read()))
-    except (ValueError, TypeError, AttributeError) as e:
+    except (ValueError, TypeError, AttributeError, KeyError) as e:
         print(json.dumps({"error": f"invalid snapshot: {e}"}))
         return 2
     print(json.dumps(res))
