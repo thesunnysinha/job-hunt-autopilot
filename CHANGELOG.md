@@ -4,6 +4,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-13
+
 ### Added
 
 - Run checker: after every run, a separate check reads the run log, lanes, sync, mail and schedule and records pass, warn or fail on the run. A failed check marks the run "needs attention" and the panel shows what to fix, your actions first. It also warns when screening questions are waiting for your answer, with how many jobs they hold.
