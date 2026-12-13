@@ -54,7 +54,8 @@ def test_account_needs_approval():
 def test_transitions():
     t = lambda c, n, r="": g.transition_gate(g.TransitionInput(current=c, new=n, reason=r)).allow
     assert t("new", "applied") and t("blocked", "resolved") and not t("applied", "failed")
-    assert not t("new", "blocked") and t("new", "blocked", "captcha")
+    assert not t("new", "blocked") and not t("new", "blocked", "captcha")
+    assert t("new", "skipped", "company site, quick apply only")
 
 def test_cli_fail_closed():
     script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_gates.py"
@@ -235,3 +236,29 @@ def test_edit_platform_profile_gate():
     for f in ("contact", "resume", "login", "email", "phone"):
         assert a(f, auto_fix_profiles=True, user_approved=True) == 3
     assert a("experience", auto_fix_profiles=True) == 3 and a("experience", user_approved=True) == 0
+
+
+def _blk(**kw):
+    base = dict(current="new", new="blocked", reason="Company site needs a sign-up before the form opens", company="Hybrowlabs",
+                role="Backend Engineer", kind="signup", url="https://careers.hybrowlabs.com/apply/1", next_step="You approve the account, Claude pre-fills it, you type the password")
+    base.update(kw)
+    return g.transition_gate(g.TransitionInput(**base))
+
+
+def test_blocked_needs_actionable_detail():
+    assert _blk().allow
+    assert not _blk(reason="Needs login.").allow
+    assert not _blk(role="Role not recorded").allow
+    assert not _blk(url="").allow
+    assert not _blk(kind="").allow
+    assert not _blk(next_step="").allow
+    assert not _blk(company="").allow
+    assert not _blk(new="failed", reason="Error.").allow
+
+
+def test_blocked_off_platform_under_quick_apply_only_must_be_skipped():
+    d = _blk(quick_apply_only=True)
+    assert not d.allow and any("skipped" in r for r in d.reasons)
+    assert _blk(quick_apply_only=True, user_queued=True).allow
+    assert _blk(quick_apply_only=True, kind="captcha").allow
+    assert g.transition_gate(g.TransitionInput(current="new", new="skipped", reason="Company site, quick apply only")).allow

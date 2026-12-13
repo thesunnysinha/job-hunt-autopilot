@@ -20,7 +20,7 @@ Run with: `echo '<json>' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.p
 | `tailor` | before saving a tailored resume or cover letter | `base_resume_text`, `tailored_resume_text`, skills lists, `cover_letter_text`, `pages`, `max_pages` |
 | `lint` | after humanizing any text | `text` |
 | `drivepath` | before creating Drive folders or files | `root`, `company`, `role`, `candidate` |
-| `transition` | before writing an application status to the panel | `current`, `new`, `reason` |
+| `transition` | before writing an application status to the panel | `current`, `new`, `reason`; for `blocked` or `failed` also `company`, `role`, `kind`, `url`, `next_step`, `quick_apply_only`, `user_queued` |
 
 ## Building the inputs
 

@@ -119,6 +119,26 @@ def check(s: dict) -> dict:
     if prof.get("trackerEnabled") and any(not a.get("loggedAt") for a in mine):
         out.append(_f("tracker_logged", "warn", "Some applied jobs are not logged in the tracker sheet."))
 
+    # blocked records must be actionable (company, role, page link, kind, next step, a real reason)
+    vague = {"needs login", "login required", "blocked", "failed", "error", "needs sign up", "needs signup", "needs user"}
+    thin_now, thin_old = [], []
+    for a in s.get("applications") or []:
+        if a.get("status") not in ("blocked", "failed"):
+            continue
+        lacks = [k for k, ok in (
+            ("role", a.get("role") and str(a["role"]).lower() not in ("role not recorded", "unknown")),
+            ("page link", str(a.get("blockedUrl") or a.get("link") or "").startswith("https://")),
+            ("kind", a.get("blockedKind")),
+            ("next step", a.get("nextStep")),
+            ("clear reason", len(str(a.get("reason") or "").split()) >= 5 and str(a.get("reason")).strip(" .").lower() not in vague),
+        ) if not ok]
+        if lacks:
+            (thin_now if a.get("runId") == run.get("id") else thin_old).append(f"{a.get('company') or a.get('id')} (missing {', '.join(lacks)})")
+    if thin_now:
+        out.append(_f("blockers_actionable", "fail", "Blocked this run without enough detail to act on: " + "; ".join(thin_now[:5]) + ".", "claude", "Reopen the page, read the role and link, and rewrite the record through the transition gate."))
+    if thin_old:
+        out.append(_f("blockers_old", "warn", f"{len(thin_old)} older blocked records are too thin to act on, for example {thin_old[0]}.", "claude", "Rewrite from the saved link if there is one; otherwise ask the user for the link or to dismiss the row."))
+
     # exploring
     if prof.get("keepExploring") and prof.get("exploreWebCrawler"):
         c = _t((s.get("crawl") or {}).get("lastRunAt"))
