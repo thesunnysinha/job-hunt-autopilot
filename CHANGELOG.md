@@ -4,6 +4,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-13
+
 ### Added
 - Fewer human checks: `jobhunt_workflow.py pace` gives each site varied waits per page load, data call and submit, slows a site down after a check and rests it after two checks in an hour or too many loads; lanes stay signed in and reuse one tab.
 - `scripts/jobhunt_robots.py`: the job crawler reads each host's robots.txt once per run, skips disallowed pages and honours its crawl delay.
