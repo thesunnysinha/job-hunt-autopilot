@@ -15,6 +15,8 @@ For free-text answers (cover note boxes, "why this role", summaries) run the bun
 
 Each unanswered question (after the resume and LinkedIn were tried) is written for the user with `jobhunt_answers.py gaps`: pass `{answers, now, jobs: [{key, needs, denied}]}`, where `needs` are this job's results with `needs: "answer"` (keep `skill` and `options`) and `denied` are answer-gate denials with the question, reason and skill. Merge each of its `writes` into `answers` (one pending doc per fact, however the forms word it), and set the job's application `waitingOn` to its `waiting` ids. `reuse` lists jobs whose answer already exists: retry those now. Saved answers with a non-empty `answer` and `pending` not true are facts for the gate; pending ones are not.
 
+Total experience answers only a question that asks for the total ("total years of experience", "years of work experience"). A question about years in one skill or area ("years of Kubernetes experience", "experience with Python", "years of relevant experience") is never answered with the total: use that skill's stated years, or leave it unanswered for the user. The matcher and the `answer` gate both hold to this.
+
 A years field that takes only a whole number: set `whole_number: true` on the proposal. The gate rounds by profile `yearRounding`; with no rule saved it denies, and that is one pending question for the user ("Whole-number years: round nearest, up or down?"), written as `record-answers` says, not a per-job block. Skill years never borrow total experience.
 
 Notice period dropdowns without the exact value follow profile `noticeOptionRule`. Pass it to the gate as `notice_rule`; never pick a rule yourself.

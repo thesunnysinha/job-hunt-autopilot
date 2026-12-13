@@ -232,3 +232,29 @@ def test_choice_questions_are_never_drafted():
                {"label": "Describe your notice", "options": ["Immediate", "30 days"], "required": True}], saved=[])
     assert [r["category"] for r in out["results"]] != ["open_ended", "open_ended"]
     assert out["results"][0]["needs"] == "answer"
+
+
+def test_skill_years_are_never_answered_with_the_total():
+    out = run([{"label": "How many years of Kubernetes experience do you have?"},
+               {"label": "How many years of hands-on LangGraph experience?"},
+               {"label": "Years of relevant experience?"},
+               {"label": "Total Experience (in years)"},
+               {"label": "How many years of work experience do you have?"}])
+    k8s, lg, relevant, total, work = out["results"]
+    assert k8s["category"] == "skill_years" and k8s["needs"] == "answer" and k8s["proposal"] is None
+    assert lg["proposal"]["topic"] == "skill" and lg["proposal"]["value"] == 1.5
+    assert relevant["needs"] == "answer" and relevant["proposal"] is None
+    for r in (total, work):
+        assert r["proposal"]["topic"] == "total_exp" and r["proposal"]["value"] == 3.6
+        assert gate(r, out).allow
+
+
+def test_gate_refuses_the_total_for_a_skill_question_and_reads_units():
+    prof = {**PROFILE, "facts": {}}
+    def check(question, value, topic="total_exp", skill=None):
+        return g.answer_gate(g.AnswerInput(profile=prof, proposal={"question": question, "kind": "years", "topic": topic,
+                                                                   "skill": skill, "value": value, "source": "stated"}))
+    assert not check("How many years of Kubernetes experience?", 3.6).allow
+    assert not check("Years of experience with Python?", 3.6).allow
+    assert check("Total years of experience", "3.6 years").allow
+    assert check("Years of experience with Python?", "3 yrs", topic="skill", skill="python").allow

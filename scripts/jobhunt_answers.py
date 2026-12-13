@@ -42,6 +42,8 @@ import json
 import re
 import sys
 
+from jobhunt.questions import _IN_UNITS, is_total_experience_question, skill_from_years_question
+
 THRESHOLD = 0.6
 SWAP_FLOOR = 0.75  # when each wording has a word the other lacks, they must share this much to count as one question
 STOPWORDS = set("""a an the is are was were be been being am do does did have has had having i me my mine we our you your
@@ -341,8 +343,9 @@ def resolve(q: dict, answers: list[dict], profile: dict) -> dict:
                    match={"via": src, "field": key, "fact_value": value})
         return out
     if YEARS.search(label):
-        sm = SKILL_IN.search(label)
-        skill = canon_skill(sm.group(1)) if sm else None
+        sm = SKILL_IN.search(_IN_UNITS.sub(" ", label))
+        named = sm.group(1) if sm else skill_from_years_question(label)
+        skill = canon_skill(named) if named else None
         if skill and skill not in ("total", "overall", "industry", "software", "it"):
             out.update(category="skill_years", skill=skill)
             known = skill_years_known(profile, answers).get(skill)
@@ -355,6 +358,11 @@ def resolve(q: dict, answers: list[dict], profile: dict) -> dict:
                                  "value": value if value is not None else years, "source": "stated", **({"options": opts} if opts else {})},
                        match={"via": via.split(":")[0] if via.startswith("answer") else via, "field": f"skill_years.{skill}",
                               **({"id": via.split(":", 1)[1]} if via.startswith("answer") else {})})
+            return out
+        if not is_total_experience_question(label):
+            # Years of something the wording does not pin down ("years of relevant experience"): the total
+            # would be a false answer, so ask once and save it.
+            out.update(category="years", needs="answer")
             return out
         if profile.get("total_exp") is not None:
             val = profile["total_exp"]
