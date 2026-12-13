@@ -140,6 +140,12 @@ JOB_BOARDS = {
     "lnkd.in": "LinkedIn",
 }
 _HOST_CHARS = re.compile(r"^[a-z0-9.-]+$")
+# Hosts many sites share (search, sign-in, ATS). A saved platform's host on this list never claims a link,
+# because a link there belongs to whichever company it names, not to that platform.
+SHARED_HOSTS = ("google.com", "accounts.google.com", "login.microsoftonline.com", "okta.com", "auth0.com",
+                "lever.co", "greenhouse.io", "ashbyhq.com", "workable.com", "smartrecruiters.com", "myworkdayjobs.com",
+                "icims.com", "jobvite.com", "bamboohr.com", "recruitee.com", "teamtailor.com")
+_BOARD_KEYS = {re.sub(r"[^a-z0-9]", "", v.lower()) for v in JOB_BOARDS.values()}
 _SECOND_LEVEL = {"co", "com", "org", "net", "ac", "gov", "edu"}
 
 
@@ -237,18 +243,33 @@ def _name_key(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", (name or "").lower())
 
 
+def _shared(host: str) -> bool:
+    return any(host == h or host.endswith("." + h) for h in SHARED_HOSTS)
+
+
 def _owner(host: str, platforms: list[Platform]) -> Platform | None:
-    """The saved platform a link's host belongs to: its hosts first; a platform saved without hosts by its name
-    as the site's registered label, or as the board the host belongs to."""
+    """The saved platform a link's host belongs to.
+
+    1. One of the platform's own hosts (shared search, sign-in and ATS hosts never count).
+    2. For a known job board: a platform whose hosts are on the same board, or whose name is the board's.
+    3. For any other site: a platform saved without hosts whose name is the site's registered label.
+       A known board's name never matches this way, so naukri.co cannot pass for Naukri.
+    """
     for p in platforms:
         for h in p.hosts:
             h = _host(h if "://" in h else "https://" + h)
-            if h and (host == h or host.endswith("." + h)):
+            if h and not _shared(h) and (host == h or host.endswith("." + h)):
                 return p
-    label, board = _site_label(host), _name_key(_board(host) or "")
+    board = _board(host)
+    if board:
+        for p in platforms:
+            if _name_key(p.name) == _name_key(board) or any(_board(_host(h if "://" in h else "https://" + h)) == board for h in p.hosts):
+                return p
+        return None
+    label = _site_label(host)
     for p in platforms:
         key = _name_key(p.name)
-        if key and (key == board or (not p.hosts and key == label)):
+        if key and not p.hosts and key == label and key not in _BOARD_KEYS:
             return p
     return None
 

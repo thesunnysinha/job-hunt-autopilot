@@ -425,3 +425,9 @@ def test_runcheck_queue_link_left_for_time_is_not_a_user_action():
                    "result": "Time ran out before this link", "waitReason": "time_budget"}]
     code, out = _check(json.dumps(s))
     assert code == 0 and not any("queued link" in a for a in out["user_actions"]), out
+
+
+def test_runcheck_queue_link_with_unreadable_added_time_is_not_failed():
+    q = [{"id": "q1", "url": "https://jobs.lever.co/acme/1", "status": "pending", "addedAt": 1765630000000}]
+    code, out = _check(_snap(queue=q))
+    assert not [x for x in out["findings"] if x["id"] == "queue_first"]

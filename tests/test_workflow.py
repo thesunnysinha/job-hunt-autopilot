@@ -262,3 +262,13 @@ def test_queue_short_link_and_board_name_route_to_the_saved_platform():
 def test_queue_doc_without_url_does_not_break_the_plan():
     p = plan(PlanInput(platforms=[Platform(name="linkedin")], queue=[{"id": "q1", "url": None}, {"id": "q2"}]))
     assert [(m.id, m.reason) for m in p.queue_unrouted] == [("q1", "not_a_link"), ("q2", "not_a_link")]
+
+
+def test_board_look_alike_tld_shared_hosts_and_sibling_subdomains():
+    p = plan(PlanInput(platforms=[Platform(name="Naukri")], company_site_hunt=False, queue=[_q("q1", "https://naukri.co/jobs/1", 10)]))
+    assert p.queue_lanes == {"Company site": ["q1"]}
+    p = plan(PlanInput(platforms=[Platform(name="Google Jobs", hosts=["www.google.com"]), Platform(name="Acme careers", hosts=["jobs.lever.co"])],
+                       company_site_hunt=False, queue=[_q("q1", "https://careers.google.com/jobs/1", 10), _q("q2", "https://jobs.lever.co/other/1", 11)]))
+    assert p.queue_lanes == {"Company site": ["q1", "q2"]}
+    p = plan(PlanInput(platforms=[Platform(name="Indeed India", hosts=["in.indeed.com"])], queue=[_q("q1", "https://www.indeed.com/viewjob?jk=1", 10)]))
+    assert p.queue_lanes == {"Indeed India": ["q1"]} and not p.queue_unrouted

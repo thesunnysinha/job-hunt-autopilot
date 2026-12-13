@@ -76,7 +76,7 @@ def _run_with(tmp_path, prework, lane_results=None):
         "  calls.push(opts.label);\n"
         "  const m = prompt.match(/Input \\(JSON\\): (\\{.*\\})$/m); if (m) inputs[opts.label] = JSON.parse(m[1]);\n"
         f"  if (opts.label === 'pre-work') return {json.dumps(prework)};\n"
-        "  if (opts.label === 'triage') return { companySite: [{ link: 'https://jobs.example.com/1' }], byPlatform: { Naukri: [{ link: 'n' }] } };\n"
+        "  if (opts.label === 'triage') { inputs.triagePrompt = prompt; return { companySite: [{ link: 'https://jobs.example.com/1' }], byPlatform: { Naukri: [{ link: 'n' }] } }; }\n"
         "  if (opts.label === 'record and report') { inputs.record = prompt; return 'report'; }\n"
         f"  const fixed = {json.dumps(lane_results or {})};\n"
         "  if (opts.label in fixed) return fixed[opts.label];\n"
@@ -124,3 +124,22 @@ def test_lane_signed_out_in_queue_pass_is_not_started_again_and_record_gets_one_
     rows = json.loads(re.search(r"Lane results \(JSON\): (\[.*\])", res["inputs"]["record"]).group(1))
     assert [r["platform"] for r in rows].count("Naukri") == 1
     assert [r for r in rows if r["platform"] == "Naukri"][0]["queuePass"] == {"status": "done", "n": 1}
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_second_pass_keeps_chrome_skips_rested_site_and_runs_after_a_failed_queue_pass(tmp_path):
+    body = dict(BASE, queueLanes=["Naukri"], companySiteDiscover=True)
+    res = _run_with(tmp_path, body, {"Naukri queue": {"status": "done", "browser": "chrome"}})
+    assert res["inputs"]["Naukri"]["browser"] == "chrome" and res["inputs"]["Naukri"]["queueDone"] is True
+    res = _run_with(tmp_path, body, {"Naukri queue": {"status": "done", "rested_until": "2026-12-13T12:00:00Z"}})
+    assert "Naukri" not in res["calls"]
+    res = _run_with(tmp_path, body, {"Naukri queue": {"status": "failed"}})
+    assert "Naukri" in res["calls"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_triage_saves_external_jobs_as_leads_when_company_lane_is_queue_only(tmp_path):
+    res = _run_with(tmp_path, dict(BASE, queueLanes=["Company site"], companySiteDiscover=False))
+    assert "as a leads doc with status" in res["inputs"]["triagePrompt"]
+    res = _run_with(tmp_path, dict(BASE, queueLanes=["Company site"], companySiteDiscover=True))
+    assert "as a leads doc with status" not in res["inputs"]["triagePrompt"]

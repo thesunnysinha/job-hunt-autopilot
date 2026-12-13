@@ -178,7 +178,7 @@ def check(s: dict) -> dict:
             added = _t(q.get("addedAt"))
             if q.get("status") == "in_progress":
                 stuck_q.append(q)
-            elif q.get("status") == "pending" and (added is None or added < started):
+            elif q.get("status") == "pending" and added is not None and added < started:
                 (waiting if q.get("lastRunId") == run.get("id") and str(q.get("result") or "").strip() else left).append(q)
         if left:
             out.append(_f("queue_first", "fail" if status == "done" else "warn", f"{len(left)} queued link(s) added before this run were left pending with no reason, for example {left[0].get('url') or left[0].get('id')}.", "claude",
