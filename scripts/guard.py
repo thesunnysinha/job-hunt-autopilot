@@ -21,15 +21,12 @@ try:
     marked = guardlib.mark_session(session) if hunt else True
     if hunt and guardlib.DB_ANY.search(name) and guardlib.PANEL_PATH.search(json.dumps(tool_input, ensure_ascii=False)):
         guardlib.learn_panel(guardlib._slug_of(tool_input))
-    guard_all = hunt or not marked or guardlib.guarded(name, tool_input, session, slugs)
+    guard_all = hunt or not marked or guardlib.guarded(name, tool_input, session, slugs, event.get("transcript_path"))
 except Exception:
     guard_all = True  # the scope could not be worked out: apply every rule
 reason = None
 if name:
-    try:
-        reason = guardlib.check_tool(name, tool_input) if guard_all else None  # out of scope only for mail and panel tools
-    except Exception:
-        reason = None
+    reason = guardlib.check_tool(name, tool_input) if guard_all else None  # out of scope only for mail and panel tools
 if reason:
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                               "permissionDecisionReason": "job-hunt-autopilot guard: " + reason}}))

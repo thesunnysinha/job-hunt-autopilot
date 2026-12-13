@@ -360,15 +360,17 @@ answer, mail that did not pass the `reply` or `referral_send` gate in the last 1
 only you write (through `db_write` or `db_str_replace`), and secrets in memory or account records.
 
 The typing rules apply in every session. The mail and panel rules apply in job hunt sessions: a session becomes one
-for good when it starts a plugin skill, agent or script (by its full or bare name), runs a prompt that names the
-plugin or one of its commands, or touches the panel. A call touches the panel when it names a panel the guard knows,
-names one of the panel's collections (`inbox/`, `queue/`, `applications/`, `profile/` and the rest), or uses any
-artifact database while no panel is known yet. The guard knows the panel from `job-hunt-config.md` and from the
-artifacts hunt work used, and keeps them in `~/.claude/job-hunt-autopilot/panels`. Slugs compare by artifact id, so
-a slug and its URL match. A write that touches the panel is guarded in any session. Fields only you write, and
-memory, accounts and recipes, change only through `db_write`, never `db_str_replace`, so each rule sees the whole
-value. The guard applies every rule whenever it cannot tell: no session id, session state it cannot read or write,
-or an error while working out the scope.
+for good when it starts a plugin skill, agent, script or workflow (by its full or bare name), reads a plugin file,
+runs a prompt that names the plugin or one of its commands, or touches the panel. A session whose conversation so
+far names the plugin (a resumed or forked one) counts too. A call touches the panel when it names a panel the guard
+knows or one of the panel's collections (`inbox/`, `queue/`, `memory/`, `applications/`, `profile/` and the rest).
+While no panel is known, every artifact write is guarded. The guard knows the panel from `job-hunt-config.md` and
+from the artifacts hunt work used, and appends them to `~/.claude/job-hunt-autopilot/panels`. Slugs compare by
+artifact id, so a slug and its URL match. A write that touches the panel is guarded in any session. Fields only you
+write, and memory, accounts and recipes, change only through `db_write`, never `db_str_replace`, so each rule sees
+the whole value. The guard applies every rule whenever it cannot tell: no session id, session state it cannot read
+or write (a second copy of each mark is kept in the temp folder), input it cannot read, or an error while working
+out the scope.
 
 ## Human checks (CAPTCHAs)
 

@@ -117,7 +117,9 @@ def test_mail_and_panel_rules_apply_only_in_hunt_sessions(tmp_path, monkeypatch)
     other = {"tool_name": "mcp__claude-artifacts__db_write", "tool_input": {"slug": "notes", "ops": [{"path": "memory/m1", "data": {"text": "- 2026-12-13: ask a@example.com"}}]}, **cwd}
     # a personal session that never touched the hunt
     assert _hook({**mail, "session_id": "personal"}) == "allow"
-    assert _hook({**other, "session_id": "personal"}) == "allow"
+    assert _hook({**other, "session_id": "personal", "tool_input": {"slug": "notes", "ops": [{"path": "notes/n1", "data": {"text": "a — b"}}]}}) == "allow"
+    # a write that names the panel's collections is panel work in any session, on any artifact
+    assert _hook({**other, "session_id": "personal"}) == "deny"
     # no session id: every rule applies
     assert _hook(mail) == "deny"
     # a session that starts a plugin skill, agent, script or command is guarded from then on
@@ -155,7 +157,7 @@ def test_panel_writes_are_guarded_by_slug_even_in_other_sessions(tmp_path, monke
     assert _hook(url) == "deny"
     # touching the panel made that session a hunt session; another session writing elsewhere is not guarded
     assert _hook({**write, "tool_input": {**write["tool_input"], "slug": "notes"}}) == "deny"
-    notes = {"slug": "diary", "ops": [{"path": "memory/m1", "data": {"text": "- 2026-12-13: ask a@example.com"}}]}
+    notes = {"slug": "diary", "ops": [{"path": "entries/e1", "data": {"text": "call a@example.com"}}]}
     assert _hook({**write, "session_id": "other", "tool_input": notes}) == "allow"
     # a panel the guard has not learned yet is still known by its collections
     assert _hook({**write, "session_id": "other2", "tool_input": {**write["tool_input"], "slug": "new-panel"}}) == "deny"
@@ -173,6 +175,33 @@ def test_any_panel_call_starts_the_hunt_while_no_panel_is_known(tmp_path, monkey
     assert "p1" in guardlib.panel_slugs(None)
 
 
+def test_workflow_read_and_forked_sessions_count_as_hunt_work(tmp_path, monkeypatch):
+    monkeypatch.setenv("JOBHUNT_LEDGER_DIR", str(tmp_path / "ledger"))
+    mail = {"tool_name": "mcp__Gmail__reply", "tool_input": {"body": "ungated"}}
+    assert _hook({"tool_name": "Workflow", "tool_input": {"script": "/x/job-hunt-autopilot/workflows/hunt.js"}, "session_id": "w"}) == "allow"
+    assert _hook({**mail, "session_id": "w"}) == "deny"
+    assert _hook({"tool_name": "Read", "tool_input": {"file_path": "/p/job-hunt-autopilot/agents/gmail-handler.md"}, "session_id": "r"}) == "allow"
+    assert _hook({**mail, "session_id": "r"}) == "deny"
+    t = tmp_path / "t.jsonl"
+    t.write_text('{"type":"user","message":"run Job Hunt Autopilot"}\n')
+    assert _hook({**mail, "session_id": "forked", "transcript_path": str(t)}) == "deny"
+    plain = tmp_path / "p.jsonl"
+    plain.write_text('{"type":"user","message":"email my landlord"}\n')
+    assert _hook({**mail, "session_id": "plain", "transcript_path": str(plain)}) == "allow"
+
+
+def test_unreadable_input_is_refused_for_guarded_tools():
+    assert guardlib.check_tool("mcp__Gmail__send_message", [{"body": "hi"}])
+    assert guardlib.check_tool("mcp__x__navigate", [{"url": "x"}]) is None
+
+
+def test_panels_are_appended_not_rewritten(tmp_path, monkeypatch):
+    monkeypatch.setenv("JOBHUNT_LEDGER_DIR", str(tmp_path / "ledger"))
+    for s in ["a", "b", "a"]:
+        guardlib.learn_panel(s)
+    assert guardlib._panels_file().read_text() == "a\nb\n"
+
+
 def test_db_writes_are_guarded_while_no_panel_is_known(tmp_path, monkeypatch):
     monkeypatch.setenv("JOBHUNT_LEDGER_DIR", str(tmp_path / "ledger"))
     write = {"tool_name": "mcp__claude-artifacts__db_write", "session_id": "personal", "cwd": str(tmp_path),
@@ -188,6 +217,9 @@ def test_db_str_replace_cannot_write_user_fields():
     # fields the content rules check whole, and every user field, change only through db_write
     assert guardlib.check_tool(r, {"slug": "p", "path": "memory/m1", "field": "text", "old_str": " at ", "new_str": "@"})
     assert guardlib.check_tool(r, {"slug": "p", "path": "inbox/t1", "field": "draftStatus", "old_str": "approved", "new_str": "sent"})
+    assert guardlib.check_tool(r, {"slug": "p", "path": "/memory/m1", "field": "text", "old_str": "X", "new_str": "y"})
+    assert guardlib.check_tool(r, {"slug": "p", "path": "queue/q1", "field": "status", "old_str": "done", "new_str": "pending"})
+    assert guardlib.check_tool(r, {"slug": "p", "path": "tasks/t1", "field": "status", "old_str": "a", "new_str": "b"}) is None
     assert guardlib.check_tool(r, {"slug": "p", "path": "applications/a1", "field": "title", "old_str": "Eng", "new_str": "Engineer"}) is None
 
 
@@ -205,8 +237,9 @@ def test_session_state_fails_closed(monkeypatch, tmp_path):
     blocker = tmp_path / "blocked"
     blocker.write_text("not a folder")
     monkeypatch.setenv("JOBHUNT_LEDGER_DIR", str(blocker / "ledger"))
-    assert not guardlib.mark_session("s2")
+    assert guardlib.mark_session("s2")  # kept in the temp folder instead
     assert guardlib.guarded("mcp__Gmail__reply", {}, "s2")
+    assert guardlib.guarded("mcp__Gmail__reply", {}, "never-marked")  # marks may be lost here: guard
 
 
 def test_scope_errors_still_apply_every_rule(tmp_path, monkeypatch):

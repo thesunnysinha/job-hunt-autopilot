@@ -23,7 +23,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "mcp__.*|Skill|Agent|Task|Bash",
+        "matcher": "mcp__.*|Skill|Agent|Task|Bash|Workflow|Read",
         "hooks": [
           {
             "type": "command",

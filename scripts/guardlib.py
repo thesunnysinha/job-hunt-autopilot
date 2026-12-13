@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import tempfile
 import time
 from pathlib import Path
 
@@ -20,13 +21,13 @@ TYPING_TOOL = re.compile(r"(form_input|type_text|browser_type|fill_form|__fill$|
 MAIL_SEND = re.compile(r"Gmail__(send_message|reply)$", re.I)
 MAIL_FORWARD = re.compile(r"Gmail__forward$", re.I)
 DB_WRITE = re.compile(r"db_write$|db_str_replace$", re.I)
-DB_ANY = re.compile(r"__db_(get|list|query|write|str_replace)$", re.I)
+DB_ANY = re.compile(r"db_(get|list|query|write|str_replace)$", re.I)
 # the panel's own collections: a call that names one is panel work, whatever artifact it names
-PANEL_PATH = re.compile(r"(?<![\w-])(accounts|answers|applications|contacts|handoffs|inbox|lanes|platforms|profile|queue|recipes|referral_asks|referrals|runs)/")
+PANEL_PATH = re.compile(r"(?<![\w-])(accounts|answers|applications|contacts|crawl|handoffs|inbox|insights|lanes|leads|memory|meta|platforms|preps|profile|queue|recipes|referral_asks|referrals|runs|schedule)/")
 
 
 PLUGIN = "job-hunt-autopilot"
-USER_FIELDS = {"draftStatus", "userAction", "userNote", "userReplyAt", "uploadApproval", "userDisabled", "status"}
+USER_FIELDS = {"draftStatus", "userAction", "userNote", "userReplyAt", "uploadApproval", "userDisabled"}
 _HUNT_SCRIPT = re.compile(r"\bjobhunt_\w+\.py|job-hunt-autopilot", re.I)
 _CONFIG_SLUG = re.compile(r"^\s*dashboard\s*:\s*(\S+)", re.M)
 
@@ -93,8 +94,17 @@ def _find(obj, keys) -> str:
     return ""
 
 
-def check_tool(name: str, tool_input: dict) -> str | None:
-    """Return a denial reason, or None to allow."""
+def check_tool(name: str, tool_input) -> str | None:
+    """Return a denial reason, or None to allow. Input the rules cannot read is refused for the tools they cover."""
+    try:
+        return _check_tool(name, tool_input)
+    except Exception:
+        if MAIL_SEND.search(name) or MAIL_FORWARD.search(name) or DB_WRITE.search(name) or TYPING_TOOL.search(name):
+            return "the guard could not read this call, so it is refused"
+        return None
+
+
+def _check_tool(name: str, tool_input) -> str | None:
     blob = json.dumps(tool_input, ensure_ascii=False)
     if MAIL_FORWARD.search(name):
         return "forwarding mail is never done automatically"
@@ -111,10 +121,12 @@ def check_tool(name: str, tool_input: dict) -> str | None:
         if isinstance(tool_input, dict) and tool_input.get("field") and tool_input.get("path"):
             # db_str_replace names the field apart from its new text: check it as the write it makes
             field = str(tool_input["field"]).rsplit(".", 1)[-1].rsplit("/", 1)[-1]
-            if re.match(r"(memory|accounts|recipes)/", str(tool_input["path"])) or field in USER_FIELDS:
+            path = str(tool_input["path"])
+            if (re.search(r"(^|/)(memory|accounts|recipes)/", path) or field in USER_FIELDS
+                    or (re.search(r"(^|/)queue/", path) and field == "status")):
                 return "write this field with db_write and its full value, not db_str_replace (only the user writes user fields; memory, accounts and recipes are checked whole)"
             as_write = {"ops": [{"path": str(tool_input["path"]), "data": {field: str(tool_input.get("new_str", ""))}}]}
-            reason = check_tool("db_write", as_write)
+            reason = _check_tool("db_write", as_write)
             if reason:
                 return reason
         if re.search(r"inbox/", blob) and re.search(r"draftStatus\W+approved", blob):
@@ -201,26 +213,56 @@ def _write_atomic(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+def _fallback_file(session_id: str) -> Path:
+    key = (str(ledger_dir()) + "\0" + session_id).encode()
+    return Path(tempfile.gettempdir()) / ("job-hunt-autopilot-session-" + hashlib.sha256(key).hexdigest())
+
+
 def mark_session(session_id: str) -> bool:
-    """Record a hunt session. False when it could not be recorded (callers then guard)."""
+    """Record a hunt session, with a second copy in the temp folder. False when neither could be written."""
     if not session_id:
         return False
+    ok = False
+    for f in (_session_file(session_id), _fallback_file(session_id)):
+        try:
+            _write_atomic(f, str(int(time.time())))
+            ok = True
+        except OSError:
+            pass
+    return ok
+
+
+def _transcript_names_plugin(transcript_path) -> bool:
+    """True when the conversation so far mentions the plugin: covers forked or resumed sessions and lost marks."""
+    if not isinstance(transcript_path, str) or not transcript_path:
+        return False
+    tail = b""
     try:
-        _write_atomic(_session_file(session_id), str(int(time.time())))
-        return True
+        with open(transcript_path, "rb") as fh:
+            for _ in range(256):  # up to 256 MB
+                chunk = fh.read(1 << 20)
+                if not chunk:
+                    return False
+                if _PLUGIN_WORDS.search((tail + chunk).decode("utf-8", "ignore")):
+                    return True
+                tail = chunk[-64:]
     except OSError:
         return False
+    return True  # too long to read whole: guard
 
 
-def is_hunt_session(session_id: str) -> bool:
-    """True for a marked session, and also whenever the state cannot be trusted (fail closed)."""
-    f = _session_file(session_id)
-    try:
-        f.read_text()
-        return True
-    except FileNotFoundError:
-        pass
-    except OSError:
+def is_hunt_session(session_id: str, transcript_path=None) -> bool:
+    """True for a marked session or one whose transcript names the plugin, and whenever the state cannot be trusted."""
+    for f in (_session_file(session_id), _fallback_file(session_id)):
+        try:
+            f.read_text()
+            return True
+        except FileNotFoundError:
+            pass
+        except OSError:
+            return True
+    if _transcript_names_plugin(transcript_path):
+        mark_session(session_id)
         return True
     try:  # marks may have been lost when the state folder cannot take a write: guard
         probe = sessions_dir() / (".probe.%d" % os.getpid())
@@ -255,31 +297,34 @@ def panel_slugs(cwd: str | None) -> set[str]:
             continue
         if m and _norm_slug(m.group(1)):
             found.add(_norm_slug(m.group(1)))
-    try:
-        known = {line.strip() for line in _panels_file().read_text().splitlines() if line.strip()}
-    except OSError:
-        known = set()
-    if found - known:
-        try:
-            _write_atomic(_panels_file(), "\n".join(sorted(known | found)) + "\n")
-        except OSError:
-            pass
+    known = _known_panels()
+    for slug in found - known:
+        learn_panel(slug)
     return known | found
 
 
+def _known_panels() -> set[str]:
+    try:
+        return {line.strip() for line in _panels_file().read_text().splitlines() if line.strip()}
+    except OSError:
+        return set()
+
+
 def learn_panel(slug: str) -> None:
-    """Remember an artifact that hunt work used as the panel, so later sessions guard it too."""
-    if not slug:
+    """Remember an artifact that hunt work used as the panel, so later sessions guard it too.
+    One short append per slug, so hooks running side by side never drop each other's lines."""
+    if not slug or "\n" in slug or slug in _known_panels():
         return
     try:
-        known = {line.strip() for line in _panels_file().read_text().splitlines() if line.strip()}
-    except OSError:
-        known = set()
-    if slug not in known:
+        f = _panels_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(f, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         try:
-            _write_atomic(_panels_file(), "\n".join(sorted(known | {slug})) + "\n")
-        except OSError:
-            pass
+            os.write(fd, (slug + "\n").encode())
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
 
 
 def touches_panel(name: str, tool_input, slugs) -> bool:
@@ -311,14 +356,18 @@ def starts_hunt(name: str, tool_input, slugs=frozenset(), prompt: str = "", agen
         return agent.startswith(PLUGIN + ":") or agent in own
     if name == "Bash":
         return bool(_HUNT_SCRIPT.search(str(ti.get("command", ""))))
-    return touches_panel(name, ti, slugs)
+    if name in ("Workflow", "Read"):
+        return bool(_PLUGIN_WORDS.search(json.dumps(ti, ensure_ascii=False)) or _HUNT_SCRIPT.search(json.dumps(ti)))
+    if DB_ANY.search(name):  # panel work marks the session; a call on an unknown artifact is guarded, not marked
+        return (bool(slugs) and _slug_of(ti) in slugs) or bool(PANEL_PATH.search(json.dumps(ti, ensure_ascii=False)))
+    return False
 
 
-def guarded(name: str, tool_input: dict, session_id: str, slugs=frozenset()) -> bool:
+def guarded(name: str, tool_input, session_id: str, slugs=frozenset(), transcript_path=None) -> bool:
     """Whether the mail and panel rules apply to this call."""
     is_db = DB_WRITE.search(name) is not None
     if not (MAIL_SEND.search(name) or MAIL_FORWARD.search(name) or is_db):
         return True
-    if not session_id or is_hunt_session(session_id):
+    if not session_id or is_hunt_session(session_id, transcript_path):
         return True
     return is_db and touches_panel(name, tool_input, slugs)  # panel writes are guarded in any session
