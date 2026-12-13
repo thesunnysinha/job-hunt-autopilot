@@ -4,6 +4,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-13
+
 ### Added
 
 - Before asking you for a missing form detail, the hunt looks in your resume and then your LinkedIn profile (read only), using only what they state. Each answer found there is saved to Answers with "from your resume" or "from your LinkedIn", so the next run reuses it; you can edit or remove it.
