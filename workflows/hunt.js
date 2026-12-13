@@ -67,7 +67,7 @@ const runLane = (platform, extra, flags, label) => agent(
   asAgent('platform-runner', `Run the whole hunt for the ${platform} lane, in its own browser tab, as the agent file says. Return the lane result.`,
     { ...laneOf[platform].input, ...flags, discoveredJobs: extra, runId: plan.runId }),
   { label, stallMs: 3600000 },
-).then(r => ({ platform, result: r }), () => ({ platform, result: null }))
+).then(r => ({ platform, result: r }), e => ({ platform, result: null, error: String((e && e.message) || e) }))
 
 // Queue first: lanes holding the user's own links start before discovery and take only those links
 // (and their mail leads), so a run that discovery slows down or stops early has still applied them.
@@ -120,9 +120,11 @@ if (plan.discover) {
 await queuePass
 phase('Apply')
 const early = Object.fromEntries(earlyResults.map(r => [r.platform, r.result]))
+const earlyError = Object.fromEntries(earlyResults.filter(r => r.error).map(r => [r.platform, r.error]))
 // A lane whose queue pass stopped (no result), found the site signed out or was told to rest the site
-// is not started again this run.
-const stoppedEarly = p => p in early && (!early[p] || early[p].status === 'login_needed' || Boolean(early[p].rested_until))
+// is not started again this run. One that broke with an error still gets its main pass, so the jobs
+// discovery kept for it are not lost.
+const stoppedEarly = p => p in early && !(p in earlyError) && (!early[p] || early[p].status === 'login_needed' || Boolean(early[p].rested_until))
 const results = []
 for (const wave of plan.waves || []) {
   const runs = wave.filter(p => laneOf[p] && !stoppedEarly(p)).map(platform => {
@@ -130,19 +132,22 @@ for (const wave of plan.waves || []) {
       ? (plan.companySiteDiscover !== false ? discovered.companySite || [] : [])
       : (discovered.byPlatform || {})[platform] || []
     if (platform in early && isCompanySite(platform) && !extra.length) return null
-    const again = platform in early ? { queueDone: true, ...(early[platform].browser ? { browser: early[platform].browser } : {}) } : {}
+    const again = platform in early ? { queueDone: true, ...(early[platform] && early[platform].browser ? { browser: early[platform].browser } : {}) } : {}
     return runLane(platform, extra, again, platform)
   }).filter(Boolean)
   results.push(...(await Promise.all(runs)))
 }
 // One row per platform for the record: a lane that ran a queue pass first carries it as queuePass.
-const merged = Object.keys(early).filter(p => !results.some(r => r.platform === p)).map(p => ({ platform: p, result: early[p] }))
-for (const r of results) merged.push(r.platform in early ? { ...r, queuePass: early[r.platform] } : r)
+const merged = earlyResults.filter(e => !results.some(r => r.platform === e.platform))
+for (const r of results) {
+  const e = earlyResults.find(x => x.platform === r.platform)
+  merged.push(e ? { ...r, queuePass: e.error ? { error: e.error } : e.result } : r)
+}
 
 phase('Record')
 const report = await agent([
   RULES,
-  'You are the orchestrator for the post-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do step 6 and 6b of "Parallel lanes" and steps 7 and 8 of "Every run" with the lane results below: drive-organizer once, sheet-tracker once, sign-up codes through gmail-handler, the runs doc (mode from the lanes\' real start and finish times, runner "workflow", companySites from the discovery counts), and lessons through the memory gate. A lane whose result is null stopped or failed: record it as failed with "lane stopped" and do not rerun it. A result with queuePass is one platform that ran twice (its queue links first, then the rest): record one lanes row with startedAt and finishedAt from the result\'s own pass and seconds as the two passes\' durations added together, so the gap between them is not counted as a lane running. Do step 6c (untaken queue links get result, waitReason and lastRunId) before step 7 writes the runs doc.',
+  'You are the orchestrator for the post-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do step 6 and 6b of "Parallel lanes" and steps 7 and 8 of "Every run" with the lane results below: drive-organizer once, sheet-tracker once, sign-up codes through gmail-handler, the runs doc (mode from the lanes\' real start and finish times, runner "workflow", companySites from the discovery counts), and lessons through the memory gate. A lane whose result is null stopped or failed: record it as failed with its error as the note when it has one (otherwise "lane stopped") and do not rerun it. A result with queuePass is one platform that ran twice (its queue links first, then the rest): record one lanes row with startedAt and finishedAt from the result\'s own pass seconds as the two passes\' durations added together, so the gap between them is not counted as a lane running, and queuePassStartedAt and queuePassFinishedAt from queuePass, so the run check sees when each pass ran. Do step 6c (untaken queue links get result, waitReason and lastRunId) before step 7 writes the runs doc.',
   `runId: ${plan.runId}`,
   `Lane results (JSON): ${JSON.stringify(merged)}`,
   `Discovery counts (JSON): ${JSON.stringify({ searched: discovered.searched || 0, found: discovered.found || 0, review: discovered.review || 0 })}`,

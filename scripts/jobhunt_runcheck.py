@@ -18,6 +18,11 @@ DONE = {"done", "failed", "skipped"}
 
 
 def _t(ts):
+    if isinstance(ts, (int, float)) and not isinstance(ts, bool):  # epoch seconds or milliseconds
+        try:
+            return datetime.fromtimestamp(ts / 1000 if ts > 1e11 else ts, tz=timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
     try:
         d = datetime.fromisoformat(str(ts or "").replace("Z", "+00:00"))
         return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
@@ -30,7 +35,9 @@ def _f(fid, sev, msg, who="claude", fix=""):
 
 
 def _overlap(lanes):
-    spans = sorted((a, b) for a, b in ((_t(x.get("startedAt")), _t(x.get("finishedAt"))) for x in lanes) if a and b)
+    pairs = [(x.get("startedAt"), x.get("finishedAt")) for x in lanes]
+    pairs += [(x.get("queuePassStartedAt"), x.get("queuePassFinishedAt")) for x in lanes]  # a lane's earlier queue pass
+    spans = sorted((a, b) for a, b in ((_t(s), _t(f)) for s, f in pairs) if a and b)
     return any(spans[i][1] > spans[i + 1][0] for i in range(len(spans) - 1))
 
 

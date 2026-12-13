@@ -176,6 +176,11 @@ class QueueItem(Strict):
         """An unreadable addedAt sorts last instead of stopping the whole plan."""
         if v is None or isinstance(v, datetime):
             return v
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            try:
+                return datetime.fromtimestamp(v / 1000 if v > 1e11 else v, tz=timezone.utc)
+            except (OverflowError, OSError, ValueError):
+                return None
         try:
             d = datetime.fromisoformat(str(v).strip().replace("Z", "+00:00"))
         except ValueError:
@@ -236,10 +241,15 @@ def _host(url: str) -> str:
         return ""
     h = h.rstrip(".")
     if not h.isascii():
+        # Python's idna codec folds some letters (ß to ss) that browsers keep, so a host it changes
+        # could open a different site than the one it names; refuse those.
         try:
-            h = h.encode("idna").decode("ascii")
+            ace = h.encode("idna").decode("ascii")
+            if ace.encode("ascii").decode("idna") != h.lower():
+                return ""
         except UnicodeError:
             return ""
+        h = ace
     if not _HOST_CHARS.match(h):
         return ""
     return h[4:] if h.startswith("www.") else h
@@ -280,28 +290,37 @@ def _own_domain(h: str) -> str:
     return _registered(h)
 
 
+def _hosts(p: Platform) -> list[str]:
+    return [h for h in (_host(x if "://" in x else "https://" + x) for x in p.hosts) if h]
+
+
+def _named_for(p: Platform, board: str) -> bool:
+    """A platform named for a board: its own name, or the name with a suffix (Naukri.com, Indeed India),
+    as long as none of its hosts point somewhere else."""
+    key, name = _name_key(board), _name_key(p.name)
+    if name != key and not (len(key) >= 4 and name.startswith(key)):
+        return False
+    return name == key or not _hosts(p) or any(_board(h) == board for h in _hosts(p))
+
+
 def _owner(host: str, platforms: list[Platform]) -> Platform | None:
     """The saved platform a link's host belongs to.
 
-    1. A known job board belongs to the platform named for it, or whose hosts are on that board.
-       Its links never go to another platform, even one whose sign-in page sits on the board.
+    1. A known job board belongs to the platform named for it, or else to one whose hosts are all on that
+       board. A platform with only its sign-in page on the board never takes the board's links.
     2. Any other host belongs to a platform with a host on the same registered domain
        (app.turing.com covers jobs.turing.com). Shared search, sign-in and ATS hosts never count,
        and on a hosting domain such as github.io a platform owns only its own subdomain.
     A platform saved without hosts never claims a link by its name: a name cannot tell turing.com
     from turing.xyz (see _unclaimed_namesake).
     """
-    def hosts(p: Platform) -> list[str]:
-        return [h for h in (_host(x if "://" in x else "https://" + x) for x in p.hosts) if h]
-
     board = _board(host)
     if board:
-        key = _name_key(board)
-        named = [p for p in platforms if _name_key(p.name) == key or (len(key) >= 4 and _name_key(p.name).startswith(key))]
-        on_board = [p for p in platforms if any(_board(h) == board for h in hosts(p))]
+        named = [p for p in platforms if _named_for(p, board)]
+        on_board = [p for p in platforms if _hosts(p) and all(_board(h) == board for h in _hosts(p))]
         return (named or on_board or [None])[0]
     for p in platforms:
-        for h in hosts(p):
+        for h in _hosts(p):
             if _shared(h) or _board(h):
                 continue
             own = _own_domain(h)
@@ -317,7 +336,8 @@ def _unclaimed_namesake(host: str, platforms: list[Platform]) -> Platform | None
         return None
     label = _site_label(host)
     for p in platforms:
-        if not p.hosts and label and _name_key(p.name) == label and label not in _BOARD_KEYS:
+        usable = [h for h in _hosts(p) if not _shared(h) and not _board(h)]
+        if not usable and label and _name_key(p.name) == label and label not in _BOARD_KEYS:
             return p
     return None
 
@@ -330,11 +350,14 @@ def _route_queue(i: PlanInput, lanes: list[str]) -> tuple[dict[str, list[QueueIt
         if not host:
             misses.append(QueueMiss(id=q.id, url=q.url or "", reason="not_a_link"))
             continue
-        owner = _owner(host, i.platforms)
+        board = _board(host)
+        if board and not any(_named_for(p, board) for p in i.platforms) and any(_named_for(p, board) for p in i.other_platforms):
+            owner = None
+        else:
+            owner = _owner(host, i.platforms)
         if owner is None:
-            off = _owner(host, i.other_platforms)
-            board = _board(host)
-            namesake = _unclaimed_namesake(host, i.platforms + i.other_platforms) if board is None else None
+            off = _owner(host, i.other_platforms) or (_unclaimed_namesake(host, i.other_platforms) if board is None else None)
+            namesake = _unclaimed_namesake(host, i.platforms) if board is None else None
             if off is not None:
                 misses.append(QueueMiss(id=q.id, url=q.url or "", reason="disabled", platform=off.name))
             elif board is not None:
@@ -396,7 +419,7 @@ def plan(i: PlanInput) -> Plan:
         lanes = sorted((x for x in lanes if x in routed), key=lambda x: (oldest[x], lanes.index(x))) + [x for x in lanes if x not in routed]
         notes.append(f"queue first: {sum(len(v) for v in routed.values())} user link(s) routed; their lanes start in the first waves and apply them before any search")
     if misses:
-        notes.append(f"{len(misses)} queue link(s) cannot run this run (platform signed out or turned off, a board that is not saved, or not a link): never claim them; leave them pending, merge result and lastRunId, and report them")
+        notes.append(f"{len(misses)} queue link(s) cannot run this run (platform signed out or turned off, a board that is not saved, a saved platform with no site link, or not a link): never claim them; leave them pending, merge waitReason, result and lastRunId, and report them")
     waves = [lanes[k:k + i.max_parallel] for k in range(0, len(lanes), i.max_parallel)]
     if explore:
         notes.append("exploring is on: sources are read-only until the user approves a new platform or account")

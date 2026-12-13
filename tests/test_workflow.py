@@ -325,3 +325,37 @@ def test_international_host_and_space_in_query_are_job_links():
     p = plan(PlanInput(platforms=[Platform(name="linkedin", hosts=["linkedin.com"])], company_site_hunt=False,
                        queue=[_q("q1", "https://karriere.m\u00fcller.de/jobs/7", 10), _q("q2", "https://acme.com/jobs?q=ai engineer", 11)]))
     assert p.queue_lanes == {"Company site": ["q1", "q2"]} and not p.queue_unrouted
+
+
+def test_idna_letters_that_python_folds_are_not_links():
+    p = plan(PlanInput(platforms=[Platform(name="Glassdoor", hosts=["glassdoor.com"])], company_site_hunt=False,
+                       queue=[_q("q1", "https://www.gla\u00dfdoor.com/job/1", 10)]))
+    assert [(m.id, m.reason) for m in p.queue_unrouted] == [("q1", "not_a_link")]
+
+
+def test_sign_in_page_on_a_board_does_not_take_its_links():
+    wellfound = Platform(name="Wellfound", hosts=["wellfound.com", "https://www.linkedin.com/oauth/v2"])
+    p = plan(PlanInput(platforms=[wellfound], other_platforms=[Platform(name="LinkedIn", hosts=["linkedin.com"])],
+                       queue=[_q("q1", "https://www.linkedin.com/jobs/view/9", 10)]))
+    assert [(m.id, m.reason, m.platform) for m in p.queue_unrouted] == [("q1", "disabled", "LinkedIn")]
+    p = plan(PlanInput(platforms=[wellfound], queue=[_q("q1", "https://www.linkedin.com/jobs/view/9", 10)]))
+    assert [(m.id, m.reason) for m in p.queue_unrouted] == [("q1", "board_not_saved")]
+    p = plan(PlanInput(platforms=[Platform(name="Dicetek Careers", hosts=["dicetek.com"]), Platform(name="US Tech Jobs", hosts=["dice.com"])],
+                       queue=[_q("q1", "https://www.dice.com/job-detail/1", 10)]))
+    assert p.queue_lanes == {"US Tech Jobs": ["q1"]}
+
+
+def test_namesake_with_only_a_sign_in_host_waits_and_turned_off_namesake_says_disabled():
+    p = plan(PlanInput(platforms=[Platform(name="Turing", hosts=["https://accounts.google.com/o/oauth2"])], company_site_hunt=False,
+                       queue=[_q("q1", "https://developers.turing.com/job/123", 10)]))
+    assert [(m.id, m.reason) for m in p.queue_unrouted] == [("q1", "missing_hosts")]
+    p = plan(PlanInput(platforms=[Platform(name="linkedin", hosts=["linkedin.com"])], other_platforms=[Platform(name="Turing")],
+                       company_site_hunt=False, queue=[_q("q1", "https://turing.com/jobs/1", 10)]))
+    assert [(m.id, m.reason, m.platform) for m in p.queue_unrouted] == [("q1", "disabled", "Turing")]
+
+
+def test_epoch_added_time_keeps_its_order():
+    p = plan(PlanInput(platforms=[Platform(name="linkedin", hosts=["linkedin.com"])],
+                       queue=[_q("q1", "https://www.linkedin.com/jobs/view/1", 12),
+                              {"id": "q2", "url": "https://www.linkedin.com/jobs/view/2", "addedAt": 1765238400000}]))
+    assert p.queue_lanes["linkedin"] == ["q2", "q1"]
