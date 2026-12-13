@@ -4,6 +4,10 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Fixed
+
+- Catch-up runs: active hours that run past midnight, such as 21 to 2, are now understood. Before, every hour counted as outside them.
+
 ## [0.28.0] - 2026-12-13
 
 ### Added

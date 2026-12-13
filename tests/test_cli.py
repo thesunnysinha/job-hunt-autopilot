@@ -228,6 +228,10 @@ def test_catchup_detects_stopped_and_missed_runs():
     assert live["catch_up"] is False
     night = _catch({**base, "runs": [], "active_hours": [9, 21], "local_hour": 23})
     assert night["catch_up"] is False and night["missed"] is True
+    late = _catch({**base, "runs": [], "active_hours": [21, 2], "local_hour": 23})
+    assert late["catch_up"] is True
+    early = _catch({**base, "runs": [], "active_hours": [21, 2], "local_hour": 10})
+    assert early["catch_up"] is False
     off = _catch({**base, "runs": [], "enabled": False})
     assert off["catch_up"] is False
 
