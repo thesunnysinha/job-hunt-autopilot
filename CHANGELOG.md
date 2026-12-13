@@ -4,6 +4,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-13
+
 ### Added
 
 - Your turn (was Needs attention) is one list of everything that waits on you: questions to answer with how many jobs each unblocks, reply drafts to check, LinkedIn applications to submit, logins and blocked jobs.
