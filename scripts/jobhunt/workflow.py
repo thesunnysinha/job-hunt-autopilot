@@ -516,7 +516,6 @@ class HandoverInput(Strict):
     applied_keys: list[str] = Field(default_factory=list, description="company|role keys already applied anywhere")
     quick_apply_only: bool = False
     chrome_connected: bool = Field(False, description="Claude in Chrome answers in this run")
-    own_browser_upload: bool = Field(False, description="the run's own browser (Playwright MCP) starts in this run and can upload a file")
 
 
 class Handover(Strict):
@@ -540,9 +539,7 @@ def handover(i: HandoverInput) -> Handover:
     """Jobs a board lane could not finish on its own site go to the Company site lane in the same run, once each.
 
     `external_apply`: the board sent the apply to the employer's site. `upload`: the form needs a file the lane's
-    browser cannot upload; the Company site lane uploads it from the run's own browser (Playwright), or from the
-    user's Chrome only when the run's own browser cannot start. Career sites need no sign-in, and every new site
-    opened in the user's Chrome asks the user for permission, so their Chrome is the last resort."""
+    browser cannot upload; the Company site lane uploads it from the user's Chrome when it is connected."""
     out = Handover()
     seen = {_norm_url(q.url) for q in i.queue if q.status in ("pending", "in_progress", "applied")}
     applied = {k.lower() for k in i.applied_keys}
@@ -560,8 +557,8 @@ def handover(i: HandoverInput) -> Handover:
         if n in seen:
             out.skipped.append({"url": j.url, "why": "already queued"})
             continue
-        if j.reason == "upload" and not (i.own_browser_upload or i.chrome_connected):
-            out.skipped.append({"url": j.url, "why": "needs a file upload, the run's own browser did not start and Chrome is not connected: saved for you to apply"})
+        if j.reason == "upload" and not i.chrome_connected:
+            out.skipped.append({"url": j.url, "why": "needs a file upload and Chrome is not connected: saved for you to apply"})
             continue
         seen.add(n)
         qid = "h_" + re.sub(r"[^a-z0-9]+", "-", n.split("//", 1)[-1])[:80].strip("-")
@@ -569,7 +566,7 @@ def handover(i: HandoverInput) -> Handover:
             "url": j.url, "status": "pending", "addedAt": i.now.isoformat(), "origin": "board_handover",
             "fromPlatform": j.fromPlatform, "handoverReason": j.reason, "company": j.company, "title": j.role,
             "note": ("from " + (j.fromPlatform or "a job board") + (": apply on the company site" if j.reason == "external_apply" else ": needs a resume upload")),
-            **({"browser": "own" if i.own_browser_upload else "chrome"} if j.reason == "upload" else {}),
+            **({"browser": "chrome"} if j.reason == "upload" else {}),
             **({"applicationId": j.applicationId} if j.applicationId else {})}})
     out.extra_company_lane = bool(out.queue_writes)
     out.reasons.append(f"{len(out.queue_writes)} job(s) handed to the Company site lane, {len(out.skipped)} not")

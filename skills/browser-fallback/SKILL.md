@@ -6,13 +6,13 @@ user-invocable: false
 
 # Browser fallback
 
-Default order: the user's preferred browser first. Switch only when the current browser technically cannot do the step. Say in one line which tool you moved to and why.
+Default order: the user's preferred browser first. Switch only when the current browser technically cannot do the step. Say in one line which tool you moved to and why. One standing exception: the `Company site` lane applies on career sites in the plugin's Playwright browser (see "Company career sites and ATS" in `apply-job-boards`), and while it runs no other lane uses Playwright as a fallback; hand the job over instead.
 
 ## When to switch, and to what
 
 | Problem | Use |
 |---|---|
-| File upload needed (resume) | Playwright MCP (`browser_file_upload`) in the run's own browser; Claude in Chrome `file_upload` in a tab of your own only when Playwright does not start or the step needs the user's sign-in (each new site opened in the user's Chrome asks them for permission, which stalls an unattended run). Either way the file is the resume the `safety` gate allowed, downloaded from Drive with the Drive connector into the folder the session started in (`pwd` before any `cd`; not `/tmp` or `/mnt/project-files`, which Chrome cannot upload from), under 3.8 MB, and deleted after the run |
+| File upload needed (resume) | Claude in Chrome `file_upload` in a tab of your own, when connected; otherwise Playwright MCP (`browser_file_upload`). Either way the file is the resume the `safety` gate allowed, downloaded from Drive with the Drive connector into the folder the session started in (`pwd` before any `cd`; not `/tmp` or `/mnt/project-files`, which Chrome cannot upload from), under 3.8 MB, and deleted after the run |
 | New tab or popup blocked | Playwright MCP, which handles tabs |
 | Form or button silently does nothing | Chrome DevTools MCP: read console messages and network requests to find the error, then fix the input |
 | Page content not readable or selectors unclear | Chrome DevTools MCP snapshot or Playwright snapshot |

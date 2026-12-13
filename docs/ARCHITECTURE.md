@@ -52,7 +52,7 @@ flowchart LR
     A -->|rows| SH
     A -->|files| DR
     A <-->|apply| B
-    A <-->|uploads, signed-in sites| CH
+    A <-->|board uploads, signed-in sites| CH
     A <-->|only gmail-handler| GM
     A -->|read only| WEB
     H -. checks .-> A
@@ -401,5 +401,7 @@ field means changing the page, `setup-dashboard`, the skills that write it and t
 migration in `scripts/jobhunt_migrate.py`.
 
 The bundled MCP servers (`.mcp.json`) start Playwright and Chrome DevTools at pinned versions in their own browser
-profile, used by `browser-fallback` for uploads, new tabs and failing forms. Codex support lives in `codex-skills/`,
+profile. The `Company site` lane applies on career sites in the Playwright browser, so Claude in Chrome does not ask
+the user for permission on each new site during an unattended run; `browser-fallback` uses both servers for uploads,
+new tabs and failing forms elsewhere. Codex support lives in `codex-skills/`,
 `codex-hooks/` and `codex-site/` (see [CODEX.md](CODEX.md)).

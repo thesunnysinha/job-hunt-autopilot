@@ -32,12 +32,14 @@ When a check appears on a job:
 - **Where the runtime offers its own per-check allow tool** (a tool that shows the user an Allow card for one check,
   in the run's own browser): call it for that check. Only on the user's Allow, run the `safety` gate with
   `action: "complete_human_check"`, `own_browser: true` and `user_allowed_check: true`, and complete the check with the
-  page's own controls. A decline, no answer, a text-entry check or a check in the user's Chrome means park it. Each
+  page's own controls. A decline, no answer, a text-entry check, a check in the user's Chrome or a check in the
+  plugin's Playwright or DevTools browser (the allow tool does not cover them) means park it. Each
   check needs its own Allow; an earlier yes never covers a new one.
 - **Everywhere else**, the parked jobs show together on the panel's Your turn list as "N human checks wait for you",
   each with its page link and an **I cleared it** button. The run report lists them once, as one batch, with links.
 - **Resume.** The button writes `userAction: "retry"`. At the start of the next run `report-blocker` picks those up:
-  reopen the page, reuse the saved answers and finish the application under the normal gates. If a check shows again,
+  reopen the page, reuse the saved answers and finish the application under the normal gates. A `Company site` job
+  is reopened in the user's Chrome, where they cleared the check, not in the plugin's Playwright browser. If a check shows again,
   park it again; never loop.
 
 ## 4. Routes without a check
