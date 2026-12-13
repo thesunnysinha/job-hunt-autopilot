@@ -184,3 +184,32 @@ def test_confirm_counts_only_what_the_platform_shows():
                                      {"id": "f", "listingId": "8", "submittedAt": "2026-12-13T11:50:00Z"}],
                              history=[{"listingId": "8"}]))
     assert w.wait == ["e"] and [u["id"] for u in w.updates] == ["f"] and w.updates[0]["status"] == "applied"
+
+
+def _q(i, url, day):
+    return {"id": i, "url": url, "addedAt": f"2026-12-{day:02d}T00:00:00Z"}
+
+
+def test_queue_routes_by_host_and_starts_first():
+    p = plan(PlanInput(max_parallel=1, platforms=[Platform(name="linkedin", hosts=["linkedin.com"]), Platform(name="foundit"), Platform(name="hirist")],
+                       queue=[_q("q2", "https://www.hirist.tech/j/2", 11), _q("q1", "https://in.linkedin.com/jobs/view/1", 12), _q("q3", "https://www.hirist.tech/j/3", 10)]))
+    assert p.queue_lanes == {"hirist": ["q3", "q2"], "linkedin": ["q1"]}
+    assert p.lanes[:2] == ["hirist", "linkedin"] and p.waves[0] == ["hirist"] and not p.queue_unrouted
+
+
+def test_queue_company_links_get_a_lane_even_when_hunt_off_or_quick_apply_only():
+    for kw in ({"company_site_hunt": False}, {"quick_apply_only": True}):
+        p = plan(PlanInput(platforms=[Platform(name="linkedin")], queue=[_q("q1", "https://jobs.lever.co/acme/1", 10)], **kw))
+        assert p.company_site_lane and p.lanes[0] == "Company site" and p.queue_lanes == {"Company site": ["q1"]}
+
+
+def test_queue_signed_out_platform_and_bad_link_are_reported_not_dropped():
+    p = plan(PlanInput(platforms=[Platform(name="naukri", logged_in=False)], company_site_hunt=False,
+                       queue=[_q("q1", "https://www.naukri.com/job/1", 10), _q("q2", "naukri job", 11)]))
+    assert [(m.id, m.reason, m.platform) for m in p.queue_unrouted] == [("q1", "signed_out", "naukri"), ("q2", "not_a_link", None)]
+    assert p.queue_lanes == {} and "Company site" not in p.lanes
+
+
+def test_plan_without_queue_keeps_order():
+    p = plan(PlanInput(platforms=[Platform(name="a"), Platform(name="b")]))
+    assert p.lanes == ["a", "b", "Company site"] and p.queue_lanes == {}

@@ -5,7 +5,7 @@ Pure standard library, no network. The run-checker agent reads the panel, the sc
 Drive link sharing, builds one snapshot, and this script decides pass, warn or fail per check. Exit 0 for
 pass or warn, 3 for fail, 2 for invalid input.
 
-Snapshot: {now, run, platforms[], inbox[], applications[], profile, schedule, crawl, min_seconds}
+Snapshot: {now, run, platforms[], inbox[], applications[], queue[], profile, schedule, crawl, min_seconds}
 """
 from __future__ import annotations
 
@@ -169,6 +169,25 @@ def check(s: dict) -> dict:
     if dropped:
         out.append(_f("handover_used", "warn", f"{len(dropped)} board job(s) stopped at an employer site or an upload instead of going to the Company site lane, for example {dropped[0]}.", "claude",
                       "Return them in the lane's handover list (platform-runner) so the Company site lane applies in the same run."))
+    # queue first: links the user added before this run must be taken by it, or carry this run's reason for waiting
+    if status == "done":
+        waiting, left, stuck_q = [], [], []
+        for q in s.get("queue") or []:
+            if not isinstance(q, dict):
+                continue
+            added = _t(q.get("addedAt"))
+            if q.get("status") == "in_progress":
+                stuck_q.append(q)
+            elif q.get("status") == "pending" and (added is None or added < started):
+                (waiting if q.get("lastRunId") == run.get("id") and str(q.get("result") or "").strip() else left).append(q)
+        if left:
+            out.append(_f("queue_first", "fail", f"{len(left)} queued link(s) added before this run were left pending with no reason, for example {left[0].get('url') or left[0].get('id')}.", "claude",
+                          "Pass the pending queue to jobhunt_workflow.py plan, give each lane its queue_lanes items first, and write queue_unrouted items back with result and lastRunId."))
+        if stuck_q:
+            out.append(_f("queue_closed", "warn", f"{len(stuck_q)} queued link(s) are still in progress after the run ended, for example {stuck_q[0].get('url') or stuck_q[0].get('id')}.", "claude",
+                          "Run jobhunt_workflow.py recover at the start of the next run; it puts them back to pending."))
+        if waiting:
+            actions.append(f"{len(waiting)} queued link(s) are waiting on you: " + "; ".join(str(q.get("result"))[:60] for q in waiting[:4]))
     subs = [a for a in s.get("applications") or [] if a.get("status") == "to_submit"]
     if subs:
         actions.append(f"Submit {len(subs)} LinkedIn application(s) that are filled and saved: open each from Your turn and press Submit.")

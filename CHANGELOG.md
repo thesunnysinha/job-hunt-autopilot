@@ -4,6 +4,13 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-13
+
+### Fixed
+- Job queue links are now routed by code, not left to judgment. `jobhunt_workflow.py plan` takes the pending queue and returns `queue_lanes` (each link to the lane its host belongs to, oldest first) and `queue_unrouted`. Lanes that hold your links start in the first waves, so a scheduled run that stops early or runs out of time still does your links first.
+- A queued link on a site that is not a saved platform no longer waits forever when the company-site hunt is off or quick apply only is on: the plan adds a Company site lane for it.
+- A queued link whose platform is signed out stays pending with a reason ("Sign in to ...") instead of being silently skipped, and the end-of-run check fails a run that leaves an older link pending with no reason (`queue_first`) and warns on links left in progress.
+
 ## [0.42.1] - 2026-12-13
 
 ### Changed

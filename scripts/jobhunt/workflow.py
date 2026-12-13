@@ -134,6 +134,24 @@ class Platform(Strict):
     name: str
     needs_browser: bool = True
     logged_in: bool = True
+    hosts: list[str] = Field(default_factory=list, description="site hosts of this platform (from its searchUrl and loginUrl), so queue links route to it")
+
+
+class QueueItem(Strict):
+    """One pending panel queue doc; the plan routes it to a lane by its link's host."""
+
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    id: str
+    url: str
+    addedAt: datetime | None = None
+
+
+class QueueMiss(Strict):
+    id: str
+    url: str
+    reason: str = Field(..., description="signed_out (its platform has no lane this run) or not_a_link")
+    platform: str | None = None
 
 
 class PlanInput(Strict):
@@ -146,6 +164,7 @@ class PlanInput(Strict):
     company_site_hunt: bool = Field(True, description="profile companySiteHunt (unset means on): every run searches the web, Google Jobs and company career pages and applies in a Company site lane, whether or not keep_exploring is on")
     budget_minutes: int = Field(0, ge=0, le=720, description="total minutes for one run; 0 means no limit")
     explore_percent: int = Field(30, ge=0, le=100, description="share of the budget spent exploring when exploring is on")
+    queue: list[QueueItem] = Field(default_factory=list, description="pending panel queue docs (user-added links); routed to lanes and started first")
 
 
 class Plan(Strict):
@@ -160,6 +179,49 @@ class Plan(Strict):
     apply_minutes: int = Field(0, description="minutes for the platform lanes; 0 means no limit")
     explore_minutes: int = Field(0, description="minutes for exploration; 0 means no limit")
     company_site_lane: bool = Field(False, description="a Company site lane applies on company career sites and ATS forms this run")
+    queue_lanes: dict[str, list[str]] = Field(default_factory=dict, description="lane name to the queue ids it applies first, oldest first")
+    queue_unrouted: list[QueueMiss] = Field(default_factory=list, description="queue links no lane can take this run; leave them pending and record why")
+
+
+def _host(url: str) -> str:
+    m = re.match(r"^\s*https?://([^/?#:@\s]+)", url or "", re.I)
+    h = m.group(1).lower().rstrip(".") if m else ""
+    return h[4:] if h.startswith("www.") else h
+
+
+def _owner(host: str, platforms: list[Platform]) -> Platform | None:
+    """The saved platform a link's host belongs to: its hosts first, then its name as one label of the host."""
+    for p in platforms:
+        for h in p.hosts:
+            h = _host(h if "://" in h else "https://" + h)
+            if h and (host == h or host.endswith("." + h)):
+                return p
+    for p in platforms:
+        key = re.sub(r"[^a-z0-9]", "", p.name.lower())
+        if key and key in host.split("."):
+            return p
+    return None
+
+
+def _route_queue(i: PlanInput, lanes: list[str]) -> tuple[dict[str, list[QueueItem]], list[QueueMiss]]:
+    routed: dict[str, list[QueueItem]] = {}
+    misses: list[QueueMiss] = []
+    for q in i.queue:
+        host = _host(q.url)
+        if not host:
+            misses.append(QueueMiss(id=q.id, url=q.url, reason="not_a_link"))
+            continue
+        owner = _owner(host, i.platforms)
+        if owner is None:
+            routed.setdefault(COMPANY_SITE_LANE, []).append(q)
+        elif owner.name in lanes:
+            routed.setdefault(owner.name, []).append(q)
+        else:
+            misses.append(QueueMiss(id=q.id, url=q.url, reason="signed_out", platform=owner.name))
+    far = datetime.max.replace(tzinfo=timezone.utc)
+    for items in routed.values():
+        items.sort(key=lambda q: _utc(q.addedAt) if q.addedAt else far)
+    return routed, misses
 
 
 def plan(i: PlanInput) -> Plan:
@@ -189,6 +251,18 @@ def plan(i: PlanInput) -> Plan:
     if i.quick_apply_only and "company_sites" in explore:
         explore = [x for x in explore if x != "company_sites"]
         notes.append("quick apply only: company career pages are not explored")
+    routed, misses = _route_queue(i, lanes)
+    if COMPANY_SITE_LANE in routed and COMPANY_SITE_LANE not in lanes:
+        lanes.append(COMPANY_SITE_LANE)
+        company_lane = True
+        notes.append("the queue has company-site links, so a Company site lane runs for them even though the company-site hunt is off or quick apply only is on (user links are exempt)")
+    if routed:
+        far = datetime.max.replace(tzinfo=timezone.utc)
+        oldest = {k: (_utc(v[0].addedAt) if v[0].addedAt else far) for k, v in routed.items()}
+        lanes = sorted((x for x in lanes if x in routed), key=lambda x: (oldest[x], lanes.index(x))) + [x for x in lanes if x not in routed]
+        notes.append(f"queue first: {sum(len(v) for v in routed.values())} user link(s) routed; their lanes start in the first waves and apply them before any search")
+    if misses:
+        notes.append(f"{len(misses)} queue link(s) cannot run this run (platform signed out or not a link): leave them pending, write result and lastRunId, and report them")
     waves = [lanes[k:k + i.max_parallel] for k in range(0, len(lanes), i.max_parallel)]
     if explore:
         notes.append("exploring is on: sources are read-only until the user approves a new platform or account")
@@ -198,7 +272,8 @@ def plan(i: PlanInput) -> Plan:
         apply_m = i.budget_minutes - explore_m
         notes.append(f"time budget {i.budget_minutes} min: {apply_m} applying, {explore_m} exploring; stop starting new jobs when a share is used")
     return Plan(serial_browser_lane=browser, explore=explore, apply_minutes=apply_m, explore_minutes=explore_m, parallel_lane=other, skipped=skipped, notes=notes, lanes=lanes,
-                max_parallel=i.max_parallel, waves=waves, company_site_lane=company_lane)
+                max_parallel=i.max_parallel, waves=waves, company_site_lane=company_lane,
+                queue_lanes={k: [q.id for q in v] for k, v in routed.items()}, queue_unrouted=misses)
 
 
 class RunRecord(Strict):

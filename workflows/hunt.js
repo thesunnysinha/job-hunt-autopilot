@@ -49,7 +49,7 @@ const planSchema = {
 phase('Prepare')
 const plan = await agent([
   RULES,
-  'You are the orchestrator for the pre-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do, in its order: the Setup section; steps 1 to 4 of "Every run, in this order" (upgrade, schedule check, stale runs, memory, the runs doc, platform-syncer and gmail-handler, mail leads, blocker replies); and steps 1 to 3 of "Parallel lanes" (plan the lanes and group the queue).',
+  'You are the orchestrator for the pre-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do, in its order: the Setup section; steps 1 to 4 of "Every run, in this order" (upgrade, schedule check, stale runs, memory, the runs doc, platform-syncer and gmail-handler, mail leads, blocker replies); and steps 1 to 3 of "Parallel lanes" (plan the lanes with the pending queue, so each lane gets its queue_lanes items first).',
   `Write the runs doc with trigger "${trigger}" and runner "workflow".`,
   'Do not start any platform-runner, job-crawler or explorer: this workflow starts them. Do not apply to anything.',
   'Return JSON: stop (true when the run must not go on, for example the schedule period ended), stopReason, runId (the runs doc id), lanes (one per planned lane: platform and the full lane input the skill describes, including its queue items), waves (lane platform names per wave, from the plan), discover (true when the plan\'s explore list is not empty), explore (the plan\'s explore list), knownUrls (links from applications, queue, leads and the tracker, so discovery skips them) and notes (anything the report must say, such as platforms skipped as signed out).',

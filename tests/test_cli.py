@@ -390,3 +390,19 @@ def test_runcheck_board_jobs_left_at_company_site_and_linkedin_to_submit():
     f = [x for x in out["findings"] if x["id"] == "handover_used"][0]
     assert f["severity"] == "warn" and "Example Co" in f["message"]
     assert any("Submit 1 LinkedIn" in a for a in out["user_actions"])
+
+
+def test_runcheck_queue_link_left_pending_fails():
+    q = [{"id": "q1", "url": "https://jobs.lever.co/acme/1", "status": "pending", "addedAt": "2026-12-12T10:00:00Z"}]
+    code, out = _check(_snap(queue=q))
+    f = [x for x in out["findings"] if x["id"] == "queue_first"][0]
+    assert code == 3 and f["for"] == "claude" and "queue_lanes" in f["fix"]
+
+
+def test_runcheck_queue_link_waiting_with_reason_or_added_later_passes():
+    s = json.loads(_snap())
+    rid = s["run"]["id"]
+    q = [{"id": "q1", "url": "https://www.naukri.com/job/1", "status": "pending", "addedAt": "2026-12-12T10:00:00Z", "lastRunId": rid, "result": "Sign in to Naukri"},
+         {"id": "q2", "url": "https://x.example.com/j", "status": "pending", "addedAt": "2026-12-13T04:30:00Z"}]
+    code, out = _check(_snap(queue=q))
+    assert code == 0 and out["status"] == "pass" and any("Sign in to Naukri" in a for a in out["user_actions"]), out
