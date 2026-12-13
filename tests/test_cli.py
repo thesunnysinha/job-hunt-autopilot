@@ -380,3 +380,13 @@ def test_runcheck_answer_blocks_need_a_pending_answer_and_a_retry():
     apps[0]["waitingOn"] = ["visa"]
     code, out = _check(_snap(applications=apps, answers=answers + [{"id": "visa", "pending": True, "answer": "", "jobs": ["x"]}]))
     assert "answers_recorded" not in {f["id"] for f in out["findings"]}
+
+
+def test_runcheck_board_jobs_left_at_company_site_and_linkedin_to_submit():
+    apps = [{"id": "a1", "company": "Example Co", "role": "AI Engineer", "platform": "naukri", "status": "blocked", "runId": "r1",
+             "reason": "Apply on company site link was not followed", "blockedKind": "external", "nextStep": "x", "blockedUrl": "https://example.com/1"},
+            {"id": "a2", "company": "Li Co", "role": "AI Engineer", "platform": "linkedin", "status": "to_submit", "runId": "r1"}]
+    code, out = _check(_snap(applications=apps))
+    f = [x for x in out["findings"] if x["id"] == "handover_used"][0]
+    assert f["severity"] == "warn" and "Example Co" in f["message"]
+    assert any("Submit 1 LinkedIn" in a for a in out["user_actions"])

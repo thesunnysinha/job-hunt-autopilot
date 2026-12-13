@@ -357,3 +357,10 @@ def test_answers_show_where_they_came_from_and_how_many_jobs_wait():
     html = HTML
     for s in ('FOUND_IN={resume:"from your resume",linkedin:"from your LinkedIn"}', "jobs wait", "function ansInput(r)", "Pick your answer"):
         assert s in html, s
+
+
+def test_your_turn_lists_questions_drafts_and_linkedin_submits():
+    for s in ('["attention","Your turn"]', 'to_submit:"filled, you submit"', '"I submitted it"', 'goTo("answers")},"Answer")',
+              '["linkedinSubmit","LinkedIn Easy Apply: who presses Submit",["you","claude"]]', '!(a.status==="blocked"&&(a.waitingOn||[]).length)'):
+        assert s in HTML, s
+    assert "Needs attention" not in HTML

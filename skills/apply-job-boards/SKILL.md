@@ -26,7 +26,7 @@ Skip this section entirely when profile `quickApplyOnly` is true (unless the job
 
 The built-in browser blocks new tabs. Instead load, in the same tab:
 `https://www.naukri.com/cloudgateway-apply/apply-services/v0/apply/saveCompanyApply?id=&file=<naukriJobId>&logstr=jdrestapi`
-This lands on the employer page. First run the `link-validator` agent on the redirect chain; only `genuine` or `third_party` may continue, anything else is skipped with the reason. Then complete the form by "Company career sites and ATS" below. Fill inputs with the native value setter plus `input`, `change` and `blur` events. Phone fields with a country selector need a real click on the selector, then pick the country. If blocked, hand off to the user with the link and exactly what is needed.
+In a board lane (parallel run), do not follow the redirect yourself: return the employer link in the lane's `handover` with `reason: "external_apply"` (see `platform-runner`), so the Company site lane applies there in the same run. In a sequential run, or in the Company site lane, carry on here. This lands on the employer page. First run the `link-validator` agent on the redirect chain; only `genuine` or `third_party` may continue, anything else is skipped with the reason. Then complete the form by "Company career sites and ATS" below. Fill inputs with the native value setter plus `input`, `change` and `blur` events. Phone fields with a country selector need a real click on the selector, then pick the country. If blocked, hand off to the user with the link and exactly what is needed.
 
 ## Company career sites and ATS
 

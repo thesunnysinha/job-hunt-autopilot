@@ -4,6 +4,15 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+
+- Your turn (was Needs attention) is one list of everything that waits on you: questions to answer with how many jobs each unblocks, reply drafts to check, LinkedIn applications to submit, logins and blocked jobs.
+- New setting "LinkedIn Easy Apply: who presses Submit", default you. The hunt fills every step, saves the application on LinkedIn and lists it for you; it marks it applied once LinkedIn shows Applied, or when you press I submitted it.
+
+### Fixed
+
+- Board jobs whose Apply button goes to the company site, or whose form needs a resume upload, are handed to the Company site lane in the same run instead of being left blocked. Uploads use your own Chrome when it is connected. The run check flags any that were still left behind.
+
 ## [0.38.0] - 2026-12-13
 
 ### Added

@@ -21,10 +21,13 @@ Open a search URL per target keyword:
 4. Additional questions: answer only from the profile and saved answers, and run the `answer` gate from `job-gates` for each one. A deny means skip the job or ask the user; never type a denied answer.
    - Numeric fields take numbers only ("12.5", not "12.5 LPA"). Click elsewhere to clear stale "Invalid input".
    - Radio questions: pick the profile answer. Check pre-selected radios; LinkedIn prefills from old answers and they can be wrong (for example "start immediately").
-   - Years of experience: use the profile's per-skill years, never above total experience.
+   - Years of experience: use the per-skill years from the answer bank (`jobhunt_answers.py match`, which also reads what the resume and LinkedIn state). Years the user stated for a skill are their word even above total experience; anything else never goes above it.
    - If the profile has `unknown` for a required field, do not invent. Phrase around it honestly if free text, or answer the conservative option, and record it as an estimate in the report. If the answer would be a lie either way, skip the job.
-5. Review page: untick "Follow company" unless the user wants follows. Submit application. Confirm "Your application was sent", then dismiss.
-6. Never apply when the form asks for a password, payment, an essay on a topic outside the profile, or when a CAPTCHA appears. Skip and list it.
+5. Review page: untick "Follow company" unless the user wants follows. Then, by profile `linkedinSubmit`:
+   - `you` (the default when unset): do not press Submit. Close the modal with its X and choose **Save** when LinkedIn asks "Save this application?", so every answer stays filled. Write the application with `status: "to_submit"`, `link` (the job page), `filledAt`, the answers given, and `nextStep` "Open the job on LinkedIn, press Easy Apply (your answers are saved), check and press Submit". It shows in the panel's Your turn list for the user to submit. Never press Submit in this mode, and never count it as applied.
+   - `claude`: run the `safety` gate for `submit_application`, press Submit once, confirm "Your application was sent", then dismiss.
+6. Submitted by the user: at the start of every LinkedIn lane, open each `to_submit` application's job page. If LinkedIn shows "Applied" (with a date), set `status: "applied"`, `confirmation: "submitted by you on LinkedIn"`, `submittedBy: "user"`, `verified: true`. If the posting says it no longer accepts applications, set `skipped` with "posting closed". Otherwise leave it.
+7. Never apply when the form asks for a password, payment, an essay on a topic outside the profile, or when a CAPTCHA appears. Skip and list it.
 
 ## Avoid
 
@@ -32,4 +35,4 @@ Skip postings that route to unknown third-party forms asking for dates the profi
 
 ## Report
 
-After each batch, send a short report: every application (company, role, location), every screening answer given, which answers were estimates, and what was skipped or blocked. No em dashes, concise, plain language.
+After each batch, send a short report: every application (company, role, location), the jobs filled and saved for the user to submit (with links), every screening answer given, which answers were estimates, and what was skipped or blocked. No em dashes, concise, plain language.

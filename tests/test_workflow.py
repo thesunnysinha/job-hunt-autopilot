@@ -108,3 +108,24 @@ def test_record_failure_never_unapplies():
     assert r.stage == Stage.DONE and "applied" in r.reasons[0]
     assert not advance(T(Stage.RECORD), Evidence(sheet_required=True)).ok
     assert advance(T(Stage.RECORD), Evidence(sheet_required=True, sheet_logged=True)).stage == Stage.DONE
+
+
+def test_board_redirects_and_upload_blocks_go_to_the_company_site_lane_once():
+    from jobhunt.workflow import HandoverInput, handover
+    jobs = [
+        {"url": "https://careers.example.com/jobs/1?utm_source=naukri", "company": "Example", "role": "AI Engineer", "fromPlatform": "naukri"},
+        {"url": "https://careers.example.com/jobs/1", "company": "Example", "role": "AI Engineer", "fromPlatform": "foundit"},
+        {"url": "https://boards.greenhouse.io/acme/jobs/9?gh_jid=9", "company": "Acme", "role": "ML Engineer", "fromPlatform": "naukri", "reason": "upload"},
+        {"url": "https://jobs.example.org/2", "company": "Done Co", "role": "GenAI Engineer"},
+        {"url": "http://insecure.example.com/3"},
+    ]
+    out = handover(HandoverInput(now="2026-12-13T20:00:00Z", jobs=jobs, applied_keys=["done co|genai engineer"], chrome_connected=True))
+    urls = [w["doc"]["url"] for w in out.queue_writes]
+    assert urls == ["https://careers.example.com/jobs/1?utm_source=naukri", "https://boards.greenhouse.io/acme/jobs/9?gh_jid=9"]
+    assert out.queue_writes[1]["doc"]["browser"] == "chrome" and out.queue_writes[0]["doc"]["origin"] == "board_handover"
+    assert out.extra_company_lane is True
+    assert [s["why"] for s in out.skipped] == ["already queued", "already applied", "not an https link"]
+    no_chrome = handover(HandoverInput(now="2026-12-13T20:00:00Z", jobs=jobs[2:3]))
+    assert no_chrome.queue_writes == [] and "Chrome is not connected" in no_chrome.skipped[0]["why"]
+    quick = handover(HandoverInput(now="2026-12-13T20:00:00Z", jobs=jobs[:1], quick_apply_only=True))
+    assert quick.queue_writes == [] and quick.extra_company_lane is False

@@ -11,4 +11,4 @@ Read `docs/CODEX-WORKFLOW.md`. Work from the trusted local checkout with the gua
 - Scheduled hunt: read the Site schedule before opening a browser. Stop when disabled or past its end date. Use live mode only when the owner selected it for this schedule and the invocation is from the verified local Codex task. Use a dry run for other scheduled or ambiguous requests.
 - Pilot, preview, or discovery: use `job-hunt-pilot`. This prepares at most one match, with no submission or outbound communication.
 
-Start and finish a Site run record. Record the boards checked, confirmed applications, blockers, estimated answers, and missing connections. Give the user the panel's Needs attention view for handoffs.
+Start and finish a Site run record. Record the boards checked, confirmed applications, blockers, estimated answers, and missing connections. Give the user the panel's Your turn view for handoffs.

@@ -65,7 +65,7 @@ The [latest release](https://github.com/thesunnysinha/job-hunt-autopilot/release
 
 ## Control panel tabs
 
-- Needs attention: platforms needing login, failed platforms, blocked or failed jobs, with Mark logged in and Mark resolved buttons
+- Your turn: one list of everything that waits on you: questions to answer (with how many jobs each unblocks), reply drafts to check, LinkedIn applications filled and saved for you to submit, platforms needing login, and blocked or failed jobs, with Mark logged in, I submitted it and Mark resolved buttons
 - Platform sync: matrix of what is in sync on each site, with the manual steps listed
 - Insights: a per-site scorecard (success rate, minutes per application, top block reason) and where replies come from, by site, source and fit score
 - Accounts: company-site accounts Claude helped prepare, never with passwords

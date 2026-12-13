@@ -12,7 +12,7 @@ Default order: the user's preferred browser first. Switch only when the current 
 
 | Problem | Use |
 |---|---|
-| File upload needed (resume) | Playwright MCP (`browser_file_upload`), with a file the user named |
+| File upload needed (resume) | Claude in Chrome `file_upload` in a tab of your own, when connected; otherwise Playwright MCP (`browser_file_upload`). Either way the file is the resume the `safety` gate allowed, downloaded from Drive with the Drive connector into the folder the session started in (`pwd` before any `cd`; not `/tmp` or `/mnt/project-files`, which Chrome cannot upload from), under 3.8 MB, and deleted after the run |
 | New tab or popup blocked | Playwright MCP, which handles tabs |
 | Form or button silently does nothing | Chrome DevTools MCP: read console messages and network requests to find the error, then fix the input |
 | Page content not readable or selectors unclear | Chrome DevTools MCP snapshot or Playwright snapshot |

@@ -59,4 +59,4 @@ After each job, write one `applications/{id}` document: company, role, platform,
 
 ## Report
 
-End with a short report: applications sent per platform (company sites as their own line), platforms needing login or failed, blocked jobs with exactly what the user must do, and answers flagged as estimates. Point the user to the control panel's "Needs attention" tab. No em dashes.
+End with a short report: applications sent per platform (company sites as their own line), platforms needing login or failed, blocked jobs with exactly what the user must do, and answers flagged as estimates. Point the user to the control panel's "Your turn" tab. No em dashes.

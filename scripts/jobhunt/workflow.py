@@ -6,8 +6,10 @@ skipped. The CLI lives in cli.py.
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 from enum import Enum
+from typing import Literal
 
 from pydantic import ConfigDict, Field
 
@@ -458,4 +460,83 @@ def recover(i: RecoverInput) -> Recovery:
         out.reasons.append(f"{len(out.queue_updates)} queue link(s) left in progress were reset")
     if not out.reasons:
         out.reasons.append("nothing to recover")
+    return out
+
+
+class HandoverJob(Strict):
+    url: str
+    company: str = ""
+    role: str = ""
+    fromPlatform: str = ""
+    reason: Literal["external_apply", "upload"] = "external_apply"
+    applicationId: str = ""
+
+
+class QueueRef(Strict):
+    id: str
+    url: str
+    status: str = "pending"
+
+
+class HandoverInput(Strict):
+    now: datetime
+    jobs: list[HandoverJob]
+    queue: list[QueueRef] = Field(default_factory=list)
+    applied_keys: list[str] = Field(default_factory=list, description="company|role keys already applied anywhere")
+    quick_apply_only: bool = False
+    chrome_connected: bool = Field(False, description="Claude in Chrome answers in this run")
+
+
+class Handover(Strict):
+    queue_writes: list[dict] = Field(default_factory=list)
+    skipped: list[dict] = Field(default_factory=list)
+    extra_company_lane: bool = False
+    reasons: list[str] = Field(default_factory=list)
+
+
+def _norm_url(u: str) -> str:
+    u = u.strip()
+    u = re.sub(r"[?#].*$", "", u) if not re.search(r"[?&](gh_jid|jobId|job_id|jid|id)=", u) else re.sub(r"#.*$", "", u)
+    return u.rstrip("/").lower()
+
+
+def _key(company: str, role: str) -> str:
+    return (re.sub(r"\s+", " ", company.strip().lower()) + "|" + re.sub(r"\s+", " ", role.strip().lower())).strip("|")
+
+
+def handover(i: HandoverInput) -> Handover:
+    """Jobs a board lane could not finish on its own site go to the Company site lane in the same run, once each.
+
+    `external_apply`: the board sent the apply to the employer's site. `upload`: the form needs a file the lane's
+    browser cannot upload; the Company site lane uploads it from the user's Chrome when it is connected."""
+    out = Handover()
+    seen = {_norm_url(q.url) for q in i.queue if q.status in ("pending", "in_progress", "applied")}
+    applied = {k.lower() for k in i.applied_keys}
+    for j in i.jobs:
+        if not j.url.startswith("https://"):
+            out.skipped.append({"url": j.url, "why": "not an https link"})
+            continue
+        if i.quick_apply_only:
+            out.skipped.append({"url": j.url, "why": "quick apply only is on: saved for you to apply"})
+            continue
+        if j.company and j.role and _key(j.company, j.role) in applied:
+            out.skipped.append({"url": j.url, "why": "already applied"})
+            continue
+        n = _norm_url(j.url)
+        if n in seen:
+            out.skipped.append({"url": j.url, "why": "already queued"})
+            continue
+        if j.reason == "upload" and not i.chrome_connected:
+            out.skipped.append({"url": j.url, "why": "needs a file upload and Chrome is not connected: saved for you to apply"})
+            continue
+        seen.add(n)
+        qid = "h_" + re.sub(r"[^a-z0-9]+", "-", n.split("//", 1)[-1])[:80].strip("-")
+        out.queue_writes.append({"id": qid, "doc": {
+            "url": j.url, "status": "pending", "addedAt": i.now.isoformat(), "origin": "board_handover",
+            "fromPlatform": j.fromPlatform, "handoverReason": j.reason, "company": j.company, "title": j.role,
+            "note": ("from " + (j.fromPlatform or "a job board") + (": apply on the company site" if j.reason == "external_apply" else ": needs a resume upload")),
+            **({"browser": "chrome"} if j.reason == "upload" else {}),
+            **({"applicationId": j.applicationId} if j.applicationId else {})}})
+    out.extra_company_lane = bool(out.queue_writes)
+    out.reasons.append(f"{len(out.queue_writes)} job(s) handed to the Company site lane, {len(out.skipped)} not")
     return out

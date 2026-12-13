@@ -161,6 +161,18 @@ def check(s: dict) -> dict:
         out.append(_f("answers_retried", "warn", f"{len(stuck)} job(s) have every answer they waited on but were not retried, for example {stuck[0]}.", "claude",
                       "Run jobhunt_answers.py ready at the start of the run and queue its retry list."))
 
+    # board jobs that went to an employer site must be handed to the Company site lane, not left blocked
+    ext = re.compile(r"\b(company site|company's site|external (?:site|link|apply)|apply on (?:the )?company|redirect(?:s|ed)? to)\b", re.I)
+    dropped = [a.get("company") or a.get("id") for a in s.get("applications") or []
+               if a.get("runId") == run.get("id") and a.get("status") in ("blocked", "failed") and a.get("platform") not in ("Company site", "company_site")
+               and (a.get("blockedKind") in ("external", "upload") or (a.get("blockedKind") in (None, "", "other") and ext.search(str(a.get("reason") or ""))))]
+    if dropped:
+        out.append(_f("handover_used", "warn", f"{len(dropped)} board job(s) stopped at an employer site or an upload instead of going to the Company site lane, for example {dropped[0]}.", "claude",
+                      "Return them in the lane's handover list (platform-runner) so the Company site lane applies in the same run."))
+    subs = [a for a in s.get("applications") or [] if a.get("status") == "to_submit"]
+    if subs:
+        actions.append(f"Submit {len(subs)} LinkedIn application(s) that are filled and saved: open each from Your turn and press Submit.")
+
     # exploring
     if prof.get("keepExploring") and prof.get("exploreWebCrawler"):
         c = _t((s.get("crawl") or {}).get("lastRunAt"))
