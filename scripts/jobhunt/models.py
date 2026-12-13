@@ -21,6 +21,7 @@ class Profile(Strict):
     max_exp_gap: float = Field(default=2.0, ge=0)
     facts: dict[str, str] = Field(default_factory=dict, description="stated facts and preferences, e.g. linkedin, website, office_5_days")
     avoid_ats: list[str] = Field(default_factory=list, description="applicant tracking systems to skip, e.g. PyjamaHR")
+    year_rounding: Literal["exact", "nearest", "up", "down"] = Field(default="exact", description="how to answer a whole-number years field when the real value has decimals: exact means ask the user once")
     quick_apply_only: bool = Field(default=False, description="apply only through the platform's own quick, easy or one-click apply; never on a company site or another site")
 
 

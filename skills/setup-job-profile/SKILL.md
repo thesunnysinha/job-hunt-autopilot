@@ -21,6 +21,7 @@ Save the interview result to the Job Hunt Control Panel database as `profile/mai
    - Work authorization, willingness to relocate, hybrid/on-site comfort
    - Resume file name to use per role family
    - Deal-breakers (night shifts, US shifts, staffing agencies, unpaid trials)
+3c. Ask once, so forms never block on it later: how to answer a whole-number years field when total experience has decimals (nearest, up, down; save as `yearRounding`), and the yes/no facts forms ask most (Bachelor's degree, comfortable in a start-up, comfortable with customer-facing work, open to relocation, in-person rounds, assessments before interviews) as `facts`. Anything not asked here is asked later, once, through the panel's questions card, never per job.
 3a. Ask once: apply only with each platform's own quick, easy or one-click apply (never on a company site), or also on company sites. Save as `quickApplyOnly`.
 3b. Ask once with AskUserQuestion: only the saved platforms (default), or also keep exploring (Google Jobs, new platforms, company career pages, web search; pick which), and how many minutes one run may take (0 = no limit) and what share goes to exploring. Save as `keepExploring`, `explore*`, `runBudgetMinutes`, `explorePercent`.
 4. Write `profile/main` using the field list in `references/profile-template.md` (fields as strings). Save facts the user states as `stated` documents in `answers` where a form is likely to ask them. Never fill a field the user did not give; leave it empty.

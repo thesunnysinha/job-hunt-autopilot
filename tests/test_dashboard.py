@@ -193,3 +193,16 @@ def test_blocker_rules_wired():
     for n in ("nextStep", "never \"Role not recorded\"", "Company site, quick apply only", "transition"):
         assert n in sk, n
     assert "Next: " in (root / "skills/setup-dashboard/references/dashboard.html").read_text()
+
+
+def test_ask_once_flow_wired():
+    root = Path(__file__).resolve().parent.parent
+    rb = (root / "skills/report-blocker/SKILL.md").read_text()
+    for n in ("ask once, not per job", "jobhunt_facts.py retry", "missingFacts", "rule:year_rounding"):
+        assert n in rb, n
+    assert "jobhunt_facts.py key" in (root / "agents/answer-preparer.md").read_text()
+    assert "questions/{key}" in (root / "skills/setup-dashboard/SKILL.md").read_text()
+    assert "yearRounding" in (root / "skills/setup-job-profile/SKILL.md").read_text()
+    html = (root / "skills/setup-dashboard/references/dashboard.html").read_text()
+    for n in ("Answer once, used for every job", 'listen(db,"questions"'):
+        assert n in html, n

@@ -269,3 +269,31 @@ def test_runcheck_flags_thin_blocked_records():
     good = [{"id": "b3", "company": "X", "role": "Engineer", "status": "blocked", "runId": "r1", "blockedUrl": "https://x.com/a",
              "blockedKind": "signup", "nextStep": "You approve the account, Claude pre-fills it", "reason": "Company site needs a sign-up before the form opens"}]
     assert _check(_snap(applications=good))[1]["status"] == "pass"
+
+
+def test_facts_key_is_stable_across_wordings():
+    def key(q, opts=None):
+        r = run("jobhunt_facts.py", "key", json.dumps({"question": q, "options": opts}))
+        assert r.returncode == 0
+        return json.loads(r.stdout)["key"]
+    assert key("How many years of work experience do you have with Python?") == key("Years of experience in Python") == "years:python"
+    assert key("Years of Deep Learning experience") == "years:deep-learning"
+    assert key("Do you have a Bachelor's degree?").startswith("fact:")
+    assert key("Pick one", ["Yes", "No"]).startswith("fact:")
+    assert run("jobhunt_facts.py", "key", "not json").returncode == 2
+
+
+def test_facts_retry_only_when_every_question_is_answered():
+    d = {"applications": [{"id": "a", "status": "blocked", "missingFacts": ["years:python"]},
+                          {"id": "b", "status": "blocked", "missingFacts": ["years:python", "years:postgresql"]},
+                          {"id": "c", "status": "applied", "missingFacts": ["years:python"]}],
+         "questions": [{"key": "years:python", "status": "answered", "answer": "3.8"}, {"key": "years:postgresql", "status": "open"}]}
+    out = json.loads(run("jobhunt_facts.py", "retry", json.dumps(d)).stdout)
+    assert out["retry"] == ["a"] and out["waiting"][0]["id"] == "b" and out["waiting"][0]["open"] == ["years:postgresql"]
+
+
+def test_runcheck_reports_open_questions():
+    q = [{"key": "years:python", "question": "Years of Python", "status": "open", "jobs": ["a", "b"]}]
+    code, out = _check(_snap(questions=q))
+    f = [x for x in out["findings"] if x["id"] == "questions_open"][0]
+    assert code == 0 and out["status"] == "warn" and f["for"] == "user" and out["user_actions"]

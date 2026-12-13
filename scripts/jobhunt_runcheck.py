@@ -139,6 +139,13 @@ def check(s: dict) -> dict:
     if thin_old:
         out.append(_f("blockers_old", "warn", f"{len(thin_old)} older blocked records are too thin to act on, for example {thin_old[0]}.", "claude", "Rewrite from the saved link if there is one; otherwise ask the user for the link or to dismiss the row."))
 
+    # questions waiting for the user (asked once, shared by every blocked job)
+    openq = [q for q in s.get("questions") or [] if q.get("status") == "open"]
+    if openq:
+        n = sum(len(q.get("jobs") or []) for q in openq)
+        out.append(_f("questions_open", "warn", f"{len(openq)} form question(s) wait for your answer and hold {n} job(s).", "user", "Answer them once in the panel (Attention). Blocked jobs retry by themselves on the next run."))
+        actions.append(f"Answer {len(openq)} open question(s) in the panel: " + "; ".join(str(q.get("question") or q.get("key"))[:60] for q in openq[:6]))
+
     # exploring
     if prof.get("keepExploring") and prof.get("exploreWebCrawler"):
         c = _t((s.get("crawl") or {}).get("lastRunAt"))

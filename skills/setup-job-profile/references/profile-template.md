@@ -20,6 +20,7 @@
 ## Numbers (all stated by the user)
 - Total experience (years):
 - Years by skill: (skill: years)
+- Whole-number years rule when total has decimals: nearest / up / down (saved as yearRounding)
 - Current CTC fixed (LPA):
 - Current CTC variable (LPA):
 - Current CTC total (LPA):

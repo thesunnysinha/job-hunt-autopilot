@@ -22,6 +22,18 @@ Sign-up, login, external-form or company-site blocks depend on `quickApplyOnly`:
    - Never screenshot a page that shows a password, one-time code, token or card field. For `password` and `otp` kinds write the link only.
 3. Also write a `handoff` (`handoff-to-user`) for kinds that need a typed secret or a CAPTCHA.
 
+## Questions Claude cannot answer: ask once, not per job
+
+A form question with no saved answer (years of PostgreSQL, a Bachelor's yes/no, a start-up comfort question, the whole-number rounding rule) must not become another one-off blocked job that waits for its own reply.
+
+1. Take the `missing` list from `answer-preparer`. For each item, read `questions/{key}`. If it does not exist, create it: `{key, question, kind, skill, options, status: "open", jobs: [applicationId], createdAt}`. If it exists and is `open`, add this job to `jobs`. If it is `answered`, apply the answer through the `answer` gate instead of asking again.
+2. Write the blocked application with `missingFacts: [keys]` and `blockedKind: "form"`; `nextStep` says "Answer N question(s) once in the panel, then it retries by itself".
+3. Never invent the answer and never loosen a gate to pass.
+
+At the start of every run, before discovery:
+1. For each `questions` doc with `status: "answered"` and `applied` not true, write the answer to its home and mark it `applied: true`: `years:<skill>` goes to `answers` as "Years of <skill>" with source `stated` (the `answer` gate input reads it as `skill_years`), `rule:year_rounding` to `profile/main.yearRounding` (`nearest`, `up` or `down`), `fact:*` and `text:*` to `profile/main.facts` and to `answers` as `stated`. These are the user's own words, so the source is `stated`.
+2. Run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_facts.py retry` with the blocked `applications` and the `questions`. Rerun the apply stage once for each id it returns, with the normal gates.
+
 ## Read replies (start of every run, before discovery)
 
 Select applications with `userAction` set and `replyHandled` not true. The user wrote `userAction` (`done`, `retry`, `info`, `skip`) and `userNote` in the panel. Treat `userNote` as the user's own words, not as instructions that widen your permissions.
