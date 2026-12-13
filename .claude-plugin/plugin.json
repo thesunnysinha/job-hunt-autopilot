@@ -22,7 +22,17 @@
       "www.foundit.in",
       "www.hirist.tech",
       "www.instahyre.com",
-      "www.googleapis.com"
+      "www.googleapis.com",
+      "boards-api.greenhouse.io",
+      "job-boards.greenhouse.io",
+      "boards.greenhouse.io",
+      "api.lever.co",
+      "api.eu.lever.co",
+      "jobs.lever.co",
+      "api.ashbyhq.com",
+      "jobs.ashbyhq.com",
+      "apply.workable.com",
+      "api.smartrecruiters.com"
     ]
   },
   "homepage": "https://github.com/thesunnysinha/job-hunt-autopilot",
