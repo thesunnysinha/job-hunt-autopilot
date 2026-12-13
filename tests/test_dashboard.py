@@ -185,7 +185,7 @@ def test_company_site_hunt_wired():
     assert '["companySiteHunt","Every run: search the web and apply on company career sites","bool",true]' in html
     assert "P[k]==null&&def===true" in html
     boards = (root / "skills/apply-job-boards/SKILL.md").read_text()
-    for n in ("## Company career sites and ATS", "needs: \"signup\"", "standingUploadApproval", "posting closed"):
+    for n in ("## Company career sites and ATS", "needs: \"signup\"", "approved_version", "posting closed"):
         assert n in boards, n
     assert "Company site lane" in (root / "agents/platform-runner.md").read_text()
     assert "every run" in (root / "skills/crawl-jobs/SKILL.md").read_text()
@@ -322,3 +322,14 @@ def test_blocker_rules_wired():
     for n in ("nextStep", "never \"Role not recorded\"", "Company site, quick apply only", "transition"):
         assert n in sk, n
     assert "Next: " in (root / "skills/setup-dashboard/references/dashboard.html").read_text()
+
+
+def test_upload_approval_wired():
+    root = Path(__file__).resolve().parent.parent
+    html = (root / "skills/setup-dashboard/references/dashboard.html").read_text()
+    for n in ("function uploadTodo", "Allow uploads of this resume", "Resume uploads paused", "uploadApproval:{version:v.version"):
+        assert n in html, n
+    assert '["standingUploadApproval","Allow resume uploads without asking","bool"]' not in html
+    runner = (root / "agents/platform-runner.md").read_text()
+    assert "lanes/{runId}_{laneId}" in runner and "heartbeatAt" in runner
+    assert "jobhunt_workflow.py recover" in (root / "skills/run-pipeline/SKILL.md").read_text()

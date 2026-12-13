@@ -323,3 +323,139 @@ def budget(i: BudgetInput) -> BudgetDecision:
     elif locked and i.job_started_at is not None and ((job_left is not None and job_left <= 0) or (run_left is not None and run_left <= 0)):
         reasons.append("over time, but the form was already submitted: finish verifying and recording")
     return BudgetDecision(start_next_job=start and not stop, stop_job=stop, run_minutes_left=run_left, job_minutes_left=job_left, reasons=reasons)
+
+
+POST_SUBMIT = {Stage.VERIFY, Stage.RECORD, Stage.DONE}
+
+
+class LaneJob(Strict):
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    key: str = Field("", description="company|role or the claim key")
+    queueId: str | None = None
+    stage: Stage = Stage.DISCOVER
+
+
+class LaneRecord(Strict):
+    """One panel lanes/{runId}_{laneId} doc, written by the lane as it works."""
+
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    id: str
+    runId: str
+    laneId: str
+    platform: str = ""
+    status: str = "running"
+    startedAt: datetime
+    heartbeatAt: datetime | None = None
+    restarts: int = Field(0, ge=0, description="how many times this lane was already started again")
+    currentJob: LaneJob | None = None
+
+
+class ClaimRecord(Strict):
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    id: str
+    runId: str
+    laneId: str
+
+
+class QueueRecord(Strict):
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    id: str
+    status: str
+    startedAt: datetime | None = None
+    laneId: str | None = None
+    retries: int = Field(0, ge=0)
+    applicationId: str | None = None
+
+
+class RecoverInput(Strict):
+    now: datetime
+    stale_minutes: int = Field(20, ge=5, le=240, description="a lane with no heartbeat for this long has stopped")
+    max_retries: int = Field(3, ge=1, le=10)
+    runs: list[RunRecord] = Field(default_factory=list)
+    lanes: list[LaneRecord] = Field(default_factory=list)
+    claims: list[ClaimRecord] = Field(default_factory=list)
+    queue: list[QueueRecord] = Field(default_factory=list)
+    applied_ids: list[str] = Field(default_factory=list, description="application ids whose status is applied")
+
+
+class Recovery(Strict):
+    crashed_lanes: list[str] = Field(default_factory=list, description="set these lanes docs to status crashed")
+    release_claims: list[str] = Field(default_factory=list, description="delete these claims docs: the job never reached submit")
+    keep_claims: list[str] = Field(default_factory=list, description="the lane stopped after a submit: verify on the platform before anyone retries")
+    queue_updates: list[dict] = Field(default_factory=list, description="merge these into queue docs")
+    verify: list[dict] = Field(default_factory=list, description="jobs to check on the platform: submitted but not confirmed")
+    restart: list[dict] = Field(default_factory=list, description="start one replacement lane for each")
+    reasons: list[str] = Field(default_factory=list)
+
+
+def _claim_key(claim_id: str, run_id: str) -> str:
+    return claim_id[len(run_id) + 1:] if claim_id.startswith(run_id + "_") else claim_id
+
+
+def recover(i: RecoverInput) -> Recovery:
+    """Free what a stopped lane left behind, so a crash never blocks a job or a queue item for good."""
+    now = _utc(i.now)
+    stale = timedelta(minutes=i.stale_minutes)
+    running_runs = {r.id for r in i.runs if r.status == "running" and r.finishedAt is None}
+    out = Recovery()
+    crashed: dict[tuple[str, str], LaneRecord] = {}
+    live_lanes: set[str] = set()
+    for lane in i.lanes:
+        if lane.status != "running":
+            continue
+        last = _utc(lane.heartbeatAt or lane.startedAt)
+        if now - last > stale or lane.runId not in running_runs:
+            crashed[(lane.runId, lane.laneId)] = lane
+            out.crashed_lanes.append(lane.id)
+        else:
+            live_lanes.add(lane.laneId)
+    post_submit_queue: set[str] = set()
+    for lane in crashed.values():
+        job = lane.currentJob
+        if job and job.stage in POST_SUBMIT:
+            out.verify.append({"lane": lane.id, "platform": lane.platform, "key": job.key, "queueId": job.queueId})
+            if job.queueId:
+                post_submit_queue.add(job.queueId)
+        if lane.runId in running_runs and lane.restarts < 1:
+            out.restart.append({"platform": lane.platform, "runId": lane.runId, "laneId": lane.laneId, "restarts": lane.restarts + 1})
+    for c in i.claims:
+        lane = crashed.get((c.runId, c.laneId))
+        if not lane:
+            continue
+        job = lane.currentJob
+        key = _claim_key(c.id, c.runId)
+        if job and job.stage in POST_SUBMIT and key == job.key:
+            out.keep_claims.append(c.id)
+        else:
+            out.release_claims.append(c.id)
+    applied = set(i.applied_ids)
+    for q in i.queue:
+        if q.status != "in_progress":
+            continue
+        if q.laneId and q.laneId in live_lanes:
+            continue
+        if not q.laneId and q.startedAt and now - _utc(q.startedAt) <= stale:
+            continue
+        if q.applicationId and q.applicationId in applied:
+            out.queue_updates.append({"id": q.id, "status": "applied", "result": "applied; the lane stopped before it updated the queue"})
+        elif q.id in post_submit_queue:
+            out.queue_updates.append({"id": q.id, "status": "blocked", "result": "submitted but not confirmed before the lane stopped; check the platform before trying again"})
+        elif q.retries + 1 >= i.max_retries:
+            out.queue_updates.append({"id": q.id, "status": "failed", "retries": q.retries + 1, "result": f"the run stopped on this link {q.retries + 1} times"})
+        else:
+            out.queue_updates.append({"id": q.id, "status": "pending", "retries": q.retries + 1, "result": "the run stopped before finishing; it will be tried again"})
+    if out.crashed_lanes:
+        out.reasons.append(f"{len(out.crashed_lanes)} lane(s) stopped without finishing")
+    if out.release_claims:
+        out.reasons.append(f"{len(out.release_claims)} claim(s) freed for jobs that never reached submit")
+    if out.verify:
+        out.reasons.append(f"{len(out.verify)} job(s) were submitted but not confirmed: check them before any retry")
+    if out.queue_updates:
+        out.reasons.append(f"{len(out.queue_updates)} queue link(s) left in progress were reset")
+    if not out.reasons:
+        out.reasons.append("nothing to recover")
+    return out

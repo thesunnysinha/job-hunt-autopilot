@@ -68,13 +68,13 @@ The [latest release](https://github.com/thesunnysinha/job-hunt-autopilot/release
 - Platforms: add, edit, enable or disable any job site; search URL template, login URL, apply method, notes
 - Applications: every job with status, filters and search
 - Answers: saved screening answers, each marked stated or estimate
-- Profile: the facts forms are answered from
+- Profile: the facts forms are answered from, and Resume uploads, where you allow uploads without asking for one resume version (a changed resume pauses uploads until you allow it again)
 
 ## Needs
 
 - Claude Desktop with a connected folder, or Codex Desktop with a local checkout and a private Site.
 - You signed in to each job site in the built-in browser. Claude never types passwords or solves CAPTCHAs.
-- Resume uploads are not possible from the built-in browser; keep your resume already uploaded on each site, or let `browser-fallback` use Playwright for it.
+- Resume uploads are not possible from the built-in browser; keep your resume already uploaded on each site, or let `browser-fallback` use Playwright for it. Uploads without asking happen only for the resume version you allowed on the panel.
 - Python 3.10+. pydantic installs itself on session start (hook); without it the gates fall back to a manual checklist.
 - Optional: Node.js, so the bundled Playwright and Chrome DevTools MCP servers can start. They use their own browser profile, so sign in there once.
 

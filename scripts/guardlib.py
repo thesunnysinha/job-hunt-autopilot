@@ -95,6 +95,8 @@ def check_tool(name: str, tool_input: dict) -> str | None:
             return "only the user approves a referral message, in the panel"
         if re.search(r"(referrals|referral_asks|contacts)/", blob) and re.search(r"\"(userAction|userNote|userReplyAt)\"\s*:", blob):
             return "only the user records what a contact said or did (userAction, userNote)"
+        if re.search(r"profile/", blob) and re.search(r"\"uploadApproval\"\s*:", blob):
+            return "only the user approves resume uploads, in the panel (uploadApproval)"
         if re.search(r"queue/", blob) and re.search(r"status\W+pending", blob):
             return "only the user adds jobs to the queue"
         if re.search(r"applications/", blob) and re.search(r"\"(userAction|userNote|userReplyAt)\"\s*:", blob):

@@ -4,6 +4,16 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-13
+
+### Changed
+
+- Resume uploads without asking now cover one resume version. Profile has a Resume uploads card with Allow uploads of this resume; Claude records the base resume's version every run, and if you change the resume, uploads pause and Needs attention asks you to allow the new one. The old "Allow resume uploads without asking" switch no longer allows uploads by itself. Only you can set the approval; the guard refuses Claude writing it.
+
+### Added
+
+- Recovery after a crash: each lane writes a heartbeat to a new `lanes` collection, and `jobhunt_workflow.py recover` frees what a stopped lane left behind. Claims of jobs that never reached submit are released, links stuck in progress go back to pending (or failed after the retry limit, or applied when the application exists), jobs submitted but not confirmed are checked before anyone retries them, and a stopped lane is started again once.
+
 ## [0.31.0] - 2026-12-13
 
 ### Added
