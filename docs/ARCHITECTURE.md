@@ -357,12 +357,15 @@ Everything below shows on the panel's **Your turn** list, with counts on the sid
 Gates fail closed: invalid input is a deny. They run when skills follow `job-gates`; they are not a sandbox. The
 guard hook is the backstop: before every MCP call it refuses typing into password or code fields, typing a CAPTCHA
 answer, mail that did not pass the `reply` or `referral_send` gate in the last 15 minutes, Claude writing fields
-only you write, and secrets in memory or account records.
+only you write (through `db_write` or `db_str_replace`), and secrets in memory or account records.
 
 The typing rules apply in every session. The mail and panel rules apply in job hunt sessions: a session becomes one
-when it starts a plugin skill, agent or script, runs a plugin slash command or a scheduled prompt that names the
-plugin, or touches the panel (its slug from `job-hunt-config.md`), and stays one for 24 hours. A write to the panel
-is guarded in any session. When the guard cannot tell (no session id, unreadable state) it applies every rule.
+for good when it starts a plugin skill, agent or script (by its full or bare name), runs a prompt that names the
+plugin or one of its commands, or touches the panel. A write to the panel is guarded in any session; the guard
+knows the panel from `job-hunt-config.md` and remembers every panel it has seen in
+`~/.claude/job-hunt-autopilot/panels`, and until it knows one it guards every artifact write. Panel slugs compare by
+artifact id, so a slug and its URL match. The guard applies every rule whenever it cannot tell: no session id,
+session state it cannot read or write, or an error while working out the scope.
 
 ## Human checks (CAPTCHAs)
 

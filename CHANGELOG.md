@@ -7,7 +7,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 ## [0.42.2] - 2026-12-13
 
 ### Fixed
-- The guard hook no longer blocks your own mail or writes to other artifacts in sessions that have nothing to do with the job hunt. Its mail and panel rules now apply in job hunt sessions (a plugin skill, agent, script, slash command or scheduled prompt, or a write to the panel), and to any write to the panel. Typing rules for passwords, codes and CAPTCHAs still apply everywhere, and the guard still applies every rule when it cannot tell which session it is in.
+- The guard hook no longer blocks your own mail or writes to other artifacts in sessions that have nothing to do with the job hunt. Its mail and panel rules now apply in job hunt sessions (a plugin skill, agent or script by its full or bare name, a prompt that names the plugin, or a write to the panel), to any write to the panel, and to every artifact write until the guard knows your panel. Typing rules for passwords, codes and CAPTCHAs still apply everywhere, and the guard applies every rule whenever it cannot tell which session it is in or cannot record it.
+- The guard now also stops Claude writing fields only you write through `db_str_replace`, not only `db_write`.
 
 ## [0.42.1] - 2026-12-13
 

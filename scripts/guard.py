@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Hook for PreToolUse and UserPromptSubmit: deterministic guardrails. Reads the hook JSON on stdin,
-prints a deny decision or nothing. The mail and panel rules apply in job hunt sessions only (see guardlib)."""
+prints a deny decision or nothing. The mail and panel rules apply in job hunt sessions only, and the
+guard applies every rule whenever it cannot tell (see guardlib)."""
 import json
 import sys
 from pathlib import Path
@@ -12,15 +13,21 @@ try:
     session = str(event.get("session_id") or "")
     name = str(event.get("tool_name", ""))
     tool_input = event.get("tool_input") or {}
-    slug = guardlib.panel_slug(event.get("cwd"))
-    plugin_agent = str(event.get("agent_type") or "").startswith(guardlib.PLUGIN + ":")
-    if plugin_agent or guardlib.starts_hunt(name, tool_input, slug, str(event.get("prompt") or "")):
-        guardlib.mark_session(session)
-    reason = None
-    if name and guardlib.guarded(name, tool_input, session, slug):
-        reason = guardlib.check_tool(name, tool_input)
 except Exception:
-    sys.exit(0)  # never break a session because the guard itself failed to parse
+    sys.exit(0)  # never break a session because the hook input could not be parsed
+try:
+    slugs = guardlib.panel_slugs(event.get("cwd"))
+    hunt = guardlib.starts_hunt(name, tool_input, slugs, str(event.get("prompt") or ""), str(event.get("agent_type") or ""))
+    marked = guardlib.mark_session(session) if hunt else True
+    guard_all = hunt or not marked or guardlib.guarded(name, tool_input, session, slugs)
+except Exception:
+    guard_all = True  # the scope could not be worked out: apply every rule
+reason = None
+if name:
+    try:
+        reason = guardlib.check_tool(name, tool_input) if guard_all else None  # out of scope only for mail and panel tools
+    except Exception:
+        reason = None
 if reason:
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                               "permissionDecisionReason": "job-hunt-autopilot guard: " + reason}}))

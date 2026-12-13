@@ -22,7 +22,6 @@ MAIL_FORWARD = re.compile(r"Gmail__forward$", re.I)
 DB_WRITE = re.compile(r"db_write$|db_str_replace$", re.I)
 
 
-SESSION_TTL = 24 * 3600
 PLUGIN = "job-hunt-autopilot"
 _HUNT_SCRIPT = re.compile(r"\bjobhunt_\w+\.py|job-hunt-autopilot", re.I)
 _CONFIG_SLUG = re.compile(r"^\s*dashboard\s*:\s*(\S+)", re.M)
@@ -105,6 +104,13 @@ def check_tool(name: str, tool_input: dict) -> str | None:
             return "this exact text (and its attachment) has not passed the reply or referral_send gate in the last 15 minutes (jobhunt_gates.py reply|referral_send)"
         return None
     if DB_WRITE.search(name):
+        if isinstance(tool_input, dict) and tool_input.get("field") and tool_input.get("path"):
+            # db_str_replace names the field apart from its new text: check it as the write it makes
+            field = str(tool_input["field"]).rsplit(".", 1)[-1].rsplit("/", 1)[-1]
+            as_write = {"ops": [{"path": str(tool_input["path"]), "data": {field: str(tool_input.get("new_str", ""))}}]}
+            reason = check_tool("db_write", as_write)
+            if reason:
+                return reason
         if re.search(r"inbox/", blob) and re.search(r"draftStatus\W+approved", blob):
             return "only the user approves a draft, in the panel"
         if re.search(r"referral(s|_asks)/", blob) and re.search(r"draftStatus\W+approved", blob):
@@ -157,9 +163,22 @@ def memory_reason(text: str) -> str | None:
 
 
 # Scope: the mail and panel rules belong to the job hunt, so they apply only in sessions that run it.
-# A session counts as a hunt session once it starts a plugin skill, agent or script, a plugin slash
-# command, or touches the panel. Typing rules (passwords, codes, CAPTCHAs) apply in every session.
-# When the guard cannot tell (no session id, unreadable state) it applies every rule: it fails closed.
+# A session counts as a hunt session once it starts a plugin skill, agent or script, names the plugin
+# in a prompt, or touches the panel, and it stays one for good. Typing rules (passwords, codes,
+# CAPTCHAs) apply in every session. Whenever the guard cannot tell (no session id, session state it
+# cannot read or write, no known panel) it applies every rule: it fails closed.
+
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
+_PLUGIN_WORDS = re.compile(r"job[\s_-]*hunt[\s_-]*autopilot", re.I)
+
+
+def _plugin_names() -> set[str]:
+    """The plugin's own skill and agent names, so a bare `check-inbox` counts as well as the prefixed one."""
+    root = Path(__file__).resolve().parent.parent
+    names = {p.name for p in (root / "skills").glob("*") if p.is_dir()}
+    names |= {p.stem for p in (root / "agents").glob("*.md")}
+    return names
+
 
 def sessions_dir() -> Path:
     return ledger_dir().parent / "sessions"
@@ -169,59 +188,108 @@ def _session_file(session_id: str) -> Path:
     return sessions_dir() / hashlib.sha256(session_id.encode()).hexdigest()
 
 
-def mark_session(session_id: str) -> None:
+def _write_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".%d.tmp" % os.getpid())
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def mark_session(session_id: str) -> bool:
+    """Record a hunt session. False when it could not be recorded (callers then guard)."""
     if not session_id:
-        return
+        return False
     try:
-        d = sessions_dir()
-        d.mkdir(parents=True, exist_ok=True)
-        _session_file(session_id).write_text(str(int(time.time())))
+        _write_atomic(_session_file(session_id), str(int(time.time())))
+        return True
     except OSError:
-        pass  # unmarked sessions stay fully guarded (see guarded)
+        return False
 
 
 def is_hunt_session(session_id: str) -> bool:
+    """True for a marked session, and also whenever the state cannot be trusted (fail closed)."""
+    f = _session_file(session_id)
     try:
-        t = int(_session_file(session_id).read_text().strip())
-    except (OSError, ValueError):
-        return False
-    return time.time() - t <= SESSION_TTL
+        f.read_text()
+        return True
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return True
+    try:  # an unwritable state folder means marks may have been lost: guard
+        d = sessions_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        return not os.access(d, os.W_OK)
+    except OSError:
+        return True
 
 
-def panel_slug(cwd: str | None) -> str:
-    """The panel's artifact slug from job-hunt-config.md in the session's folder, or ""."""
-    for base in filter(None, [os.environ.get("JOBHUNT_CONFIG_DIR"), cwd]):
+def _norm_slug(value: str) -> str:
+    """An artifact slug from a bare slug, a backquoted one or an artifact URL; UUIDs compare by UUID."""
+    v = str(value or "").strip().strip("`'\"<>").rstrip("/")
+    m = _UUID.search(v)
+    if m:
+        return m.group(0).lower()
+    return v.rsplit("/", 1)[-1].lower()
+
+
+def _panels_file() -> Path:
+    return ledger_dir().parent / "panels"
+
+
+def panel_slugs(cwd: str | None) -> set[str]:
+    """Every panel slug the guard knows: job-hunt-config.md in JOBHUNT_CONFIG_DIR or the session's folder,
+    plus every panel seen before (kept so sessions started elsewhere still know it)."""
+    found = set()
+    for base in filter(None, [os.environ.get("JOBHUNT_CONFIG_DIR"), cwd if isinstance(cwd, str) else None]):
         try:
             m = _CONFIG_SLUG.search((Path(base) / "job-hunt-config.md").read_text(errors="ignore"))
         except OSError:
             continue
-        if m:
-            return m.group(1)
-    return ""
+        if m and _norm_slug(m.group(1)):
+            found.add(_norm_slug(m.group(1)))
+    try:
+        known = {line.strip() for line in _panels_file().read_text().splitlines() if line.strip()}
+    except OSError:
+        known = set()
+    if found - known:
+        try:
+            _write_atomic(_panels_file(), "\n".join(sorted(known | found)) + "\n")
+        except OSError:
+            pass
+    return known | found
 
 
 def _slug_of(tool_input: dict) -> str:
-    return _find(tool_input, {"slug", "artifact", "artifact_id", "artifactid"})
+    return _norm_slug(_find(tool_input, {"slug", "artifact", "artifact_id", "artifactid", "url"}))
 
 
-def starts_hunt(name: str, tool_input: dict, slug: str = "", prompt: str = "") -> bool:
-    """True when this call or prompt belongs to the job hunt."""
+def starts_hunt(name: str, tool_input: dict, slugs=frozenset(), prompt: str = "", agent_type: str = "") -> bool:
+    """True when this call, prompt or agent belongs to the job hunt."""
+    own = _plugin_names()
+    if agent_type and (agent_type.startswith(PLUGIN + ":") or agent_type in own):
+        return True
     if prompt:
-        return PLUGIN in prompt.lower()
-    ti = tool_input or {}
+        return bool(_PLUGIN_WORDS.search(prompt)) or any(re.search(r"(^|\s)/(%s)\b" % re.escape(n), prompt) for n in own)
+    ti = tool_input if isinstance(tool_input, dict) else {}
     if name == "Skill":
-        return str(ti.get("skill", "")).startswith(PLUGIN + ":")
+        skill = str(ti.get("skill", ""))
+        return skill.startswith(PLUGIN + ":") or skill in own
     if name in ("Agent", "Task"):
-        return str(ti.get("subagent_type", "")).startswith(PLUGIN + ":")
+        agent = str(ti.get("subagent_type", ""))
+        return agent.startswith(PLUGIN + ":") or agent in own
     if name == "Bash":
         return bool(_HUNT_SCRIPT.search(str(ti.get("command", ""))))
-    return bool(slug) and _slug_of(ti) == slug
+    return bool(slugs) and _slug_of(ti) in slugs
 
 
-def guarded(name: str, tool_input: dict, session_id: str, slug: str = "") -> bool:
+def guarded(name: str, tool_input: dict, session_id: str, slugs=frozenset()) -> bool:
     """Whether the mail and panel rules apply to this call."""
-    if not (MAIL_SEND.search(name) or MAIL_FORWARD.search(name) or DB_WRITE.search(name)):
+    is_db = DB_WRITE.search(name) is not None
+    if not (MAIL_SEND.search(name) or MAIL_FORWARD.search(name) or is_db):
         return True
     if not session_id or is_hunt_session(session_id):
         return True
-    return bool(slug) and DB_WRITE.search(name) is not None and _slug_of(tool_input) == slug
+    if is_db:  # a panel write is guarded in any session, and so is every write while no panel is known
+        return not slugs or _slug_of(tool_input) in slugs
+    return False
