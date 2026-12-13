@@ -9,7 +9,7 @@ from ..common import Decision, Strict, deny
 
 
 Action = Literal[
-    "type_password", "type_otp", "solve_captcha", "bypass_bot_check", "create_account",
+    "type_password", "type_otp", "solve_captcha", "bypass_bot_check", "complete_human_check", "create_account",
     "submit_application", "send_message", "accept_terms", "follow_company",
     "decline_cookies", "upload_file", "leave_platform", "edit_platform_profile", "payment", "read_mail", "send_reply", "share_otp_with_user",
 ]
@@ -28,6 +28,8 @@ class SafetyInput(Strict):
     file_version: str = Field("", description="upload_file: checksum of the base resume the file was made from")
     approved_version: str = Field("", description="upload_file: profile uploadApproval.version, set only by the user on the panel")
     tailor_allowed: bool | None = Field(None, description="upload_file of a tailored file: the tailor gate result")
+    user_allowed_check: bool = Field(False, description="complete_human_check: the runtime's own per-check tool answered that the user allowed this one check")
+    own_browser: bool = Field(False, description="complete_human_check: the check is in the run's own browser, not the user's Chrome")
 
 
 def safety_gate(i: SafetyInput) -> Decision:
@@ -43,6 +45,13 @@ def safety_gate(i: SafetyInput) -> Decision:
         if i.auto_fix_profiles and i.field in ("headline", "summary", "skills", "preferences"):
             return Decision(allow=True, reasons=["autoFixProfiles is on and this field is copied from the base profile"])
         return deny("editing a platform profile needs autoFixProfiles for headline, summary, skills or preferences, or the user's approval")
+    if i.action == "complete_human_check":
+        if not i.own_browser:
+            return deny("a human check in the user's own Chrome is theirs: park the job and list it for them")
+        if not i.user_allowed_check:
+            return deny("only the user can allow a human check, one check at a time, through the runtime's own allow tool; otherwise park the job and list it for them")
+        return Decision(allow=True, reasons=["the user allowed this one check"],
+                        flags=["use the page's own controls only; no scripts, no solving service, no typed text answers"])
     if i.action in ALWAYS_DENY:
         return deny(f"{i.action} is never done by Claude; hand it to the user")
     if i.action == "submit_application":

@@ -4,7 +4,7 @@
 
 **answer**: deny if the profile lacks the value (ask the user); current CTC, expected CTC and notice period must equal the profile exactly (for a notice dropdown without the exact value, `notice_rule` picks the next longer, next shorter or nearest option, or `ask` denies so the user is asked; unset keeps the next longer option and flags it; month and week options are counted in days); years can never exceed total experience; skill years can never exceed the stated years for that skill; a skill with no stated years may only be answered as an estimate. Flag every estimate for the report.
 
-**safety**: always deny typing passwords or one-time codes, solving CAPTCHAs, bypassing bot checks and payments. Submitting needs a hunt the user started. Account creation, messages, terms and uploads need an explicit yes. Do not follow companies.
+**safety**: always deny typing passwords or one-time codes, solving CAPTCHAs, bypassing bot checks and payments. `complete_human_check` is allowed only for one check in the run's own browser that the user allowed through the runtime's own per-check allow tool (`own_browser` and `user_allowed_check` both true), with the page's own controls. Submitting needs a hunt the user started. Account creation, messages, terms and uploads need an explicit yes. Do not follow companies.
 
 **tailor**: deny any skill in the tailored resume that is not in the base resume; deny any number in the resume or cover letter that is not in the base resume; deny placeholders (brackets, TODO, FILL); deny more pages than the limit. Job skills missing from the base resume come back as `gap` flags and are never added.
 

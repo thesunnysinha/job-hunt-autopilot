@@ -105,7 +105,7 @@ while ticket.stage not in (done, dropped):
 
 - `advance` exit 0 with stage `dropped` means the retry budget is used: record the job as `failed` or `skipped` with the reasons, never retry further.
 - Exit 3 means retry the same agent, passing the refusal reasons so it fixes exactly those items (for example "1 answers have not passed the answer gate", "numbers in cover letter not in the base resume").
-- Never retry a gate deny that is policy, not a defect: a `safety` deny, a CAPTCHA or password wall, or a fit deny. Drop immediately with `drop_reason`.
+- Never retry a gate deny that is policy, not a defect: a `safety` deny, a CAPTCHA or password wall, or a fit deny. Drop immediately with `drop_reason`. A CAPTCHA parks the job as `handoff-to-user/references/human-checks.md` says (another route first, then the Your turn list); the lane never waits on it.
 - Before retrying the apply stage, ask the verifier whether the job already shows as applied. A retry must never submit twice.
 - If the record stage exhausts retries, the ticket ends `done` with "applied, but logging failed": the application stays applied and the report lists the failed log.
 - Tailoring failures only cost the tailored resume: after the budget is used on stage 4, you may continue with the user's existing resume if the user allowed it in the profile; otherwise drop the job as `skipped` with "tailoring failed".

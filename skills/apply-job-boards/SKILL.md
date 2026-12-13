@@ -71,7 +71,7 @@ Foundit, Hirist and Instahyre: open the job, use the site's own Apply or Express
 ## Rules
 
 - Run the `answer` and `safety` gates from `job-gates` before answering questions or submitting. A deny is final.
-- Do not solve CAPTCHAs or bypass bot checks.
+- Do not solve CAPTCHAs or bypass bot checks. Pace each site and park a job at a check as `handoff-to-user/references/human-checks.md` says.
 - Decline non-essential cookies.
 - Salary below the user's floor: skip unless the company is an MNC and the profile allows relaxing.
 

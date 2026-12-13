@@ -33,4 +33,4 @@ Run with: `echo '<json>' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.p
 
 ## Limits
 
-The gates enforce rules only when this skill is followed. They are not a sandbox. The safety gate always denies typing passwords or codes, solving CAPTCHAs and bypassing bot checks, even with approval.
+The gates enforce rules only when this skill is followed. They are not a sandbox. The safety gate always denies typing passwords or codes, solving CAPTCHAs and bypassing bot checks, even with approval. The one exception is `complete_human_check`, for a single check the user allowed through the runtime's own allow tool (see `handoff-to-user/references/human-checks.md`).

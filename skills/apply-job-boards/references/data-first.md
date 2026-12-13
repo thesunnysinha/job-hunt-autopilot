@@ -16,7 +16,7 @@ whenever a call fails.
   would not show the user.
 - Reading is always fine. Applying through the site's own apply call is allowed only where this file lists it as tested;
   everywhere else, read with data and apply with the page's own button.
-- One call at a time per site, a few seconds apart, never in a tight loop.
+- One call at a time per site, with the wait from `jobhunt_workflow.py pace` (`kind: "data"`) between calls.
 - Every job read this way goes through the `fit` gate (with `today` and `apply_url`) before anything else, as in the page flow.
 - Confirm every application in the site's own history before it counts (see Proof below). A JSON success is not proof.
 - If a call answers with a sign-in page, a CAPTCHA page or an error twice, stop using data on that site for this run,

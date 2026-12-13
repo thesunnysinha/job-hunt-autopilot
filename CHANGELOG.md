@@ -4,6 +4,12 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+- Fewer human checks: `jobhunt_workflow.py pace` gives each site varied waits per page load, data call and submit, slows a site down after a check and rests it after two checks in an hour or too many loads; lanes stay signed in and reuse one tab.
+- `scripts/jobhunt_robots.py`: the job crawler reads each host's robots.txt once per run, skips disallowed pages and honours its crawl delay.
+- No stalls: a job at a human check is parked with its prepared answers and exact page, and the lane moves on. `jobhunt_workflow.py routes` first tries the same posting on another signed-in platform, the employer's own apply address (a mail you approve) or a referral.
+- One list: parked checks show together on Your turn with an "I cleared it" button; the next run finishes those applications. Where the runtime has its own per-check allow tool, the safety gate's new `complete_human_check` allows one check only after you allow it there.
+
 ## [0.41.0] - 2026-12-13
 
 ### Added

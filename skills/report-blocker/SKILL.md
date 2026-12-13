@@ -29,7 +29,7 @@ Select applications with `userAction` set and `replyHandled` not true. The user 
 | userAction | do |
 |---|---|
 | `done` | open the platform and verify. Applied only with a confirmation seen there; then set `applied`. If not confirmed, keep `blocked` and update `reason` |
-| `retry` | rerun the apply stage once with the normal gates. A new block overwrites the blocker fields and screenshot |
+| `retry` | rerun the apply stage once with the normal gates. A job parked at a human check reopens its `blockedUrl` and reuses its `preparedAnswers`. A new block overwrites the blocker fields and screenshot; a check that shows again parks it again |
 | `info` | the note is a fact the user stated for this job. Use it through the `answer` gate as `source: stated`; offer to save it to `answers` if it is reusable |
 | `skip` | the panel already set `skipped`; just mark handled |
 

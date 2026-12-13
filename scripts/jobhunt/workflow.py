@@ -698,3 +698,47 @@ def confirm(i: ConfirmInput) -> Confirmation:
     ok = sum(1 for u in out.updates if u["status"] == "applied")
     out.reasons.append(f"{ok} confirmed, {len(out.updates) - ok} not shown yet, {len(out.wait)} inside the undo window")
     return out
+
+
+class Sighting(Strict):
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    platform: str
+    url: str
+    signed_in: bool = False
+    checks_today: int = Field(0, ge=0, description="human checks this platform showed today")
+
+
+class RouteInput(Strict):
+    site: str = Field(min_length=1, description="where the human check appeared")
+    sightings: list[Sighting] = Field(default_factory=list, description="the same job (company and role) seen elsewhere")
+    apply_email: str = ""
+    apply_email_verified: bool = Field(False, description="link-validator says the address is the employer's own")
+    referral_contacts: int = Field(0, ge=0, description="saved contacts at the company")
+    referral_mode: Literal["contacts", "off"] = "contacts"
+
+
+class Routes(Strict):
+    routes: list[dict] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+
+
+def routes(i: RouteInput) -> Routes:
+    """Other ways to the same job when a site shows a human check, best first, before parking it for the user.
+
+    A signed-in platform that showed no check today comes first, then the employer's own apply address (a drafted mail
+    the user approves), then a referral ask, and last parking the job on the Your turn list."""
+    out = Routes()
+    here = i.site.strip().lower()
+    for s in sorted(i.sightings, key=lambda s: (not s.signed_in, s.checks_today)):
+        if s.platform.strip().lower() == here or not s.url.startswith("https://"):
+            continue
+        if s.signed_in and s.checks_today == 0:
+            out.routes.append({"kind": "platform", "platform": s.platform, "url": s.url})
+    if i.apply_email and i.apply_email_verified and re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", i.apply_email, re.I):
+        out.routes.append({"kind": "email", "to": i.apply_email, "note": "draft the application mail with the resume; it goes out only after the user approves it"})
+    if i.referral_mode == "contacts" and i.referral_contacts:
+        out.routes.append({"kind": "referral", "note": f"ask saved contacts ({i.referral_contacts}) through the referrals flow"})
+    out.routes.append({"kind": "park", "note": "keep the tab and answers, list it on Your turn, finish it on the next run"})
+    out.reasons.append(f"{len(out.routes) - 1} other route(s) before parking")
+    return out

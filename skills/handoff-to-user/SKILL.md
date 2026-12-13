@@ -5,7 +5,7 @@ description: Hands a step to the user when a site needs sign-up, sign-in, a pass
 
 # Hand-offs
 
-Claude never types passwords or verification codes and never solves CAPTCHAs. When a step needs them, stop on that job, make it easy for the user, and move on.
+Claude never types passwords or verification codes and never solves CAPTCHAs. When a step needs them, stop on that job, make it easy for the user, and move on. Human checks (CAPTCHAs) follow `references/human-checks.md`: fewer of them through pacing and data, no waiting on one, another route to the same job when there is one, and one list for the user to clear them together.
 
 1. Write `handoffs/{id}` in the panel: `kind` (`signup`, `login`, `otp`, `captcha`, `password`, `other`), `company`, `role`, `url` (the exact page, https), `note` (one plain sentence on what the user must do), `status: "open"`, `createdAt`. Dedupe by url.
 2. Set the matching `applications` doc to `blocked` with the same reason so the job is not retried until the user clears the hand-off.
