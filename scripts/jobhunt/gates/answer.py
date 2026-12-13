@@ -32,6 +32,7 @@ class AnswerInput(Strict):
 
 
 _UNITS = {"years": re.compile(r"^\s*(?:years?|yrs?)\.?\s+|\s*(?:years?|yrs?)\.?\s*$", re.I),
+          "notice": re.compile(r"\s*days?\.?\s*$", re.I),
           "money": re.compile(r"^\s*lpa\.?\s+|\s*lpa\.?\s*$|lpa", re.I)}
 
 
@@ -39,7 +40,7 @@ def _num(v: str | float, kind: str = "money") -> float | None:
     """A number as typed into a form: "4 years" and "4 yrs" read as 4 for a years answer, and "22.9 LPA" or
     "LPA 22.9" as 22.9 for a pay answer."""
     try:
-        return float(_UNITS["years" if kind == "years" else "money"].sub("", str(v).strip()).strip())
+        return float(_UNITS.get(kind, _UNITS["money"]).sub("", str(v).strip()).strip())
     except ValueError:
         return None
 
@@ -84,6 +85,11 @@ def answer_gate(i: AnswerInput) -> Decision:
         return _match(a, float(p.notice_days), "notice period", flags, rule=p.notice_rule, days=True)
     if a.kind == "years" and a.options and a.topic == "total_exp":
         return _match(a, p.total_exp, "total experience", flags)
+    if a.kind == "years" and a.options and a.topic == "other":
+        saved = _num(p.facts.get(a.fact_key or "", ""), "years") if a.fact_key else None
+        if saved is None:
+            return deny(f"no saved answer '{a.fact_key or ''}' backs this years answer: ask the user")
+        return _match(a, saved, "saved answer", flags)
     if a.kind == "choice" and a.options and str(a.value).strip() not in a.options:
         return deny("value is not one of the offered options")
     if a.kind == "choice" and a.source == "estimate":

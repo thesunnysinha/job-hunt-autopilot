@@ -299,3 +299,45 @@ def test_a_total_refused_for_a_skill_question_becomes_one_pending_answer():
     ids = {w["id"]: w["doc"] for w in out["writes"]}
     assert ids["years-kubernetes"]["kind"] == "years" and ids["years-of-relevant-experience"]["kind"] == "years"
     assert out["waiting"] == {"j1": ["years-kubernetes"], "j2": ["years-of-relevant-experience"]}
+
+
+def test_a_skills_saved_years_are_not_reused_for_an_unscoped_question():
+    saved = SAVED + [{"id": "years-kubernetes", "question": "Years of experience with kubernetes", "answer": "2", "skill": "kubernetes"},
+                     {"id": "years-of-relevant-experience", "question": "Years of relevant experience?", "answer": "2"}]
+    r = run([{"label": "Years of relevant experience in this role?"}], saved=saved)["results"][0]
+    assert r["needs"] == "answer" and r["proposal"] is None
+
+
+def test_a_saved_range_option_passes_the_gate_and_a_misfit_is_asked_again():
+    saved = SAVED + [{"id": "years-of-relevant-experience", "question": "Years of relevant experience?", "answer": "2 years"}]
+    q = {"label": "Years of relevant experience?", "options": ["0-1", "1-3", "3-5"]}
+    out = run([q], saved=saved)
+    r = out["results"][0]
+    assert r["proposal"]["value"] == "1-3", r
+    assert gate(r, out).allow
+    bad = SAVED + [{"id": "years-of-relevant-experience", "question": "Years of relevant experience?", "answer": "3+"}]
+    r2 = run([q], saved=bad)["results"][0]
+    assert r2["needs"] == "answer" and r2["proposal"] is None
+    redo = A.gaps({"answers": bad, "now": "2026-12-13T00:00:00Z",
+                   "jobs": [{"key": "j1", "needs": [{"label": q["label"], "kind": "years", "options": q["options"]}]}]})
+    assert redo["reuse"] == [] and redo["waiting"] == {"j1": ["years-of-relevant-experience"]}
+
+
+def test_dotted_and_framed_total_wordings_are_total_questions():
+    from jobhunt.questions import is_total_experience_question as total
+    for q in ["Total Exp.", "Total experience (yrs.)", "Years of experience in IT", "Years of experience in the software industry",
+              "Please enter your total years of experience", "How many years of experience do you possess?",
+              "Total experience (please answer in whole numbers): ", "Experience in total"]:
+        assert total(q), q
+    for q in ["Years of relevant experience?", "Years of experience in Kafka", "Exp. with Docker"]:
+        assert not total(q), q
+
+
+def test_an_instruction_clause_does_not_wipe_the_skill():
+    from jobhunt.questions import strip_noise
+    assert "kafka" in strip_noise("Please answer in whole numbers: years of Kafka experience").lower()
+
+
+def test_gate_reads_a_days_notice_value():
+    from jobhunt.gates.answer import _num
+    assert _num("45 days", "notice") == 45

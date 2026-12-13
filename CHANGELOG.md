@@ -7,8 +7,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 ## [0.42.2] - 2026-12-13
 
 ### Fixed
-- A question about years in one skill ("How many years of Kubernetes experience do you have?", "years of Python experience in production") was answered with total experience when the skill came before the word "experience". The matcher now reads the skill from either place, and the `answer` gate refuses the total for any question that is not about the total. A question that names no skill and no total ("years of relevant experience") is asked once, and its saved answer is used after that. Total wordings such as "Total Exp (Years)", "Years of IT experience" and "years of experience in total" still get the total. The whole-word matcher and term lists come from Auto_job_applier_linkedIn (MIT, see THIRD_PARTY_NOTICES.md).
-- The `answer` gate reads "4 years" and "4 yrs" as 4 for a years answer, and "LPA 22.9" as 22.9 for a pay answer.
+- A question about years in one skill ("How many years of Kubernetes experience do you have?", "years of Python experience in production") was answered with total experience when the skill came before the word "experience". The matcher now reads the skill from either place, and the `answer` gate refuses the total for any question that is not about the total. A question that names no skill and no total ("years of relevant experience") is asked once, and its saved answer is used after that for that same question only, never a skill's saved years; a saved answer that is not a number or fits none of a form's options is asked again instead of failing on every run. Total wordings such as "Total Exp. (Years)", "Years of experience in IT", "Please enter your total years of experience" and "years of experience in total" still get the total. The whole-word matcher and term lists come from Auto_job_applier_linkedIn (MIT, see THIRD_PARTY_NOTICES.md).
+- The `answer` gate reads "4 years" and "4 yrs" as 4 for a years answer, "LPA 22.9" as 22.9 for a pay answer, and "45 days" as 45 for a notice answer.
 
 ## [0.42.1] - 2026-12-13
 

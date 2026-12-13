@@ -27,12 +27,12 @@ under the MIT License:
     SOFTWARE.
 
 Copied as written: the body of find_bad_word (renamed find_word), label_has, and the TOTAL_EXPERIENCE_TERMS
-and SKILL_QUALIFIER_TERMS lists. Our own, built from the original's idea that total experience answers only a
-question about the total: is_total_experience_question (the original tested for a total phrase and no "in",
-"with", "using" or "on"; this one first drops wording about units or how to answer, such as "(in years)" or
-"in total", and then counts a question as total only when every word is a total-experience word, so
-"Total Experience (in years)" is a total question and "years of relevant experience" is not), strip_noise and
-skill_from_years_question. See THIRD_PARTY_NOTICES.md.
+list. Our own, built from the original's idea that total experience answers only a question about the total:
+is_total_experience_question (the original tested for a total phrase and none of the words "in", "with",
+"using" or "on"; this one first drops wording about units or how to answer, such as "(in years)" or "in
+total", and then counts a question as total only when every word is a total-experience or framing word, so
+"Total Experience (in years)" and "Years of experience in IT" are total questions and "years of relevant
+experience" is not), strip_noise and skill_from_years_question. See THIRD_PARTY_NOTICES.md.
 """
 from __future__ import annotations
 
@@ -42,9 +42,6 @@ import re
 TOTAL_EXPERIENCE_TERMS = ["years of experience", "years experience", "work experience", "working experience",
                           "professional experience", "total experience", "overall experience", "industry experience",
                           "years of work", "technical experience", "years of technical", "engineering experience"]
-# ...and not when the question is narrowed to one skill: "years of experience IN Kubernetes",
-# "experience WITH Python", "how many years USING AWS".
-SKILL_QUALIFIER_TERMS = ["in", "with", "using", "on"]
 
 
 def find_word(text: str, words: list[str]) -> str | None:
@@ -69,8 +66,9 @@ def label_has(label: str, *words: str) -> bool:
 
 # Wording that says how to answer, not what about: "(in years)", "in total", "based on your resume",
 # "please answer in whole numbers". Taken out before looking for a skill.
-_NOISE = re.compile(r"\((?:in\s+)?(?:years?|yrs?|months?)\)|\b(?:in|on)\s+(?:whole\s+)?(?:years?|yrs?|months?|numbers?|figures?|total)\b|"
-                    r"\bbased\s+on\s+(?:your\s+)?(?:resume|cv|profile|experience)\b|\b(?:please\s+)?(?:answer|enter|reply|respond)\s+(?:in|with|as)\s+(?:a\s+)?(?:whole|numbers?|digits?|numeric|decimals?)\b.*$",
+_NOISE = re.compile(r"\((?:in\s+)?(?:years?|yrs?|months?)\.?\)|\b(?:in|on)\s+(?:whole\s+)?(?:years?|yrs?|months?|numbers?|figures?|total)\b\.?|"
+                    r"\bbased\s+on\s+(?:your\s+)?(?:resume|cv|profile|experience)\b|"
+                    r"\b(?:please\s+)?(?:answer|enter|reply|respond)\s+(?:in|with|as)\s+(?:a\s+)?(?:whole|numbers?|digits?|numeric|decimals?)\b[^:?]*[:?]?",
                     re.I)
 # Words that leave a years question about the whole career. Every word of TOTAL_EXPERIENCE_TERMS is one, so
 # a question built only from them asks for the total; any other word ("Kubernetes", "relevant", "with
@@ -78,7 +76,10 @@ _NOISE = re.compile(r"\((?:in\s+)?(?:years?|yrs?|months?)\)|\b(?:in|on)\s+(?:who
 _GENERIC = {w for t in TOTAL_EXPERIENCE_TERMS for w in t.split()} | {
     "how", "many", "much", "number", "no", "of", "year", "yrs", "yr", "exp", "experience", "do", "does", "you", "your",
     "have", "has", "what", "is", "are", "the", "a", "an", "total", "overall", "full", "time", "full-time", "it", "software",
-    "industry", "career", "till", "date", "so", "far", "now", "current", "currently", "approx", "approximately"}
+    "industry", "career", "till", "date", "so", "far", "now", "current", "currently", "approx", "approximately",
+    # "in IT", "in the software industry", "please enter your total years": these only frame the question. A
+    # word like "in" or "with" narrows it only together with a skill word, and that word is not generic.
+    "in", "on", "with", "please", "enter", "mention", "provide", "specify", "state", "possess", "possessed", "gained"}
 
 
 def strip_noise(label: str) -> str:
@@ -87,7 +88,8 @@ def strip_noise(label: str) -> str:
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9+#][a-z0-9+#./-]*", text.lower())
+    """Lower-case words, with a trailing dot dropped so "Exp." and "No." read as "exp" and "no"."""
+    return [w.rstrip(".") for w in re.findall(r"[a-z0-9+#][a-z0-9+#./-]*", text.lower())]
 
 
 def is_total_experience_question(label: str) -> bool:
@@ -112,6 +114,6 @@ def skill_from_years_question(label: str) -> str | None:
     if not m:
         return None
     words = [w for w in m.group(1).split() if w.lower() not in _LEAD]
-    if not words or all(w.lower() in _GENERIC for w in words):
+    if not words or all(w.lower().rstrip(".") in _GENERIC for w in words):
         return None
     return " ".join(words)
