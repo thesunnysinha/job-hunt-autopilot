@@ -35,6 +35,18 @@ Draft a reply only for `opportunity`, `interview_invite`, `assessment`, `recruit
 3. For an `opportunity`, write a short interested reply that names the role, states only facts from the profile (notice period, location, expected CTC only if the mail asks), and includes the latest resume as a Drive link: the newest tailored pack for that company in `applications.resumeFile`, else `baseResumeFileId` from `profile/main`. Save the link in `inbox/{threadId}.resumeLink`. Never share or change permissions on a file; if you cannot tell that the link opens for the recruiter, say so in `draftNote`. If the profile has no resume link, leave the line out and say so in `draftNote`.
 4. Save as `draft` with `draftStatus: "proposed"`. Never write `approved`: only the user does, in the panel.
 
+## 2b. Follow-ups after silence (mode `followup`)
+
+Once per run, after reading mail. Skip it when profile `followUpDays` is 0.
+
+1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_followups.py due` with `now`, `days` (`followUpDays`, default 7), `max` (5), and the panel `applications` and `inbox` docs. It returns `due` (applied that many days ago, no reply or outcome from the company since, and a thread from a person at the company to reply in), `no_contact` (only automatic mail, so nobody to write to) and `waiting` (the thread already has a draft for the user).
+2. For each `due` item, read that thread with `get_thread` to check that nothing newer arrived. If a person replied, skip it: the next `inbox` pass files the reply.
+3. Write a follow-up of three or four sentences: it names the role and the day the user applied, says they are still interested, and asks whether there is an update. Facts only from the profile; no new claims, no pressure, no attachments. Run it through `humanize-text`, then the `lint` gate, as for any draft.
+4. Save it on `inbox/{threadId}`: `draft`, `draftStatus: "proposed"`, `draftKind: "followup"`, `applicationId`. Write `followUp: {threadId, draftedAt}` on the `applications` doc through a normal write (it is not a status change), so an application gets one follow-up only.
+5. `no_contact` and `waiting` items are listed in the report, one line each. Never look up or guess an address to write to.
+
+When an approved follow-up is sent in section 3, also set `followUp.sentAt` on its application.
+
 ## 3. Send (only approved drafts)
 
 For each `inbox` doc with `draftStatus: "approved"`:
@@ -46,4 +58,4 @@ For each `inbox` doc with `draftStatus: "approved"`:
 
 ## Report
 
-Real replies first, one line each (company, role, what they ask, by when), interviews with times at the top. Then counts: drafts waiting, replies sent, replies refused and why, and in one line how many automatic confirmations, rejections and job alerts were filed. Never list confirmations as if they were replies.
+Real replies first, one line each (company, role, what they ask, by when), interviews with times at the top. Then follow-ups drafted (company and role) and applications with no one to follow up with. Then counts: drafts waiting, replies sent, replies refused and why, and in one line how many automatic confirmations, rejections and job alerts were filed. Never list confirmations as if they were replies.
