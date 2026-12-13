@@ -22,6 +22,12 @@ MAIL_FORWARD = re.compile(r"Gmail__forward$", re.I)
 DB_WRITE = re.compile(r"db_write$|db_str_replace$", re.I)
 
 
+SESSION_TTL = 24 * 3600
+PLUGIN = "job-hunt-autopilot"
+_HUNT_SCRIPT = re.compile(r"\bjobhunt_\w+\.py|job-hunt-autopilot", re.I)
+_CONFIG_SLUG = re.compile(r"^\s*dashboard\s*:\s*(\S+)", re.M)
+
+
 def ledger_dir() -> Path:
     base = os.environ.get("JOBHUNT_LEDGER_DIR")
     return Path(base) if base else Path.home() / ".claude" / "job-hunt-autopilot" / "ledger"
@@ -148,3 +154,74 @@ def memory_reason(text: str) -> str | None:
     if re.search(r"\b(password|passcode|otp code|cvv)\s*(is|=|:)", text, re.I):
         return "contains a credential"
     return None
+
+
+# Scope: the mail and panel rules belong to the job hunt, so they apply only in sessions that run it.
+# A session counts as a hunt session once it starts a plugin skill, agent or script, a plugin slash
+# command, or touches the panel. Typing rules (passwords, codes, CAPTCHAs) apply in every session.
+# When the guard cannot tell (no session id, unreadable state) it applies every rule: it fails closed.
+
+def sessions_dir() -> Path:
+    return ledger_dir().parent / "sessions"
+
+
+def _session_file(session_id: str) -> Path:
+    return sessions_dir() / hashlib.sha256(session_id.encode()).hexdigest()
+
+
+def mark_session(session_id: str) -> None:
+    if not session_id:
+        return
+    try:
+        d = sessions_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        _session_file(session_id).write_text(str(int(time.time())))
+    except OSError:
+        pass  # unmarked sessions stay fully guarded (see guarded)
+
+
+def is_hunt_session(session_id: str) -> bool:
+    try:
+        t = int(_session_file(session_id).read_text().strip())
+    except (OSError, ValueError):
+        return False
+    return time.time() - t <= SESSION_TTL
+
+
+def panel_slug(cwd: str | None) -> str:
+    """The panel's artifact slug from job-hunt-config.md in the session's folder, or ""."""
+    for base in filter(None, [os.environ.get("JOBHUNT_CONFIG_DIR"), cwd]):
+        try:
+            m = _CONFIG_SLUG.search((Path(base) / "job-hunt-config.md").read_text(errors="ignore"))
+        except OSError:
+            continue
+        if m:
+            return m.group(1)
+    return ""
+
+
+def _slug_of(tool_input: dict) -> str:
+    return _find(tool_input, {"slug", "artifact", "artifact_id", "artifactid"})
+
+
+def starts_hunt(name: str, tool_input: dict, slug: str = "", prompt: str = "") -> bool:
+    """True when this call or prompt belongs to the job hunt."""
+    if prompt:
+        return PLUGIN in prompt.lower()
+    ti = tool_input or {}
+    if name == "Skill":
+        return str(ti.get("skill", "")).startswith(PLUGIN + ":")
+    if name in ("Agent", "Task"):
+        return str(ti.get("subagent_type", "")).startswith(PLUGIN + ":")
+    if name == "Bash":
+        return bool(_HUNT_SCRIPT.search(str(ti.get("command", ""))))
+    return bool(slug) and _slug_of(ti) == slug
+
+
+def guarded(name: str, tool_input: dict, session_id: str, slug: str = "") -> bool:
+    """Whether the mail and panel rules apply to this call."""
+    if not (MAIL_SEND.search(name) or MAIL_FORWARD.search(name) or DB_WRITE.search(name)):
+        return True
+    if not session_id or is_hunt_session(session_id):
+        return True
+    return bool(slug) and DB_WRITE.search(name) is not None and _slug_of(tool_input) == slug

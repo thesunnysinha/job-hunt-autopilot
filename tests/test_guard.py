@@ -101,3 +101,56 @@ def test_old_ledger_entries_still_read(tmp_path):
     (guardlib.ledger_dir()).mkdir(parents=True, exist_ok=True)
     (guardlib.ledger_dir() / guardlib.body_key(body)).write_text(str(int(__import__("time").time())))
     assert guardlib.check_tool("mcp__Gmail__reply", {"body": body}) is None
+
+
+def _hook(event):
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "guard.py")], input=json.dumps(event), capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    return json.loads(p.stdout)["hookSpecificOutput"]["permissionDecision"] if p.stdout.strip() else "allow"
+
+
+def test_mail_and_panel_rules_apply_only_in_hunt_sessions(tmp_path, monkeypatch):
+    monkeypatch.setenv("JOBHUNT_LEDGER_DIR", str(tmp_path / "ledger"))
+    mail = {"tool_name": "mcp__Gmail__send_message", "tool_input": {"body": "See you at 7"}}
+    other = {"tool_name": "mcp__claude-artifacts__db_write", "tool_input": {"slug": "notes", "ops": [{"path": "queue/q1", "data": {"status": "pending"}}]}}
+    # a personal session that never touched the hunt
+    assert _hook({**mail, "session_id": "personal"}) == "allow"
+    assert _hook({**other, "session_id": "personal"}) == "allow"
+    # no session id: every rule applies
+    assert _hook(mail) == "deny"
+    # a session that starts a plugin skill, agent, script or slash command is guarded from then on
+    for i, start in enumerate([
+        {"tool_name": "Skill", "tool_input": {"skill": "job-hunt-autopilot:check-inbox"}},
+        {"tool_name": "Agent", "tool_input": {"subagent_type": "job-hunt-autopilot:gmail-handler"}},
+        {"tool_name": "Bash", "tool_input": {"command": "python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.py reply"}},
+        {"hook_event_name": "UserPromptSubmit", "prompt": "/job-hunt-autopilot:run-pipeline"},
+        {"tool_name": "mcp__Gmail__search_threads", "tool_input": {}, "agent_type": "job-hunt-autopilot:gmail-handler"},
+    ]):
+        sid = f"hunt{i}"
+        assert _hook({**start, "session_id": sid}) == "allow"
+        assert _hook({**mail, "session_id": sid}) == "deny", start
+        assert _hook({**other, "session_id": sid}) == "deny", start
+    # typing a password is refused in every session
+    assert _hook({"tool_name": "mcp__x__form_input", "tool_input": {"label": "Password", "value": "x"}, "session_id": "personal"}) == "deny"
+
+
+def test_panel_writes_are_guarded_by_slug_even_in_other_sessions(tmp_path, monkeypatch):
+    monkeypatch.setenv("JOBHUNT_LEDGER_DIR", str(tmp_path / "ledger"))
+    (tmp_path / "job-hunt-config.md").write_text("dashboard: panel-123\n")
+    write = {"tool_name": "mcp__claude-artifacts__db_write", "session_id": "personal", "cwd": str(tmp_path),
+             "tool_input": {"slug": "panel-123", "ops": [{"path": "inbox/t1", "data": {"draftStatus": "approved"}}]}}
+    assert _hook(write) == "deny"
+    # touching the panel made that session a hunt session; another session writing elsewhere is not guarded
+    assert _hook({**write, "tool_input": {**write["tool_input"], "slug": "notes"}}) == "deny"
+    assert _hook({**write, "session_id": "other", "tool_input": {**write["tool_input"], "slug": "notes"}}) == "allow"
+
+
+def test_unknown_or_expired_session_state_fails_closed(monkeypatch, tmp_path):
+    monkeypatch.setenv("JOBHUNT_LEDGER_DIR", str(tmp_path / "ledger"))
+    assert guardlib.guarded("mcp__Gmail__send_message", {}, "")
+    guardlib.mark_session("s1")
+    assert guardlib.guarded("mcp__Gmail__reply", {}, "s1")
+    f = guardlib._session_file("s1")
+    f.write_text(str(int(guardlib.time.time()) - guardlib.SESSION_TTL - 5))
+    assert not guardlib.guarded("mcp__Gmail__reply", {}, "s1")
+    assert guardlib.guarded("mcp__x__form_input", {}, "s1")
