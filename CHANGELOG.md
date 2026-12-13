@@ -4,6 +4,11 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.42.2] - 2026-12-13
+
+### Fixed
+- A run that dies partway (a usage limit, the app closed, the computer asleep) is now noticed within about 30 minutes, not after 3.5 to 5 hours. Each run writes its runs doc first and refreshes a heartbeat as it goes, and the catch-up check reads that heartbeat and the lanes' own. A run that keeps beating still ends after its budget plus 30 minutes. Runs from before this change keep the old rule. The catch-up check's saved prompt is refreshed on upgrade so it passes the heartbeats.
+
 ## [0.42.1] - 2026-12-13
 
 ### Changed

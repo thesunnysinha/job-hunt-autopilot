@@ -211,6 +211,17 @@ class RunRecord(Strict):
     finishedAt: datetime | None = None
     status: str = "running"
     trigger: str | None = Field(None, description="scheduled, manual or catch_up")
+    heartbeatAt: datetime | None = Field(None, description="last time the orchestrator showed it was alive")
+
+
+class RunBeat(Strict):
+    """The heartbeat of one lane of a run (from its lanes doc)."""
+
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    runId: str
+    heartbeatAt: datetime | None = None
+    startedAt: datetime | None = None
 
 
 class CatchUpInput(Strict):
@@ -222,6 +233,8 @@ class CatchUpInput(Strict):
     enabled: bool = True
     active_hours: tuple[int, int] | None = Field(None, description="local start and end hour when runs may happen, e.g. (9, 21)")
     local_hour: int | None = Field(None, ge=0, le=23, description="the user's local hour now, needed with active_hours")
+    lanes: list[RunBeat] = Field(default_factory=list, description="lanes docs of running runs: their heartbeats show the run is alive")
+    stale_minutes: int = Field(30, ge=10, le=240, description="a run with heartbeats that shows none for this long has stopped")
 
 
 class CatchUp(Strict):
@@ -235,14 +248,26 @@ def _utc(d: datetime) -> datetime:
     return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
+def _run_stopped(r: RunRecord, i: CatchUpInput, now: datetime) -> bool:
+    """A run that beats is dead after stale_minutes of silence, and in any case after its budget plus 30 minutes.
+    A run from before heartbeats keeps the old rule: its budget (at least 3 hours) plus 30 minutes."""
+    started = _utc(r.startedAt)
+    beats = [_utc(b) for b in [r.heartbeatAt] + [x.heartbeatAt or x.startedAt for x in i.lanes if x.runId == r.id] if b]
+    if not beats:
+        return now - started > timedelta(minutes=max(i.budget_minutes, 180) + 30)
+    if now - max(beats) > timedelta(minutes=i.stale_minutes):
+        return True
+    ceiling = (i.budget_minutes or 720) + 30  # counted from the start, so a run that keeps beating still ends
+    return now - started > timedelta(minutes=ceiling)
+
+
 def catch_up(i: CatchUpInput) -> CatchUp:
     """Decide whether a missed or stopped scheduled run should be made up now."""
     now = _utc(i.now)
     if not i.enabled:
         return CatchUp(catch_up=False, reasons=["schedule is off"])
-    limit = timedelta(minutes=max(i.budget_minutes, 180) + 30)
     runs = sorted(i.runs, key=lambda r: _utc(r.startedAt))
-    aborted = [r.id for r in runs if r.status == "running" and r.finishedAt is None and now - _utc(r.startedAt) > limit]
+    aborted = [r.id for r in runs if r.status == "running" and r.finishedAt is None and _run_stopped(r, i, now)]
     live = [r for r in runs if r.status == "running" and r.finishedAt is None and r.id not in aborted]
     reasons: list[str] = []
     if aborted:

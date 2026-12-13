@@ -238,6 +238,24 @@ def test_catchup_detects_stopped_and_missed_runs():
     assert off["catch_up"] is False
 
 
+def test_catchup_uses_heartbeats_to_find_a_dead_run_early():
+    base = {"now": "2026-12-13T15:00:00Z", "interval_hours": 4}
+    run = {"id": "r", "startedAt": "2026-12-13T14:00:00Z", "status": "running"}
+    # silent for 40 minutes: stopped, made up now instead of hours later
+    dead = _catch({**base, "runs": [{**run, "heartbeatAt": "2026-12-13T14:20:00Z"}]})
+    assert dead["aborted"] == ["r"] and dead["catch_up"] is True
+    # a lane beat 5 minutes ago keeps the run alive though the orchestrator is quiet
+    alive = _catch({**base, "runs": [{**run, "heartbeatAt": "2026-12-13T14:05:00Z"}],
+                    "lanes": [{"runId": "r", "heartbeatAt": "2026-12-13T14:55:00Z"}, {"runId": "other", "heartbeatAt": "2026-12-13T14:59:00Z"}]})
+    assert alive["aborted"] == [] and alive["catch_up"] is False
+    # a run that keeps beating still ends after its budget plus 30 minutes
+    stuck = _catch({**base, "budget_minutes": 60, "runs": [{**run, "startedAt": "2026-12-13T13:00:00Z", "heartbeatAt": "2026-12-13T14:58:00Z"}]})
+    assert stuck["aborted"] == ["r"]
+    # a run from before heartbeats keeps the old 3.5 hour rule
+    old = _catch({**base, "runs": [{**run, "startedAt": "2026-12-13T13:00:00Z"}]})
+    assert old["aborted"] == [] and old["catch_up"] is False
+
+
 def _catch(d):
     import json, subprocess, sys
     from pathlib import Path

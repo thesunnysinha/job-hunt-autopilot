@@ -37,7 +37,7 @@ Runs stop early (a usage limit, the computer sleeping, the app closed) and the n
 
 ## 3b. Keep the saved prompt current
 
-A scheduled task keeps the prompt it was created with, so it silently misses steps added by later plugin versions. After creating a task, and whenever `upgrade-plugin` or the user runs this skill on an existing one, compare the task's saved prompt with `references/scheduled-prompt.md`. If they differ, call `update_trigger` with the file's text (it may need the user's approval on the linked computer; if it is refused, say the saved prompt is outdated and which steps it lacks). Then list tasks again and confirm the prompt shows the new text.
+A scheduled task keeps the prompt it was created with, so it silently misses steps added by later plugin versions. After creating a task, and whenever `upgrade-plugin` or the user runs this skill on an existing one, compare the task's saved prompt with `references/scheduled-prompt.md`, and the catch-up check's saved prompt with `references/catchup-prompt.md`. For each that differs, call `update_trigger` with the file's text (it may need the user's approval on the linked computer; if it is refused, say the saved prompt is outdated and which steps it lacks). Then list tasks again and confirm the prompt shows the new text.
 
 ## 4. Record and tell
 
