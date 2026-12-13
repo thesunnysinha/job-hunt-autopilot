@@ -2,19 +2,55 @@
 
 # Job Hunt Autopilot
 
-Applies to jobs for you on any job platform you list, then reports every application and screening answer. A private Job Hunt Control Panel shows what needs you.
+Applies to jobs for you on the job sites you list and on company career sites, answers screening questions only
+from facts you gave, and keeps everything in a private Job Hunt Control Panel. Anything that needs you (a question,
+a reply to approve, a sign-in, a human check) waits on one **Your turn** list.
+
+```mermaid
+flowchart LR
+    You([You]) -->|run or schedule| Hunt[run-pipeline]
+    Hunt --> Lanes[One lane per job site<br/>in parallel]
+    Hunt --> Mail[gmail-handler<br/>replies you approve]
+    Hunt --> Refs[Referrals<br/>messages you approve]
+    Lanes -->|every step through typed gates| Sites[Job sites and company sites]
+    Lanes --> Panel[(Your private<br/>Control Panel)]
+    Mail --> Panel
+    Refs --> Panel
+    Panel -->|Your turn list| You
+    Panel -.->|mirror| Sheet[[Google Sheet]]
+```
+
+How the whole thing works, with diagrams of every stage and state: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+Every setting and its default: **[docs/SETTINGS.md](docs/SETTINGS.md)**.
+
+## Quick start (for a friend)
+
+1. **Install.** In Claude Desktop open **Settings**, **Plugins**, **Add**, **Add Marketplace**, enter
+   `https://github.com/thesunnysinha/job-hunt-autopilot`, press **Sync**, and install **Job Hunt Autopilot**.
+2. **Open Cowork with a folder connected.** The plugin keeps one small file there (`job-hunt-config.md`) that points
+   to your panel.
+3. **Say "set up my job hunt".** It builds your private Control Panel, asks for your profile once (roles,
+   locations, experience, pay, notice period) and reads your resume. Anything your resume or LinkedIn already
+   says is not asked.
+4. **Sign in to your job sites** in the browser it uses (LinkedIn, Naukri, Foundit and the like). It never types
+   your passwords.
+5. **Pick a schedule** when it asks (for example every 4 hours for two weeks), or say "run the hunt" any time.
+6. **Check Your turn** on the panel now and then: answer questions once, approve reply drafts, clear any human
+   checks. Everything waiting on that answer finishes on the next run.
+
+To stop, say "stop the hunt". To update, say "update the plugin".
 
 ## Install
 
-Install through the GitHub marketplace. Use the tag on [the latest release page](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest) for the command-line installs below. These examples use `v0.22.0`.
+Use the tag on [the latest release page](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest) for the
+command-line installs below. These examples use `v0.22.0`.
 
 ### Claude
 
-In Claude Desktop, open **Settings**, select **Plugins**, then choose **Add Marketplace** from **Add**. Add `https://github.com/thesunnysinha/job-hunt-autopilot`, select **Sync**, and install **Job Hunt Autopilot**. Open Cowork with a local folder connected.
-
-Claude Code asks for a few optional first-run settings when you install (target roles, locations, experience, notice period, quick apply only, job sites at the same time, minutes per run, referrals). Setup uses them so it asks you less; you can change them later with `claude plugin configure job-hunt-autopilot` or in the panel Profile, which always wins.
-
-To install a specific release in Claude Code, run:
+The Desktop steps are in Quick start above. Claude Code asks a few optional first-run settings when you install
+(target roles, locations, experience, notice period, quick apply only, job sites at the same time, minutes per run,
+referrals). Setup uses them so it asks you less; change them later with `claude plugin configure job-hunt-autopilot`
+or on the panel Profile, which always wins.
 
 ```sh
 claude plugin marketplace add "https://github.com/thesunnysinha/job-hunt-autopilot.git#v0.22.0"
@@ -28,60 +64,85 @@ codex plugin marketplace add thesunnysinha/job-hunt-autopilot --ref v0.22.0
 codex plugin add job-hunt-autopilot@job-hunt-autopilot-marketplace
 ```
 
-Follow the [Codex setup guide](docs/CODEX.md) to open a local project, review the hook, and connect your private Site. Use the dry-run pilot to check a board before starting a live hunt.
+Follow the [Codex setup guide](docs/CODEX.md) to open a local project, review the hook, and connect your private Site.
+Use the dry-run pilot to check a board before starting a live hunt.
 
 ### ZIP files
 
-The [latest release](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest) also includes ZIPs for manual installs.
+The [latest release](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest) also includes ZIPs for
+manual installs.
+
+## What it does
+
+- **Finds jobs** on your saved sites (reading a site's own data where it can, which is faster and meets fewer human
+  checks), on company career pages and public ATS job feeds, and from job mail. Each job gets a 1 to 5 fit score;
+  passed walk-in dates, dead links, reposts and jobs you already applied to are skipped.
+- **Applies** on LinkedIn Easy Apply (filled and saved for you to press Submit, by default), on Naukri, Foundit,
+  Hirist, Instahyre, Cutshort, Wellfound and other boards, and on company sites and ATS forms (Greenhouse, Lever,
+  Ashby, Workday and the like). A board job that sends you to the company site is finished in the same run.
+- **Answers questions only from your facts**: your profile, answers you saved, your resume, then your LinkedIn.
+  Anything else is asked once on the panel and every job waiting on it retries next run. Written questions get a
+  draft from your resume and LinkedIn that you approve first.
+- **Confirms every application** in the site's own applied list before counting it.
+- **Handles mail**: saves job mail, drafts humanized replies with your resume attached, follows up after 7 days with
+  no reply, and sends only what you approved.
+- **Asks for referrals** from contacts you saved, in waves, with gentle follow-ups, and applies directly once the
+  follow-ups are over. Every message is a draft you approve.
+- **Tailors** a resume and cover letter per job from your base resume only, saved in Drive under Company / Role.
+- **Prepares interviews**: a prep pack per upcoming interview in your mail.
+- **Keeps going**: parallel lanes, a time budget per application (15 minutes and 150 browser actions by default),
+  recorded form paths replayed on the next visit (labels only, never your answers), recovery of stopped runs, an
+  hourly catch-up for missed runs, and an independent check at the end of every run.
 
 ## Skills
 
-- **setup-dashboard**: creates your control panel (a private page with its own saved data).
-- **setup-job-profile**: one-time interview; saves your facts to the panel. Forms are answered only from these.
-- **run-platforms**: one pass over every enabled platform in the panel. Detects login walls and failures and records them.
-- **apply-linkedin**, **apply-job-boards**: playbooks for Easy Apply and for Naukri-style boards with company-site redirects.
-- Writing quality: cover letters, tailored summaries and free-text answers pass through the bundled `humanize-text` skill and a deterministic `lint` gate. Nothing extra to install.
-- **run-pipeline**: multi-agent staged workflow: scout, triage, prepare, apply, verify, report, with a typed ticket state machine.
-- **`/job-hunt-autopilot:hunt`** (Claude Code): the same run as a dynamic workflow in the background, with progress in `/workflows`.
-- **setup-drive-tracker**: creates a Drive folder and a Google Sheet tracker; saves tailored resumes and cover letters under Company/Role.
-- Job matching: each job gets a 1 to 5 fit score with a confidence line, and reposts of openings you already applied to are caught by listing id.
-- Follow-ups: after 7 days with no reply, a short follow-up is drafted in the recruiter's thread for you to approve in the panel Inbox. Nothing is sent without your approval.
-- Referrals: save the people who can refer you, and a job at their company gets referral asks drafted to up to 10 of them for your approval first. Every 24 hours with no referral, each gets a gentle follow-up (at most 3) and the next 10 are asked. A LinkedIn contact who is not a connection gets a connection request with a short note first, within a daily limit. Once someone refers you, the rest stop and everyone gets a thank-you. With no referral after the follow-ups, the hunt checks the job is still open and applies directly. Nothing is sent without your approval, and you can approve a whole group at once.
-- Interview prep: each upcoming interview in your mail gets a prep pack in the panel with the job posting, the resume you sent, company notes with sources, the figures you gave on forms and likely questions built from your own profile. Nothing is sent.
-- Record and replay: once a form on a site has gone through, the path is saved (labels and sources, never your answers) and replayed next time from your current answers, falling back to the normal flow at the first change. Stops before every submit; turn any recipe off in Platforms.
-- Time budget: one application gets 15 minutes and 150 browser actions by default, so a stuck form cannot use up a run. It is left before the submit and tried again next run.
-- **job-gates**: Pydantic-typed checks for fit, answers, safety and status changes. Fails closed, with tests.
-- **browser-fallback**: switches to Playwright or Chrome DevTools MCP when the main browser cannot upload, open tabs or explain a failing form. Never used to bypass CAPTCHAs or blocks.
-- **create-account** and the **account-creator** agent: prepares a company-site sign-up after you approve the site; you type the password, code and CAPTCHA.
-- **sync-platforms**: checks every platform profile against your base profile and shows what is in sync and what needs you (for example a resume upload).
-- **validate-link** and the **link-validator** agent: checks a job's redirect to another site is the company, a known ATS or a verified recruiter, and not a scam, before anything is entered.
-- **report-blocker**: when a job is blocked, shows you the reason, the page link and a screenshot in the panel; your reply and comment are read on the next run.
-- **gmail-handler** agent: the only part that touches Gmail. Reads job mail, drafts humanized replies, finds sign-up codes for you, sends only replies you approved.
-- **update-plugin**: run `/job-hunt-autopilot:update-plugin` to check for a newer version and update or reinstall from GitHub. A session notice also tells you when one is out.
-- **upgrade-plugin**: after you update the plugin, continues on top of your existing panel and profile and asks only about new things.
-- **setup-schedule**: last step of setup. Asks how often and for how long, creates the scheduled task and confirms it exists.
-- **start-job-hunt**: runs a pass and can schedule it every few hours.
-- **stop-job-hunt**: pauses or deletes the schedule.
+| Area | Skills |
+|---|---|
+| Setup | `setup-dashboard`, `setup-job-profile`, `setup-drive-tracker`, `setup-schedule`, `start-job-hunt`, `stop-job-hunt`, `update-plugin`, `upgrade-plugin` |
+| Running | `run-pipeline` (default), `run-platforms`, `check-run`, `hunt-memory`, `/job-hunt-autopilot:hunt` (Claude Code workflow) |
+| Finding | `crawl-jobs`, `explore-sources`, `sync-platforms` |
+| Applying | `apply-linkedin`, `apply-job-boards`, `browser-fallback`, `validate-link`, `create-account`, `report-blocker`, `handoff-to-user` |
+| Answers and writing | `record-answers`, `answer-recruiter-questions`, `tailor-resume`, `humanize-text`, `job-gates` |
+| Mail, referrals, interviews | `check-inbox`, `referrals`, `interview-prep` |
 
-## Control panel tabs
+The 18 agents behind them are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-parts).
 
-- Your turn: one list of everything that waits on you: questions to answer (with how many jobs each unblocks), reply drafts to check, LinkedIn applications filled and saved for you to submit, platforms needing login, and blocked or failed jobs, with Mark logged in, I submitted it and Mark resolved buttons
-- Platform sync: matrix of what is in sync on each site, with the manual steps listed
-- Insights: a per-site scorecard (success rate, minutes per application, top block reason) and where replies come from, by site, source and fit score
-- Accounts: company-site accounts Claude helped prepare, never with passwords
-- Platforms: add, edit, enable or disable any job site; search URL template, login URL, apply method, notes
-- Applications: every job with status, filters and search
-- Answers: saved screening answers, each marked stated or estimate
-- Profile: the facts forms are answered from, and Resume uploads, where you allow uploads without asking for one resume version (a changed resume pauses uploads until you allow it again)
+## Control panel
+
+- **Overview**: today's runs and counts.
+- **Your turn**: one list of everything that waits on you, with counts on the sidebar badges: questions to answer
+  (with how many jobs each unblocks), written-answer drafts to approve, reply drafts, LinkedIn applications to
+  submit, human checks to clear, sign-ins and sign-ups, and blocked jobs.
+- **Applications**: every job with status, filters and search; blocked ones show the reason, the page and a screenshot.
+- **Job queue**: links you add for the next run.
+- **Inbox**: job mail with drafted replies (newest drafts first), upcoming interviews and their prep packs.
+- **Referrals**: contacts, asks and where each referral stands.
+- **Answers**: saved answers, where each came from (you, your resume, your LinkedIn), and drafts to approve.
+- **Insights**: a per-site scorecard (success rate, minutes per application, top block reason) and where replies
+  come from.
+- **Platform sync**, **Platforms**, **Accounts** (never with passwords), **Documents**, **Memory** (lessons from
+  past runs), **Schedule**, **Profile** (your facts and settings, and resume upload approval).
+
+## Safety
+
+- Never types your passwords or one-time codes, never solves human checks on its own, never pays.
+- Never sends mail, referral messages or LinkedIn messages you did not approve; the guard hook compares the exact text.
+- Never creates an account without your yes; you type the password and code.
+- Never guesses an answer; a value is typed only when your facts back it.
+- Typed gates decide before every apply, answer, send and status change, and fail closed. Details in
+  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#gates-and-the-guard-hook).
 
 ## Needs
 
 - Claude Desktop with a connected folder, or Codex Desktop with a local checkout and a private Site.
-- You signed in to each job site in the built-in browser. Claude never types passwords or solves CAPTCHAs.
-- Resume uploads are not possible from the built-in browser; keep your resume already uploaded on each site, or let `browser-fallback` use Playwright for it. Uploads without asking happen only for the resume version you allowed on the panel.
+- You signed in to each job site in the browser the run uses.
+- Resume uploads: keep your resume uploaded on each site, or connect Claude in Chrome so uploads can come from your
+  computer. Uploads without asking happen only for the resume version you allowed on the panel.
 - Python 3.10+. pydantic installs itself on session start (hook); without it the gates fall back to a manual checklist.
-- Optional: Node.js, so the bundled Playwright and Chrome DevTools MCP servers can start. They use their own browser profile, so sign in there once.
+- Optional: Node.js, so the bundled Playwright and Chrome DevTools MCP servers can start. They use their own browser
+  profile, so sign in there once.
 
 ## Privacy
 
-Your profile includes salary details. It lives in your private panel and is only used to fill forms you authorized. Do not share the panel unless you mean to.
+Your profile includes salary details. It lives in your private panel and is used only to fill forms you authorized.
+Do not share the panel unless you mean to.

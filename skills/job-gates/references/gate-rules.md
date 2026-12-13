@@ -12,4 +12,4 @@
 
 **drivepath**: names are cleaned to letters, digits, space, dot, underscore and hyphen, 60 characters each; deny if any part ends up empty. Layout is Root / Company / Role.
 
-**transition**: new to applied, blocked, failed or skipped; blocked to resolved, applied or failed; failed to resolved or applied; skipped to applied; resolved to applied; applied is final. Blocked, failed and skipped need a reason.
+**transition**: new to applied, blocked, failed, skipped or to_submit; blocked to resolved, applied, failed, to_submit or expired; failed to resolved, applied or expired; skipped to applied; resolved to applied; to_submit (filled, waiting for the user's Submit) to applied or expired; expired (the posting closed) to applied or blocked; applied is final. Blocked, failed and skipped need a reason.

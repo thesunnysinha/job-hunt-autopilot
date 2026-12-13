@@ -4,6 +4,12 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.42.1] - 2026-12-13
+
+### Changed
+- Docs: `docs/ARCHITECTURE.md` rewritten with diagrams of the parts, one run, the lanes, the stage machine and its retry loop, and the application, answer, referral and mail life cycles, plus where state lives, where a run waits on you, every gate and the guard hook. New `docs/SETTINGS.md` lists every setting and its default. The README gains an overview diagram and a quick start for friends.
+- The transition rule in `gate-rules.md` now lists `to_submit` and `expired`.
+
 ## [0.42.0] - 2026-12-13
 
 ### Added
