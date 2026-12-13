@@ -4,6 +4,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-13
+
 ### Added
 
 - Interview prep pack: every upcoming interview invite in the Inbox gets a prep page (`preps/{threadId}`) with the time and join link, the job posting and tailored resume you applied with, short company notes from the company's own site with their sources, the skills the posting and your profile share, likely questions with your own facts beside each, the pay and notice figures you gave on forms, a checklist and questions to ask. `scripts/jobhunt_prep.py` picks the invites and builds the pack from your data only; a time change makes a fresh pack. Open it from Prep pack under Upcoming interviews. Nothing is sent.
