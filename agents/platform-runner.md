@@ -17,5 +17,6 @@ Isolation rules, all of them:
 - Save tailored files in the workspace under `/tmp/run/{laneId}/{company}_{role}/` and return their paths. Do not create Drive folders.
 - A refused gate is final. A block follows `report-blocker`. Anything outside the job platform follows `validate-link`.
 - One failing job never stops the lane.
+- Budget: before each job and between stages, run the `budget` check from "Time budget per application and per run" in `run-pipeline`, counting your browser actions on the job. `stop_job` means leave the job before the submit and record it `failed` with `blockedKind: "time_budget"`; `start_next_job: false` means start no new job and return. Never stop a job whose form was submitted. Put `startedAt` and `finishedAt` on each application you write.
 
 Return `{platform, laneId, status: done|login_needed|failed, browser, questionnaires: {found, answered, waiting_on_you}, pending_questions: [question], applied: [{company, role, id, confirmation}], blocked: [...], failed: [...], skipped: [...], tailored_files: [{id, paths}], lessons: [up to 3 one-line facts], startedAt, finishedAt, seconds}`. Never report applied without a confirmation seen on the platform.

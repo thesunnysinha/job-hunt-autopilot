@@ -261,3 +261,64 @@ def catch_up(i: CatchUpInput) -> CatchUp:
         if not lo <= i.local_hour < hi:
             return CatchUp(catch_up=False, aborted=aborted, missed=missed, reasons=reasons + ["outside the hours the user allowed"])
     return CatchUp(catch_up=True, aborted=aborted, missed=missed, reasons=reasons)
+
+
+PRE_SUBMIT = {Stage.DISCOVER, Stage.TRIAGE, Stage.PREPARE, Stage.TAILOR, Stage.APPLY}
+
+
+class BudgetInput(Strict):
+    now: datetime
+    run_started_at: datetime | None = Field(None, description="the runs doc startedAt")
+    run_minutes: int = Field(0, ge=0, le=720, description="minutes this lane may apply in: the plan's apply_minutes, or profile runBudgetMinutes; 0 means no limit")
+    reserve_minutes: int = Field(5, ge=0, le=60, description="kept at the end of the run for recording and the report")
+    typical_job_minutes: float | None = Field(None, ge=0, le=240, description="insights minutes_per_application for this site, if known")
+    job_started_at: datetime | None = Field(None, description="when work on the current job began; null between jobs")
+    job_minutes: int = Field(15, ge=0, le=120, description="profile applyMinutesPerJob; 0 means no limit")
+    actions: int = Field(0, ge=0, description="browser actions taken on the current job so far")
+    max_actions: int = Field(150, ge=0, le=2000, description="profile applyActionsPerJob; 0 means no limit")
+    stage: Stage | None = Field(None, description="the current ticket's stage")
+    submitted: bool = Field(False, description="the application form was already submitted")
+
+
+class BudgetDecision(Strict):
+    start_next_job: bool
+    stop_job: bool
+    run_minutes_left: float | None = None
+    job_minutes_left: float | None = None
+    reasons: list[str] = Field(default_factory=list)
+
+
+def budget(i: BudgetInput) -> BudgetDecision:
+    """Time and action caps: whether to start another job, and whether to give up on the current one.
+
+    A job is never stopped once its form was submitted, or once it reached verify or record: those
+    finish so an application is never left half recorded or submitted twice on a retry."""
+    now = _utc(i.now)
+    reasons: list[str] = []
+    run_left = None
+    if i.run_minutes and i.run_started_at:
+        run_left = round(i.run_minutes - (now - _utc(i.run_started_at)).total_seconds() / 60, 1)
+    job_left = None
+    if i.job_minutes and i.job_started_at:
+        job_left = round(i.job_minutes - (now - _utc(i.job_started_at)).total_seconds() / 60, 1)
+
+    need = max(i.typical_job_minutes or 0, 3) + i.reserve_minutes
+    start = run_left is None or run_left >= need
+    if not start:
+        reasons.append(f"{max(run_left, 0):g} minutes left in this run, a job here takes about {need - i.reserve_minutes:g} plus {i.reserve_minutes} to record")
+
+    stop = False
+    locked = i.submitted or (i.stage is not None and i.stage not in PRE_SUBMIT)
+    if i.job_started_at is not None and not locked:
+        if job_left is not None and job_left <= 0:
+            stop = True
+            reasons.append(f"this job used its {i.job_minutes} minutes" + (f" at the {i.stage.value} stage" if i.stage else ""))
+        if i.max_actions and i.actions >= i.max_actions:
+            stop = True
+            reasons.append(f"this job used its {i.max_actions} browser actions")
+        if run_left is not None and run_left <= i.reserve_minutes:
+            stop = True
+            reasons.append("the run's time is up; stopping before the submit")
+    elif locked and i.job_started_at is not None and ((job_left is not None and job_left <= 0) or (run_left is not None and run_left <= 0)):
+        reasons.append("over time, but the form was already submitted: finish verifying and recording")
+    return BudgetDecision(start_next_job=start and not stop, stop_job=stop, run_minutes_left=run_left, job_minutes_left=job_left, reasons=reasons)

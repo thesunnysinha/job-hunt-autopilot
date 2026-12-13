@@ -42,6 +42,9 @@ The [latest release](https://github.com/thesunnysinha/job-hunt-autopilot/release
 - **run-pipeline**: multi-agent staged workflow: scout, triage, prepare, apply, verify, report, with a typed ticket state machine.
 - **`/job-hunt-autopilot:hunt`** (Claude Code): the same run as a dynamic workflow in the background, with progress in `/workflows`.
 - **setup-drive-tracker**: creates a Drive folder and a Google Sheet tracker; saves tailored resumes and cover letters under Company/Role.
+- Job matching: each job gets a 1 to 5 fit score with a confidence line, and reposts of openings you already applied to are caught by listing id.
+- Follow-ups: after 7 days with no reply, a short follow-up is drafted in the recruiter's thread for you to approve in the panel Inbox. Nothing is sent without your approval.
+- Time budget: one application gets 15 minutes and 150 browser actions by default, so a stuck form cannot use up a run. It is left before the submit and tried again next run.
 - **job-gates**: Pydantic-typed checks for fit, answers, safety and status changes. Fails closed, with tests.
 - **browser-fallback**: switches to Playwright or Chrome DevTools MCP when the main browser cannot upload, open tabs or explain a failing form. Never used to bypass CAPTCHAs or blocks.
 - **create-account** and the **account-creator** agent: prepares a company-site sign-up after you approve the site; you type the password, code and CAPTCHA.
@@ -59,6 +62,7 @@ The [latest release](https://github.com/thesunnysinha/job-hunt-autopilot/release
 
 - Needs attention: platforms needing login, failed platforms, blocked or failed jobs, with Mark logged in and Mark resolved buttons
 - Platform sync: matrix of what is in sync on each site, with the manual steps listed
+- Insights: a per-site scorecard (success rate, minutes per application, top block reason) and where replies come from, by site, source and fit score
 - Accounts: company-site accounts Claude helped prepare, never with passwords
 - Platforms: add, edit, enable or disable any job site; search URL template, login URL, apply method, notes
 - Applications: every job with status, filters and search
