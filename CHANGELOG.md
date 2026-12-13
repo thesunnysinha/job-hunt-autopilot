@@ -4,6 +4,12 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-13
+
+### Added
+
+- First-run settings: Claude Code now asks for optional plugin options at install (target roles, locations, total experience, notice period, quick apply only, job sites at the same time, minutes per run, referrals). A session-start hook passes the ones you set to setup, which fills only empty profile fields with them and skips those questions. The panel Profile always wins, nothing secret is asked, and `claude plugin configure job-hunt-autopilot` changes them later.
+
 ## [0.32.0] - 2026-12-13
 
 ### Changed
