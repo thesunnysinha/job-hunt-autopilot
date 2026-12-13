@@ -1,0 +1,98 @@
+{
+  "questions": [
+    {
+      "label": "Current CTC (in lakhs per annum)",
+      "type": "number",
+      "required": true,
+      "category": "ctc_current",
+      "value": 22.9,
+      "gate": "allow",
+      "reason": null,
+      "flags": [],
+      "needs": null
+    },
+    {
+      "label": "Expected CTC (in lakhs per annum)",
+      "type": "number",
+      "required": true,
+      "category": "ctc_expected",
+      "value": 28,
+      "gate": "allow",
+      "reason": null,
+      "flags": [],
+      "needs": null
+    },
+    {
+      "label": "Notice period",
+      "type": "select",
+      "required": true,
+      "category": "notice",
+      "value": "60 days",
+      "gate": "allow",
+      "reason": null,
+      "flags": [
+        "notice period 45.0 not offered; chose the next option up, '60 days'",
+        "no notice option rule set: the panel setting noticeOptionRule decides this"
+      ],
+      "needs": null
+    },
+    {
+      "label": "Can you work from office 5 days a week?",
+      "type": "select",
+      "required": false,
+      "category": "question",
+      "value": "Yes",
+      "gate": "allow",
+      "reason": null,
+      "flags": [],
+      "needs": null
+    },
+    {
+      "label": "Why are you interested in this role?",
+      "type": "textarea",
+      "required": true,
+      "category": "question",
+      "value": "I build LLM agents in production and want to do it at a larger scale.",
+      "gate": "allow",
+      "reason": null,
+      "flags": [],
+      "needs": null
+    },
+    {
+      "label": "Portfolio or GitHub link",
+      "type": "url",
+      "required": false,
+      "category": "contact",
+      "value": null,
+      "gate": null,
+      "reason": null,
+      "flags": [],
+      "needs": "skip"
+    },
+    {
+      "label": "I agree to share my profile with the employer",
+      "type": "checkbox",
+      "required": true,
+      "category": "attestation",
+      "value": null,
+      "gate": null,
+      "reason": null,
+      "flags": [],
+      "needs": "user"
+    }
+  ],
+  "summary": {
+    "total": 7,
+    "allowed": 5,
+    "denied": 0,
+    "needs_answer": [],
+    "users_step": [
+      "I agree to share my profile with the employer"
+    ],
+    "uploads": [],
+    "blocking": [
+      "I agree to share my profile with the employer"
+    ],
+    "would_submit": false
+  }
+}

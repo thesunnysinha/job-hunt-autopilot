@@ -4,6 +4,10 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+
+- Offline replay tests: `scripts/jobhunt_formscan.py` reads a saved form page and lists its questions (labels, chips, dropdowns, chat questions), and `replay` runs them through the answer bank and the answer gate with no browser. Saved Naukri chatbot, Instahyre and Workday forms in `tests/fixtures/forms` now guard the question matching on every change.
+
 ## [0.33.0] - 2026-12-13
 
 ### Added

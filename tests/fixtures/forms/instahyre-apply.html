@@ -1,0 +1,48 @@
+<!doctype html>
+<html><body>
+<div class="modal" role="dialog" aria-label="Apply to Senior AI Engineer">
+  <form id="apply-form">
+    <h3>A few questions from the employer</h3>
+    <div class="form-group">
+      <label for="current-ctc">Current CTC (in lakhs per annum) *</label>
+      <input type="number" id="current-ctc" name="current_ctc" step="0.1">
+    </div>
+    <div class="form-group">
+      <label for="expected-ctc">Expected CTC (in lakhs per annum) *</label>
+      <input type="number" id="expected-ctc" name="expected_ctc" step="0.1">
+    </div>
+    <div class="form-group">
+      <label for="notice">Notice period</label>
+      <select id="notice" name="notice_period" required>
+        <option value="">Select</option>
+        <option>Immediate</option>
+        <option>15 days</option>
+        <option>30 days</option>
+        <option>60 days</option>
+        <option>90 days</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="office">Can you work from office 5 days a week?</label>
+      <select id="office" name="office">
+        <option value="">Select</option>
+        <option>Yes</option>
+        <option>No</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="why">Why are you interested in this role?</label>
+      <textarea id="why" name="why" rows="4" required></textarea>
+    </div>
+    <div class="form-group">
+      <label for="portfolio">Portfolio or GitHub link</label>
+      <input type="url" id="portfolio" name="portfolio" placeholder="https://">
+    </div>
+    <div class="form-check">
+      <label><input type="checkbox" name="share" value="yes" required> I agree to share my profile with the employer</label>
+    </div>
+    <input type="hidden" name="job_id" value="12345">
+    <button type="submit">Apply</button>
+  </form>
+</div>
+</body></html>

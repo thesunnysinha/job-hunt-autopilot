@@ -1,0 +1,28 @@
+{
+  "questions": [
+    {
+      "label": "What is your notice period?",
+      "type": "radio",
+      "required": false,
+      "category": "notice",
+      "value": "2 Months",
+      "gate": "allow",
+      "reason": null,
+      "flags": [
+        "notice period 45.0 not offered; chose the next option up, '2 Months'",
+        "no notice option rule set: the panel setting noticeOptionRule decides this"
+      ],
+      "needs": null
+    }
+  ],
+  "summary": {
+    "total": 1,
+    "allowed": 1,
+    "denied": 0,
+    "needs_answer": [],
+    "users_step": [],
+    "uploads": [],
+    "blocking": [],
+    "would_submit": true
+  }
+}

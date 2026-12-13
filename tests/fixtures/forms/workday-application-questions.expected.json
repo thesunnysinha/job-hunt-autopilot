@@ -1,0 +1,144 @@
+{
+  "questions": [
+    {
+      "label": "First Name",
+      "type": "text",
+      "required": true,
+      "category": "contact",
+      "value": "Asha",
+      "gate": "allow",
+      "reason": null,
+      "flags": [],
+      "needs": null
+    },
+    {
+      "label": "Last Name",
+      "type": "text",
+      "required": true,
+      "category": "contact",
+      "value": "Rao",
+      "gate": "allow",
+      "reason": null,
+      "flags": [],
+      "needs": null
+    },
+    {
+      "label": "Email Address",
+      "type": "text",
+      "required": true,
+      "category": "contact",
+      "value": "asha@example.com",
+      "gate": "allow",
+      "reason": null,
+      "flags": [],
+      "needs": null
+    },
+    {
+      "label": "Phone Number",
+      "type": "tel",
+      "required": true,
+      "category": "contact",
+      "value": "+91 90000 00000",
+      "gate": "allow",
+      "reason": null,
+      "flags": [],
+      "needs": null
+    },
+    {
+      "label": "Upload Resume",
+      "type": "file",
+      "required": false,
+      "category": "file",
+      "value": null,
+      "gate": null,
+      "reason": null,
+      "flags": [],
+      "needs": "upload"
+    },
+    {
+      "label": "Are you legally authorized to work in India?",
+      "type": "select",
+      "required": true,
+      "category": "question",
+      "value": "Yes",
+      "gate": "allow",
+      "reason": null,
+      "flags": [],
+      "needs": null
+    },
+    {
+      "label": "Will you now or in the future require visa sponsorship?",
+      "type": "select",
+      "required": true,
+      "category": "question",
+      "value": null,
+      "gate": null,
+      "reason": null,
+      "flags": [],
+      "needs": "answer"
+    },
+    {
+      "label": "How many years of total experience do you have?",
+      "type": "text",
+      "required": true,
+      "category": "total_exp",
+      "value": 3.6,
+      "gate": "allow",
+      "reason": null,
+      "flags": [],
+      "needs": null
+    },
+    {
+      "label": "How did you hear about this position?",
+      "type": "select",
+      "required": false,
+      "category": "question",
+      "value": null,
+      "gate": null,
+      "reason": null,
+      "flags": [],
+      "needs": "skip"
+    },
+    {
+      "label": "Gender",
+      "type": "radio",
+      "required": false,
+      "category": "self_identification",
+      "value": "I do not wish to answer",
+      "gate": "allow",
+      "reason": null,
+      "flags": [],
+      "needs": null
+    },
+    {
+      "label": "I have read and agree to the terms and conditions",
+      "type": "checkbox",
+      "required": true,
+      "category": "attestation",
+      "value": null,
+      "gate": null,
+      "reason": null,
+      "flags": [],
+      "needs": "user"
+    }
+  ],
+  "summary": {
+    "total": 11,
+    "allowed": 7,
+    "denied": 0,
+    "needs_answer": [
+      "Will you now or in the future require visa sponsorship?"
+    ],
+    "users_step": [
+      "I have read and agree to the terms and conditions"
+    ],
+    "uploads": [
+      "Upload Resume"
+    ],
+    "blocking": [
+      "Will you now or in the future require visa sponsorship?",
+      "I have read and agree to the terms and conditions"
+    ],
+    "would_submit": false
+  }
+}

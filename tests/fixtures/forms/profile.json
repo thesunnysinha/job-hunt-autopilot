@@ -1,0 +1,19 @@
+{
+  "profile": {
+    "total_exp": 3.6,
+    "skill_years": {"python": 3.6, "langgraph": 1.5},
+    "ctc_current": 22.9,
+    "ctc_expected": 28,
+    "notice_days": 45,
+    "locations": ["Bengaluru"],
+    "facts": {"self_identification": "decline"},
+    "contact": {"first_name": "Asha", "last_name": "Rao", "email": "asha@example.com", "phone": "+91 90000 00000",
+                "city": "Bengaluru", "linkedin": "https://www.linkedin.com/in/example"}
+  },
+  "answers": [
+    {"id": "office-5-days", "question": "Are you comfortable working from office 5 days a week?", "answer": "Yes"},
+    {"id": "why-role", "question": "Why are you interested in this role?", "answer": "I build LLM agents in production and want to do it at a larger scale."},
+    {"id": "authorized-india", "question": "Are you legally authorized to work in India?", "answer": "Yes"},
+    {"id": "visa", "question": "Do you need visa sponsorship?", "answer": "", "pending": true}
+  ]
+}

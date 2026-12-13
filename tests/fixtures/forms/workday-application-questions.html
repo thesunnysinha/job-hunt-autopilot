@@ -1,0 +1,69 @@
+<!doctype html>
+<html><body>
+<div data-automation-id="applyFlowPage">
+  <h2 data-automation-id="pageHeader">My Information</h2>
+  <div data-automation-id="formField-legalNameSection_firstName">
+    <label for="input-1">First Name<abbr title="required">*</abbr></label>
+    <input type="text" id="input-1" aria-required="true">
+  </div>
+  <div data-automation-id="formField-legalNameSection_lastName">
+    <label for="input-2">Last Name<abbr title="required">*</abbr></label>
+    <input type="text" id="input-2" aria-required="true">
+  </div>
+  <div data-automation-id="formField-email">
+    <label for="input-3">Email Address<abbr title="required">*</abbr></label>
+    <input type="text" id="input-3" aria-required="true">
+  </div>
+  <div data-automation-id="formField-phone-number">
+    <label for="input-4">Phone Number<abbr title="required">*</abbr></label>
+    <input type="tel" id="input-4" aria-required="true">
+  </div>
+  <div data-automation-id="formField-resume">
+    <label for="input-5">Upload Resume</label>
+    <input type="file" id="input-5" data-automation-id="file-upload-input-ref">
+  </div>
+
+  <h2 data-automation-id="pageHeader">Application Questions</h2>
+  <div data-automation-id="formField-q1">
+    <label id="lbl-q1">Are you legally authorized to work in India?<abbr title="required">*</abbr></label>
+    <button type="button" aria-haspopup="listbox" aria-labelledby="lbl-q1">Select One</button>
+    <ul role="listbox" aria-labelledby="lbl-q1" aria-required="true">
+      <li role="option">Select One</li><li role="option">Yes</li><li role="option">No</li>
+    </ul>
+  </div>
+  <div data-automation-id="formField-q2">
+    <label id="lbl-q2">Will you now or in the future require visa sponsorship?<abbr title="required">*</abbr></label>
+    <button type="button" aria-haspopup="listbox" aria-labelledby="lbl-q2">Select One</button>
+    <ul role="listbox" aria-labelledby="lbl-q2" aria-required="true">
+      <li role="option">Select One</li><li role="option">Yes</li><li role="option">No</li>
+    </ul>
+  </div>
+  <div data-automation-id="formField-q3">
+    <label for="input-6">How many years of total experience do you have?<abbr title="required">*</abbr></label>
+    <input type="text" id="input-6" aria-required="true">
+  </div>
+  <div data-automation-id="formField-q4">
+    <label id="lbl-q4">How did you hear about this position?</label>
+    <button type="button" aria-haspopup="listbox" aria-labelledby="lbl-q4">Select One</button>
+    <ul role="listbox" aria-labelledby="lbl-q4">
+      <li role="option">Select One</li><li role="option">Company website</li><li role="option">Job board</li><li role="option">Referral</li>
+    </ul>
+  </div>
+
+  <h2 data-automation-id="pageHeader">Voluntary Disclosures</h2>
+  <div data-automation-id="formField-gender">
+    <fieldset>
+      <legend>Gender</legend>
+      <div><input type="radio" id="g-f" name="gender"><label for="g-f">Female</label></div>
+      <div><input type="radio" id="g-m" name="gender"><label for="g-m">Male</label></div>
+      <div><input type="radio" id="g-d" name="gender"><label for="g-d">I do not wish to answer</label></div>
+    </fieldset>
+  </div>
+  <div data-automation-id="formField-acceptTermsAndAgreements">
+    <input type="checkbox" id="input-7" aria-required="true">
+    <label for="input-7">I have read and agree to the terms and conditions<abbr title="required">*</abbr></label>
+  </div>
+  <div class="hidden-step" style="display: none"><label for="input-8">Internal reference</label><input id="input-8" type="text"></div>
+  <button data-automation-id="bottom-navigation-next-button">Save and Continue</button>
+</div>
+</body></html>

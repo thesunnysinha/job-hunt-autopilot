@@ -1,0 +1,25 @@
+{
+  "questions": [
+    {
+      "label": "How many years of experience do you have in LangGraph?",
+      "type": "text",
+      "required": false,
+      "category": "skill_years",
+      "value": 1.5,
+      "gate": "allow",
+      "reason": null,
+      "flags": [],
+      "needs": null
+    }
+  ],
+  "summary": {
+    "total": 1,
+    "allowed": 1,
+    "denied": 0,
+    "needs_answer": [],
+    "users_step": [],
+    "uploads": [],
+    "blocking": [],
+    "would_submit": true
+  }
+}
