@@ -19,6 +19,7 @@ class AnswerProposal(Strict):
     value: str | float
     source: Literal["stated", "estimate"]
     fact_key: str | None = Field(default=None, description="profile.facts key a stated choice or text answer comes from")
+    whole_number: bool = Field(default=False, description="the form accepts only a whole number of years")
     options: list[str] | None = Field(
         default=None, description="dropdown choices shown by the form; value must then be one of them"
     )
@@ -36,9 +37,28 @@ def _num(v: str | float) -> float | None:
         return None
 
 
+def _round(x: float, how: str) -> float | None:
+    if x == int(x):
+        return float(int(x))
+    return {"nearest": float(math.floor(x + 0.5)), "up": float(math.ceil(x)), "down": float(math.floor(x))}.get(how)
+
+
 def answer_gate(i: AnswerInput) -> Decision:
     p, a = i.profile, i.proposal
     flags = ["estimate"] if a.source == "estimate" else []
+    if a.kind == "years" and a.whole_number and not a.options:
+        base = p.total_exp if a.topic == "total_exp" else p.skill_years.get((a.skill or "").lower())
+        if base is None:
+            return deny("no stated years for this skill: ask the user once")
+        want = _round(base, p.year_rounding)
+        if want is None:
+            return deny(f"form needs a whole number but {base} has decimals and no rounding rule is saved: ask the user once (nearest, up or down) and save yearRounding")
+        n = _num(a.value)
+        if n is None or n != want:
+            return deny(f"whole-number answer must be {want:g} under the saved rounding rule '{p.year_rounding}'")
+        if want > math.ceil(p.total_exp):
+            return deny(f"{want:g} years exceeds total experience {p.total_exp}")
+        return Decision(allow=True, reasons=[f"{base} rounded {p.year_rounding} to {want:g}"], flags=flags + ([f"rounded from {base}"] if base != want else []))
     if a.topic == "ctc_current":
         if p.ctc_current is None:
             return deny("current CTC is unknown: ask the user")

@@ -4,6 +4,16 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+
+- Run checker: after every run, a separate check reads the run log, lanes, sync, mail and schedule and records pass, warn or fail on the run. A failed check marks the run "needs attention" and the panel shows what to fix, your actions first. It also warns when screening questions are waiting for your answer, with how many jobs they hold.
+- Whole-number years: when a form takes only whole years and your experience has decimals, the answer follows your `yearRounding` setting (nearest, up or down). With no rule saved, you are asked once, and skill years never borrow total experience.
+
+### Changed
+
+- Blocked jobs must say what blocks them, the page, and the next step and who takes it. Vague reasons are refused, a failed job needs no page link, and with quick apply only, a block on another site is recorded as skipped.
+- Tests, evals and examples use sample figures and names only.
+
 ## [0.30.0] - 2026-12-13
 
 ### Added

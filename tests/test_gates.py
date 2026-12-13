@@ -3,9 +3,9 @@ from pathlib import Path
 import pytest
 import jobhunt.gates as g
 
-P = dict(total_exp=3.8, skill_years={"python": 3.5}, ctc_current=22.27, ctc_expected=28, ctc_min=24, notice_days=45,
-         locations=["Bengaluru", "Mumbai"], deal_breakers=["night shift"], mnc_relax=True)
-J = dict(company="Acme", role="AI Engineer", platform="LinkedIn", location="Bengaluru")
+P = dict(total_exp=3.6, skill_years={"python": 3.5}, ctc_current=22.9, ctc_expected=28, ctc_min=24, notice_days=45,
+         locations=["Hyderabad", "Mumbai"], deal_breakers=["night shift"], mnc_relax=True)
+J = dict(company="Acme", role="AI Engineer", platform="LinkedIn", location="Hyderabad")
 
 def fit(**jo):
     return g.fit_gate(g.FitInput(profile=P, job={**J, **jo}))
@@ -30,11 +30,11 @@ def test_estimate_is_flagged():
     d = ans(value=2); assert d.allow and "estimate" in d.flags
 def test_skill_years_cap():
     assert ans(topic="skill", skill="python", value=3.5, source="stated").allow
-    assert not ans(topic="skill", skill="python", value=3.8, source="stated").allow
+    assert not ans(topic="skill", skill="python", value=3.6, source="stated").allow
     assert not ans(topic="skill", skill="python", value=4.0, source="stated").allow
 def test_skill_unknown_stated_denied(): assert not ans(topic="skill", skill="rust", value=1, source="stated").allow
 def test_ctc_must_match():
-    assert ans(kind="money", topic="ctc_current", value="22.27", source="stated").allow
+    assert ans(kind="money", topic="ctc_current", value="22.9", source="stated").allow
     assert not ans(kind="money", topic="ctc_current", value="30", source="stated").allow
 def test_unknown_profile_value_denied():
     p = {**P, "ctc_expected": None}
@@ -54,7 +54,8 @@ def test_account_needs_approval():
 def test_transitions():
     t = lambda c, n, r="": g.transition_gate(g.TransitionInput(current=c, new=n, reason=r)).allow
     assert t("new", "applied") and t("blocked", "resolved") and not t("applied", "failed")
-    assert not t("new", "blocked") and t("new", "blocked", "captcha")
+    assert not t("new", "blocked") and not t("new", "blocked", "captcha")
+    assert t("new", "skipped", "company site, quick apply only")
 
 def test_cli_fail_closed():
     script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_gates.py"
@@ -75,7 +76,7 @@ def test_user_queued_job_bypasses_soft_fit_checks_but_not_hard_ones():
     from jobhunt.gates.fit import FitInput, fit_gate
     from jobhunt.models import Job, Profile
 
-    prof = Profile(total_exp=3.8, ctc_min=28, locations=["Bengaluru"], avoid_ats=["PyjamaHR"])
+    prof = Profile(total_exp=3.6, ctc_min=28, locations=["Hyderabad"], avoid_ats=["PyjamaHR"])
     far = Job(company="X", role="Staff Engineer", platform="linkedin", location="Oslo", min_exp=9, salary_max_lpa=10)
     assert not fit_gate(FitInput(profile=prof, job=far)).allow
     d = fit_gate(FitInput(profile=prof, job=far, user_queued=True))
@@ -196,7 +197,7 @@ def _gate(name, data):
 
 
 def test_quick_apply_only_fit_and_safety():
-    prof = {"total_exp": 3.8, "quick_apply_only": True}
+    prof = {"total_exp": 3.6, "quick_apply_only": True}
     job = lambda m: {"company": "A", "role": "B", "platform": "X", "apply_mode": m}
     for m in ("easy", "quick", "one_click"):
         assert _gate("fit", {"profile": prof, "job": job(m)})[0] == 0
@@ -204,7 +205,7 @@ def test_quick_apply_only_fit_and_safety():
         assert _gate("fit", {"profile": prof, "job": job(m)})[0] == 3
     code, d = _gate("fit", {"profile": prof, "job": job("external"), "user_queued": True})
     assert code == 0 and d["flags"]
-    assert _gate("fit", {"profile": {"total_exp": 3.8}, "job": job("external")})[0] == 0
+    assert _gate("fit", {"profile": {"total_exp": 3.6}, "job": job("external")})[0] == 0
     assert _gate("safety", {"action": "leave_platform", "quick_apply_only": True})[0] == 3
     assert _gate("safety", {"action": "create_account", "quick_apply_only": True, "user_approved": True})[0] == 3
     assert _gate("safety", {"action": "leave_platform"})[0] == 0
@@ -220,7 +221,7 @@ def _items(**over):
 def test_sync_auto_fix_rules():
     ok = {"platform": "Naukri", "auto_fix_profiles": True, "items": _items(
         headline={"state": "fixed", "evidence": "read back: GenAI Engineer", "note": "was Software Engineer"},
-        resume={"state": "manual", "note": "Upload Sunny_Sinha.pdf on Naukri", "why_manual": "the browser cannot upload files"})}
+        resume={"state": "manual", "note": "Upload Sample_Person.pdf on Naukri", "why_manual": "the browser cannot upload files"})}
     assert _gate("sync", ok)[0] == 0
     assert _gate("sync", {**ok, "items": _items(headline={"state": "stale", "note": "differs"})})[0] == 3
     assert _gate("sync", {**ok, "items": _items(summary={"state": "manual", "note": "fix it"})})[0] == 3
@@ -235,3 +236,57 @@ def test_edit_platform_profile_gate():
     for f in ("contact", "resume", "login", "email", "phone"):
         assert a(f, auto_fix_profiles=True, user_approved=True) == 3
     assert a("experience", auto_fix_profiles=True) == 3 and a("experience", user_approved=True) == 0
+
+
+def _blk(**kw):
+    base = dict(current="new", new="blocked", reason="Company site needs a sign-up before the form opens", company="Contoso",
+                role="Backend Engineer", kind="signup", url="https://example.com/careers/apply/1", next_step="You approve the account, the form is pre-filled, you type the password")
+    base.update(kw)
+    return g.transition_gate(g.TransitionInput(**base))
+
+
+def test_blocked_needs_actionable_detail():
+    assert _blk().allow
+    assert not _blk(reason="Needs login.").allow
+    assert not _blk(role="Role not recorded").allow
+    assert not _blk(url="").allow
+    assert not _blk(kind="").allow
+    assert not _blk(next_step="").allow
+    assert not _blk(company="").allow
+    assert not _blk(new="failed", reason="Error.").allow
+
+
+def test_blocked_off_platform_under_quick_apply_only_must_be_skipped():
+    d = _blk(quick_apply_only=True)
+    assert not d.allow and any("skipped" in r for r in d.reasons)
+    assert _blk(quick_apply_only=True, user_queued=True).allow
+    assert _blk(quick_apply_only=True, kind="captcha").allow
+    assert g.transition_gate(g.TransitionInput(current="new", new="skipped", reason="Company site, quick apply only")).allow
+
+
+def test_failed_without_a_page_is_allowed_but_blocked_still_needs_one():
+    assert _blk(new="failed", kind="other", url="", reason="Browser crashed before the form loaded", next_step="the next run retries").allow
+    assert not _blk(new="failed", kind="other", url="http://x", reason="Browser crashed before the form loaded").allow
+    assert not _blk(url="").allow
+
+
+def _years(value, rounding="exact", topic="total_exp", skill=None, total=3.6, skills=None):
+    prof = dict(total_exp=total, skill_years=skills or {}, year_rounding=rounding)
+    prop = dict(question="Years of experience", kind="years", topic=topic, skill=skill, value=value, source="stated", whole_number=True)
+    return g.answer_gate(g.AnswerInput(profile=prof, proposal=prop))
+
+
+def test_whole_number_needs_a_rounding_rule():
+    d = _years(4)
+    assert not d.allow and any("rounding" in r for r in d.reasons)
+    assert _years(4, "nearest").allow and _years(4, "up").allow and _years(3, "down").allow
+    assert not _years(4, "down").allow and not _years(3, "up").allow
+    assert _years(4, "up", topic="skill", skill="python", skills={"python": 3.6}).allow
+    assert not _years(5, "up").allow
+    assert _years(3, total=3.0).allow                     # no decimals: no rule needed
+
+
+def test_whole_number_skill_years_never_borrow_total_experience():
+    prop = dict(question="Years of PyTorch", kind="years", topic="skill", skill="pytorch", value=4, source="estimate", whole_number=True)
+    prof = dict(total_exp=3.6, skill_years={}, year_rounding="nearest")
+    assert not g.answer_gate(g.AnswerInput(profile=prof, proposal=prop)).allow

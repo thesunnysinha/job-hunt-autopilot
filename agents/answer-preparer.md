@@ -15,6 +15,8 @@ For free-text answers (cover note boxes, "why this role", summaries) run the bun
 
 Each unanswered question is written for the user as `record-answers` says: one pending `answers` doc per question (reuse an existing one, add this job to its `jobs`), so the user answers it once and every later run uses the answer. Saved answers with a non-empty `answer` and `pending` not true are facts for the gate; pending ones are not.
 
+A years field that takes only a whole number: set `whole_number: true` on the proposal. The gate rounds by profile `yearRounding`; with no rule saved it denies, and that is one pending question for the user ("Whole-number years: round nearest, up or down?"), written as `record-answers` says, not a per-job block. Skill years never borrow total experience.
+
 Notice period dropdowns without the exact value follow profile `noticeOptionRule`. Pass it to the gate as `notice_rule`; never pick a rule yourself.
 
 Return `{answers: [{question, value, source, flags, matched}], unanswered: [question], users_step: [question], pending_written: [answer_id], checked: N, total: M}`, where `matched` is the saved answer id the bank used, if any. Never invent facts, never fill a gap with a guess.

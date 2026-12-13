@@ -20,13 +20,13 @@ Run with: `echo '<json>' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.p
 | `tailor` | before saving a tailored resume or cover letter | `base_resume_text`, `tailored_resume_text`, skills lists, `cover_letter_text`, `pages`, `max_pages` |
 | `lint` | after humanizing any text | `text` |
 | `drivepath` | before creating Drive folders or files | `root`, `company`, `role`, `candidate` |
-| `transition` | before writing an application status to the panel | `current`, `new`, `reason` |
+| `transition` | before writing an application status to the panel | `current`, `new`, `reason`; for `blocked` or `failed` also `company`, `role`, `kind`, `url`, `next_step`, `quick_apply_only`, `user_queued` |
 | `referral` | before moving a `referrals` job record to a new state (see `referrals`) | `current`, `new`, `outcome`, `given_by`, `user_said`, `live_verdict`, `followups_done`, `all_declined`, `close_risk`, `asked_count` |
 | `referral_send` | before sending an approved referral email or LinkedIn message | `kind`, `channel`, `draft_status`, `approved_body`, `send_body`, `saved_address`, `to`, `cc`, `sent_kinds`, `job_state`, `is_referrer`, `hours_since_last`, `followup_hours`, `max_followups`, `connection`, `sent_today`, `daily_cap` |
 
 ## Building the inputs
 
-- `profile`: map the panel's `profile/main` fields. `total_exp` and the CTC fields are numbers in LPA. Put per-skill years from saved answers into `skill_years` (lowercase keys). Copy deal-breakers and locations as lists. Map `noticeOptionRule` to `notice_rule` (`longer`, `shorter`, `nearest` or `ask`; leave it out when unset or `unset`). Saved `answers` with a non-empty `answer` and `pending` not true go into `facts`.
+- `profile`: map the panel's `profile/main` fields. `total_exp` and the CTC fields are numbers in LPA. Put per-skill years from saved answers into `skill_years` (lowercase keys). Copy deal-breakers and locations as lists. Map `yearRounding` to `year_rounding` (`exact` when unset). Map `noticeOptionRule` to `notice_rule` (`longer`, `shorter`, `nearest` or `ask`; leave it out when unset or `unset`). Saved `answers` with a non-empty `answer` and `pending` not true go into `facts`.
 - `source` on an answer is `stated` only if the number comes from the profile or a saved stated answer. Any judgment call is `estimate`; the gate flags it so the report says so.
 - `hunt_authorized` is true only when the user started or scheduled the hunt. `user_approved` is true only for an explicit yes in chat.
 - Save a denied job as `skipped` with the gate's reason, so it is not re-checked next run.

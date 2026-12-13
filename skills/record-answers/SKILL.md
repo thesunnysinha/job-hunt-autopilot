@@ -29,4 +29,5 @@ The user may answer in the panel (the Answers tab sets `pending: false`) or in c
 - Never write an answer the user did not give. An estimate stays `source: "estimate"` and is flagged.
 - Never save passwords, codes, ID numbers or bank details as answers.
 - Self-identification questions (gender, race, veteran, disability) are answered only from what the user said. If they say they prefer not to answer these, save `self_identification: "decline"` in `profile.facts`; the answer bank then picks the form's decline option.
+- A whole-number years field when the real figure has decimals follows profile `yearRounding` (`nearest`, `up`, `down`). When the user answers the rounding question, save it to `profile/main.yearRounding` with a merge update, not as an answer.
 - Notice period dropdowns without the exact value follow profile `noticeOptionRule` (`longer`, `shorter`, `nearest`, `ask`), which only the user sets. While it is `unset`, the gate keeps the next longer option and the report says the rule is not set.

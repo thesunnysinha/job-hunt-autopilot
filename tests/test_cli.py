@@ -143,7 +143,7 @@ def _crawl(cmd, data):
 
 
 def test_crawl_plan_rotates_and_respects_avoid_and_cooldown():
-    base = {"roles": ["GenAI Engineer"], "keywords": ["Agentic AI"], "locations": ["Bengaluru"], "avoid_ats": ["PyjamaHR"], "max_queries": 60, "now": "2026-12-13T00:00:00Z"}
+    base = {"roles": ["GenAI Engineer"], "keywords": ["Agentic AI"], "locations": ["Hyderabad"], "avoid_ats": ["PyjamaHR"], "max_queries": 60, "now": "2026-12-13T00:00:00Z"}
     p = _crawl("plan", base)
     assert p["total_combinations"] > 10 and not any("pyjamahr" in q["q"] for q in p["queries"])
     ids = [q["id"] for q in p["queries"]]
@@ -241,3 +241,126 @@ def _catch(d):
     from pathlib import Path
     script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
     return json.loads(subprocess.run([sys.executable, str(script), "catchup"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
+
+
+def _snap(**kw):
+    base = {
+        "now": "2026-12-13T06:00:00Z",
+        "min_seconds": 120,
+        "run": {"id": "r1", "status": "done", "startedAt": "2026-12-13T04:00:00Z", "finishedAt": "2026-12-13T05:00:00Z",
+                "syncRan": True, "emailsChecked": 5, "applied": 3, "mode": "parallel", "trigger": "manual",
+                "lanes": [{"platform": "naukri", "applied": 2, "startedAt": "2026-12-13T04:05:00Z", "finishedAt": "2026-12-13T04:30:00Z", "status": "done"},
+                          {"platform": "foundit", "applied": 1, "startedAt": "2026-12-13T04:06:00Z", "finishedAt": "2026-12-13T04:20:00Z", "status": "done"}]},
+        "platforms": [{"id": "naukri", "enabled": True, "loginStatus": "ok", "sync": {"checkedAt": "2026-12-13T04:01:00Z"}},
+                      {"id": "foundit", "enabled": True, "loginStatus": "ok", "sync": {"checkedAt": "2026-12-13T04:01:00Z"}}],
+        "inbox": [], "applications": [], "profile": {}, "schedule": {"found": True, "enabled": True, "nextRunAt": "2026-12-13T07:00:00Z"},
+    }
+    base.update(kw)
+    return json.dumps(base)
+
+
+def _check(payload):
+    r = run("jobhunt_runcheck.py", "check", payload)
+    return r.returncode, json.loads(r.stdout)
+
+
+def test_runcheck_clean_run_passes():
+    code, out = _check(_snap())
+    assert code == 0 and out["status"] == "pass", out
+
+
+def test_runcheck_fails_unsent_approved_reply_with_private_resume():
+    inbox = [{"id": "m1", "company": "Example Co", "draftStatus": "approved", "approvedAt": "2026-12-12T21:00:00Z",
+              "resumeLink": "https://drive.google.com/file/d/x/view", "resumeShared": False}]
+    code, out = _check(_snap(inbox=inbox))
+    f = [x for x in out["findings"] if x["id"] == "reply_sent"][0]
+    assert code == 3 and out["status"] == "fail" and f["for"] == "user" and "Anyone with the link" in f["fix"]
+    assert out["user_actions"]
+
+
+def test_runcheck_reply_approved_during_run_only_warns():
+    inbox = [{"id": "m1", "company": "X", "draftStatus": "approved", "approvedAt": "2026-12-13T04:30:00Z"}]
+    code, out = _check(_snap(inbox=inbox))
+    assert code == 0 and out["status"] == "warn"
+
+
+def test_runcheck_sent_reply_is_fine():
+    inbox = [{"id": "m1", "draftStatus": "approved", "approvedAt": "2026-12-12T21:00:00Z", "sentAt": "2026-12-13T04:10:00Z"}]
+    assert _check(_snap(inbox=inbox))[1]["status"] == "pass"
+
+
+def test_runcheck_twenty_second_run_fails():
+    s = json.loads(_snap())
+    s["run"]["finishedAt"] = "2026-12-13T04:00:20Z"
+    code, out = _check(json.dumps(s))
+    assert code == 3 and any(x["id"] == "run_complete" for x in out["findings"])
+
+
+def test_runcheck_missing_lane_and_stale_sync_fail():
+    s = json.loads(_snap())
+    s["run"]["lanes"] = s["run"]["lanes"][:1]
+    s["platforms"][0]["sync"]["checkedAt"] = "2026-12-12T01:00:00Z"
+    ids = {x["id"] for x in _check(json.dumps(s))[1]["findings"]}
+    assert {"lane_ran", "sync_fresh"} <= ids
+
+
+def test_runcheck_mode_must_match_lane_times():
+    s = json.loads(_snap())
+    s["run"]["lanes"][1]["startedAt"] = "2026-12-13T04:31:00Z"
+    s["run"]["lanes"][1]["finishedAt"] = "2026-12-13T04:40:00Z"
+    ids = {x["id"] for x in _check(json.dumps(s))[1]["findings"]}
+    assert "mode_matches" in ids
+
+
+def test_runcheck_dead_schedule_fails_and_skipped_run_passes():
+    s = json.loads(_snap())
+    s["schedule"] = {"found": False}
+    assert _check(json.dumps(s))[0] == 3
+    s = json.loads(_snap())
+    s["run"] = {"id": "r2", "status": "skipped", "startedAt": "2026-12-13T04:37:50Z", "finishedAt": "2026-12-13T04:39:00Z", "note": "overlap"}
+    assert _check(json.dumps(s))[1]["status"] == "pass"
+
+
+def test_runcheck_invalid_input_exit_2():
+    assert run("jobhunt_runcheck.py", "check", "not json").returncode == 2
+    assert run("jobhunt_runcheck.py", "nope", "{}").returncode == 2
+
+def test_runcheck_flags_thin_blocked_records():
+    apps = [{"id": "b1", "company": "Contoso", "status": "blocked", "reason": "Needs login.", "runId": "r1"},
+            {"id": "b2", "company": "Old Co", "status": "blocked", "reason": "x", "runId": "r0"}]
+    code, out = _check(_snap(applications=apps))
+    ids = {x["id"]: x["severity"] for x in out["findings"]}
+    assert code == 3 and ids["blockers_actionable"] == "fail" and ids["blockers_old"] == "warn"
+    good = [{"id": "b3", "company": "X", "role": "Engineer", "status": "blocked", "runId": "r1", "blockedUrl": "https://x.com/a",
+             "blockedKind": "signup", "nextStep": "You approve the account, the form is pre-filled", "reason": "Company site needs a sign-up before the form opens"}]
+    assert _check(_snap(applications=good))[1]["status"] == "pass"
+
+
+
+def test_runcheck_platform_without_id_is_invalid_not_a_crash():
+    s = json.loads(_snap())
+    s["platforms"].append({"enabled": True, "loginStatus": "ok"})
+    assert _check(json.dumps(s))[0] in (2, 3)
+
+
+def test_runcheck_held_reply_with_reason_is_not_a_failure():
+    inbox = [{"id": "m1", "company": "X", "draftStatus": "approved", "approvedAt": "2026-12-12T21:00:00Z", "heldReason": "recruiter asked to wait until Monday"}]
+    code, out = _check(_snap(inbox=inbox))
+    assert code == 0 and not any(x["id"] == "reply_sent" for x in out["findings"])
+
+
+def test_runcheck_scheduled_run_without_schedule_data_warns():
+    s = json.loads(_snap())
+    s["run"]["trigger"] = "scheduled"
+    s["schedule"] = {}
+    assert any(x["id"] == "schedule_alive" and x["severity"] == "warn" for x in _check(json.dumps(s))[1]["findings"])
+
+
+def test_runcheck_warns_on_questions_waiting_for_the_user():
+    snap = json.loads(_snap())
+    snap["answers"] = [{"id": "q1", "question": "Whole-number years: round nearest, up or down?", "pending": True, "answer": "", "jobs": ["a|b", "c|d"]},
+                       {"id": "q2", "question": "Notice period", "pending": False, "answer": "30"}]
+    _, res = _check(json.dumps(snap))
+    f = [x for x in res["findings"] if x["id"] == "questions_open"]
+    assert f and f[0]["severity"] == "warn" and "2 job" in f[0]["message"]
+    assert any("Whole-number years" in a for a in res["user_actions"])

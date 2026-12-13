@@ -7,7 +7,13 @@ description: Records why a job is blocked with the exact page link and a screens
 
 ## When a job gets blocked
 
-1. Write the `applications/{id}` doc: `status: "blocked"` (or `failed`), `reason` (one plain sentence: what is needed from the user), `blockedKind` (`captcha`, `login`, `signup`, `password`, `otp`, `upload`, `form`, `other`), `blockedUrl` (the exact https page where it stopped), and `link` as before.
+Every blocked or failed record must be actionable on its own: company, the real role from the job page (never "Role not recorded"), the exact https page where it stopped (a `failed` record with no page involved, such as a browser crash, may leave it empty), a `blockedKind`, a one-sentence `reason` that says what stopped and what is needed (never just "Needs login."), and `nextStep` (the one thing that unblocks it and who does it). Run the `transition` gate with those fields before writing; a deny means fix the fields, not write anyway. If the role or link is unknown, go back to the job page and read them first.
+
+Sign-up, login, external-form or company-site blocks depend on `quickApplyOnly`:
+- `quickApplyOnly` true (and the job was not queued by the user): do not write `blocked`. The gate refuses it. Write `skipped` with reason "Company site, quick apply only", and save the job link to `leads` with status `review` (company, role, url) so it shows as "for you to apply".
+- `quickApplyOnly` false: write `blocked`, `blockedKind` `signup` or `login`, and a `handoff` of the same kind. `nextStep` says the account-creator can be opened once the user approves the account in chat; the user types the password and the code (the code may be read from Gmail and shown).
+
+1. Write the `applications/{id}` doc: `status: "blocked"` (or `failed`), `reason` (one plain sentence: what is needed from the user), `blockedKind` (`captcha`, `login`, `signup`, `password`, `otp`, `upload`, `form`, `external`, `other`), `blockedUrl` (the exact https page where it stopped; may be empty only for a `failed` record with no page), and `link` as before.
 2. Screenshot the blocked page, best effort:
    - Use a browser tool that can save to a file (Playwright `browser_take_screenshot` or Chrome DevTools `take_screenshot` with a file path in a connected folder). Stage it into the workspace with `device_stage_files`.
    - Run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/shotprep.py <image> <out.json>` (JPEG, 900 px wide, under 120 KB).

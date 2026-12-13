@@ -29,6 +29,7 @@
 - Notice period (days):
 - Can join immediately: yes/no
 - Notice negotiable: yes/no
+- Whole-number years rule when total has decimals: nearest / up / down (saved as yearRounding)
 
 ## Logistics
 - Work authorization:

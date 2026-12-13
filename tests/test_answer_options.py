@@ -1,6 +1,6 @@
 import jobhunt.gates as g
 
-P = dict(total_exp=3.8, skill_years={}, ctc_current=22.27, ctc_expected=28, notice_days=45, locations=["Bengaluru"])
+P = dict(total_exp=3.6, skill_years={}, ctc_current=22.9, ctc_expected=28, notice_days=45, locations=["Hyderabad"])
 CTC = ["Less than 3 LPA", "18 - 21 LPA", "21 - 24 LPA", "27 - 30 LPA", "More than 150 LPA"]
 NOTICE = ["Immediate", "15 Days", "30 Days", "60 Days", "90 Days"]
 

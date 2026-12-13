@@ -7,7 +7,7 @@ import jobhunt.gates as g
 import jobhunt_answers as A
 
 ROOT = Path(__file__).resolve().parents[1]
-PROFILE = dict(total_exp=3.8, skill_years={"python": 3.8, "langgraph": 1.5}, ctc_current=22.27, ctc_expected=28,
+PROFILE = dict(total_exp=3.6, skill_years={"python": 3.6, "langgraph": 1.5}, ctc_current=22.9, ctc_expected=28,
                notice_days=45, locations=["Bengaluru"], facts={})
 CONTACT = {"first_name": "Asha", "last_name": "Rao", "email": "asha@example.com", "city": "Bengaluru"}
 SAVED = [
@@ -67,7 +67,7 @@ def test_profile_topics_pass_the_gate():
           {"label": "Expected CTC (LPA)"}]
     out = run(qs)
     vals = [r["proposal"]["value"] for r in out["results"]]
-    assert vals == ["Asha", 3.8, "3-5", "21 - 24 LPA", "60 Days", 28]
+    assert vals == ["Asha", 3.6, "3-5", "21 - 24 LPA", "60 Days", 28]
     for r in out["results"]:
         assert gate(r, out).allow, r
 

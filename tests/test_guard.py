@@ -38,7 +38,7 @@ def test_forward_and_dashes_denied():
 def test_password_and_otp_typing_denied():
     assert guardlib.check_tool("mcp__x__form_input", {"label": "Password", "value": "hunter2"})
     assert guardlib.check_tool("mcp__x__javascript_tool", {"text": "document.querySelector('input[type=password]').value='x'"})
-    assert guardlib.check_tool("mcp__x__form_input", {"ref": "e12", "value": "3.8"}) is None
+    assert guardlib.check_tool("mcp__x__form_input", {"ref": "e12", "value": "3.6"}) is None
 
 
 def test_claude_cannot_self_approve_or_queue():

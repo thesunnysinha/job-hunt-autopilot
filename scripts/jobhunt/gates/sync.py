@@ -14,7 +14,7 @@ ITEMS = ("login", "resume", "headline", "summary", "skills", "experience", "pref
 class SyncItem(Strict):
     key: Literal["login", "resume", "headline", "summary", "skills", "experience", "preferences", "contact"]
     state: Literal["synced", "fixed", "stale", "manual", "unknown", "na"] = Field(description="synced=matches the base profile, fixed=Claude updated it this run and read it back, stale=differs and Claude may fix it, manual=only the user can do it, unknown=could not read, na=site has no such field")
-    evidence: str = Field(default="", description="what was seen on the site, for example 'resume file on site: Sunny_Sinha_2026.pdf, dated 2026-11-30'")
+    evidence: str = Field(default="", description="what was seen on the site, for example 'resume file on site: Sample_Person_2026.pdf, dated 2026-11-30'")
     note: str = Field(default="", description="for fixed, stale or manual: what changed (fixed), what differs (stale) or what the user must do (manual)")
     why_manual: str = Field(default="", description="for manual: why Claude could not do it itself, for example the site needs a file upload the browser cannot make, a password, a CAPTCHA or an identity check")
 

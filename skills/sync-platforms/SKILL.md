@@ -30,7 +30,7 @@ Open the user's own profile page and compare these eight items (reading never ch
 
 ## State rules
 
-- `synced`: matches. `evidence` must say what you saw, for example "resume on site: Sunny_Sinha.pdf, 2026-11-30".
+- `synced`: matches. `evidence` must say what you saw, for example "resume on site: Sample_Person.pdf, 2026-11-30".
 - `fixed`: Claude updated it this run and read it back. `note` says what changed (before and after), `evidence` is what the page showed after saving.
 - `stale`: differs and Claude may fix it. Only used when `autoFixProfiles` is false; then `note` says what differs and the change waits for the user's approval in chat.
 - `manual`: only the user can do it. The built-in browser cannot upload files, so a resume that is older than the base resume is `manual` with the note "Upload <file name> on <platform>", unless `standingUploadApproval` is true and a browser that can upload is available. Also `manual` for a password, CAPTCHA or an identity check.
