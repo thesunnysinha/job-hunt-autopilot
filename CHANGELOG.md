@@ -4,6 +4,11 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+- Unknown form questions are asked once, not once per job. The answer-preparer gives each unanswerable question a stable key (`scripts/jobhunt_facts.py key`), the question is saved once in `questions`, and every blocked job that needs it waits on it. The panel shows an "Answer once, used for every job" card; after you answer, the answer is saved to your profile and every waiting job retries by itself (`jobhunt_facts.py retry`).
+- `yearRounding` profile rule (nearest, up, down) and a `whole_number` flag on the answer gate, so a whole-number years field is answered under your rule instead of blocking the job for a decision. Setup asks for the rule and the common yes/no facts up front.
+- The run-checker warns about open questions and says exactly which to answer.
+
 ## [0.26.1] - 2026-12-13
 
 ### Fixed
