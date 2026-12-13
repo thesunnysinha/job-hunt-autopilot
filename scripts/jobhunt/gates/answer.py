@@ -9,7 +9,7 @@ from pydantic import Field
 
 from ..common import Decision, Strict, deny
 from ..models import Profile
-from ..questions import is_total_experience_question
+from ..questions import named_skill
 
 
 class AnswerProposal(Strict):
@@ -54,8 +54,8 @@ def _round(x: float, how: str) -> float | None:
 def answer_gate(i: AnswerInput) -> Decision:
     p, a = i.profile, i.proposal
     flags = ["estimate"] if a.source == "estimate" else []
-    if a.kind == "years" and a.topic == "total_exp" and not is_total_experience_question(a.question):
-        return deny("the question asks for years in one skill or area, not total experience: the total is not an answer to it")
+    if a.kind == "years" and a.topic == "total_exp" and named_skill(a.question):
+        return deny(f"the question asks for years of {named_skill(a.question)}, not total experience: the total is not an answer to it")
     if a.kind == "years" and a.whole_number and not a.options:
         base = p.total_exp if a.topic == "total_exp" else p.skill_years.get((a.skill or "").lower())
         if base is None:
@@ -85,11 +85,6 @@ def answer_gate(i: AnswerInput) -> Decision:
         return _match(a, float(p.notice_days), "notice period", flags, rule=p.notice_rule, days=True)
     if a.kind == "years" and a.options and a.topic == "total_exp":
         return _match(a, p.total_exp, "total experience", flags)
-    if a.kind == "years" and a.options and a.topic == "other":
-        saved = _num(p.facts.get(a.fact_key or "", ""), "years") if a.fact_key else None
-        if saved is None:
-            return deny(f"no saved answer '{a.fact_key or ''}' backs this years answer: ask the user")
-        return _match(a, saved, "saved answer", flags)
     if a.kind == "choice" and a.options and str(a.value).strip() not in a.options:
         return deny("value is not one of the offered options")
     if a.kind == "choice" and a.source == "estimate":

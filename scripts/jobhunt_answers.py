@@ -114,31 +114,14 @@ def years_skill(label: str) -> str | None:
     """The skill a years question is about, or None. A skill named before "experience" ("years of Python
     experience in production") wins over a phrase after it; a phrase after it that only says total, IT or
     industry names no skill."""
+    if is_total_experience_question(label):
+        return None
     named = skill_from_years_question(label)
     if not named:
         sm = SKILL_IN.search(strip_noise(label))
-        named = sm.group(1) if sm and canon_skill(sm.group(1)) not in ("total", "overall", "industry", "software", "it", "the industry",
-                                                                          "the software industry", "the it industry") else None
+        named = sm.group(1) if sm and canon_skill(sm.group(1)) not in ("total", "overall", "industry", "software", "it", "software industry",
+                                                                          "it industry") else None
     return canon_skill(named) if named else None
-
-
-def _years_num(v) -> float | None:
-    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(?:years?|yrs?)?\.?\s*", str(v), re.I)
-    return float(m.group(1)) if m else None
-
-
-def exact_years_answer(label: str, answers: list[dict], include_pending: bool = False) -> dict | None:
-    """The saved answer to this very years question (same words, or one of its aliases), never a skill's entry:
-    "Years of relevant experience?" must not take the user's Kubernetes years because the two share words."""
-    want = _norm(label)
-    for a in answers:
-        if not isinstance(a, dict) or a.get("skill") or (a.get("pending") and not include_pending):
-            continue
-        if not include_pending and not str(a.get("answer", "")).strip():
-            continue
-        if want in {_norm(x) for x in [a.get("question", ""), *(a.get("aliases") or [])]}:
-            return a
-    return None
 
 
 def _co(s: str) -> str:
@@ -388,23 +371,6 @@ def resolve(q: dict, answers: list[dict], profile: dict) -> dict:
                        match={"via": via.split(":")[0] if via.startswith("answer") else via, "field": f"skill_years.{skill}",
                               **({"id": via.split(":", 1)[1]} if via.startswith("answer") else {})})
             return out
-        if not is_total_experience_question(label):
-            # Years of something the wording does not pin down ("years of relevant experience"): the total
-            # would be a false answer, so use the user's saved answer to it, or ask once and save it.
-            out.update(category="years", kind="years")
-            a = exact_years_answer(label, answers)
-            if a:
-                val = str(a["answer"]).strip()
-                num = _years_num(val)
-                value = (_pick_numeric(opts, num) if opts else val) if num is not None else None
-                if value is not None:
-                    out.update(proposal={"question": label, "kind": "years", "topic": "other", "value": value, "source": "stated",
-                                         "fact_key": a.get("id"), **({"options": opts} if opts else {})},
-                               match={"via": "saved_answer", "id": a.get("id"), "fact_value": f"{num:g}", "saved": val})
-                    return out
-                out["match"] = {"via": "saved_answer", "id": a.get("id"), "note": "saved answer is not a number of years or not one of the options"}
-            out["needs"] = "answer"
-            return out
         if profile.get("total_exp") is not None:
             val = profile["total_exp"]
             value = _pick_numeric(opts, val) if opts else val
@@ -478,9 +444,9 @@ def gaps(d: dict) -> dict:
     waiting: dict[str, list[str]] = {}
     reuse = []
 
-    def want(job: str, aid: str, base: dict, label: str, force: bool = False):
+    def want(job: str, aid: str, base: dict, label: str):
         cur = answers.get(aid)
-        if not force and cur and cur.get("pending") is not True and str(cur.get("answer", "")).strip():
+        if cur and cur.get("pending") is not True and str(cur.get("answer", "")).strip():
             reuse.append({"jobKey": job, "id": aid})
             return
         doc = writes.get(aid) or {**base, **{k: v for k, v in (cur or {}).items() if k != "id"}}
@@ -508,25 +474,14 @@ def gaps(d: dict) -> dict:
                 sk = canon_skill(skill)
                 want(key, "years-" + _slug(sk, 40), {"question": f"Years of experience with {sk}", "kind": "years", "skill": sk}, label)
                 continue
-            force = False
-            if n.get("kind") == "years":
-                hit_doc = exact_years_answer(label, bank, include_pending=True)
-                aid = hit_doc["id"] if hit_doc else _slug(label)
-                if hit_doc and not hit_doc.get("pending"):
-                    # The saved answer did not fit this form (not a number, or none of its options): ask again
-                    # rather than handing back the same answer to fail the same way on every run.
-                    num = _years_num(hit_doc.get("answer", ""))
-                    opts = [o for o in n.get("options") or [] if isinstance(o, str)]
-                    force = num is None or bool(opts and _pick_numeric(opts, num) is None)
-            else:
-                hit = saved_answer(label, bank, include_pending=True)
-                aid = hit[0]["id"] if hit else _slug(label)
+            hit = saved_answer(label, bank, include_pending=True)
+            aid = hit[0]["id"] if hit else _slug(label)
             base = {"question": label, "kind": n.get("kind") or ("choice" if n.get("options") else "text")}
             if n.get("needs") == "draft":
                 base["kind"] = "essay"
             if n.get("options"):
                 base["options"] = [o for o in n["options"] if isinstance(o, str)][:30]
-            want(key, aid, base, label, force)
+            want(key, aid, base, label)
         for g in j.get("denied", []) or []:
             reason = str(g.get("reason", ""))
             if "rounding rule" in reason:
@@ -537,9 +492,6 @@ def gaps(d: dict) -> dict:
                 sk = canon_skill(g["skill"]) if g.get("skill") else years_skill(q)
                 if sk:
                     want(key, "years-" + _slug(sk, 40), {"question": f"Years of experience with {sk}", "kind": "years", "skill": sk}, q)
-                elif q:
-                    hit_doc = exact_years_answer(q, bank, include_pending=True)
-                    want(key, hit_doc["id"] if hit_doc else _slug(q), {"question": q, "kind": "years"}, q)
             elif "no stated years" in reason and g.get("skill"):
                 sk = canon_skill(g["skill"])
                 want(key, "years-" + _slug(sk, 40), {"question": f"Years of experience with {sk}", "kind": "years", "skill": sk}, str(g.get("question", "")))

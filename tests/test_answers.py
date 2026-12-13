@@ -243,7 +243,7 @@ def test_skill_years_are_never_answered_with_the_total():
     k8s, lg, relevant, total, work = out["results"]
     assert k8s["category"] == "skill_years" and k8s["needs"] == "answer" and k8s["proposal"] is None
     assert lg["proposal"]["topic"] == "skill" and lg["proposal"]["value"] == 1.5
-    assert relevant["needs"] == "answer" and relevant["proposal"] is None
+    assert relevant["proposal"]["topic"] == "total_exp"  # names no skill: the old rule stands
     for r in (total, work):
         assert r["proposal"]["topic"] == "total_exp" and r["proposal"]["value"] == 3.6
         assert gate(r, out).allow
@@ -282,45 +282,15 @@ def test_the_skill_named_before_experience_wins():
     assert lg["proposal"]["skill"] == "langgraph" and lg["proposal"]["value"] == 1.5
 
 
-def test_an_answered_unscoped_years_question_is_reused_not_asked_again():
-    saved = SAVED + [{"id": "years-of-relevant-experience", "question": "Years of relevant experience?", "answer": "2"}]
-    r = run([{"label": "Years of relevant experience?"}], saved=saved)["results"][0]
-    assert r["needs"] is None and r["proposal"]["value"] == "2" and r["proposal"]["kind"] == "years"
-    asked = run([{"label": "Years of relevant experience?"}])["results"][0]
-    assert asked["needs"] == "answer" and asked["kind"] == "years"
-
-
 def test_a_total_refused_for_a_skill_question_becomes_one_pending_answer():
     out = A.gaps({"answers": [], "now": "2026-12-13T00:00:00Z", "jobs": [
         {"key": "j1", "denied": [{"question": "How many years of Kubernetes experience?",
                                   "reason": "the question asks for years in one skill or area, not total experience: the total is not an answer to it"}]},
-        {"key": "j2", "denied": [{"question": "Years of relevant experience?",
+        {"key": "j2", "denied": [{"question": "Years of experience in the software industry",
                                   "reason": "the question asks for years in one skill or area, not total experience: the total is not an answer to it"}]}]})
     ids = {w["id"]: w["doc"] for w in out["writes"]}
-    assert ids["years-kubernetes"]["kind"] == "years" and ids["years-of-relevant-experience"]["kind"] == "years"
-    assert out["waiting"] == {"j1": ["years-kubernetes"], "j2": ["years-of-relevant-experience"]}
-
-
-def test_a_skills_saved_years_are_not_reused_for_an_unscoped_question():
-    saved = SAVED + [{"id": "years-kubernetes", "question": "Years of experience with kubernetes", "answer": "2", "skill": "kubernetes"},
-                     {"id": "years-of-relevant-experience", "question": "Years of relevant experience?", "answer": "2"}]
-    r = run([{"label": "Years of relevant experience in this role?"}], saved=saved)["results"][0]
-    assert r["needs"] == "answer" and r["proposal"] is None
-
-
-def test_a_saved_range_option_passes_the_gate_and_a_misfit_is_asked_again():
-    saved = SAVED + [{"id": "years-of-relevant-experience", "question": "Years of relevant experience?", "answer": "2 years"}]
-    q = {"label": "Years of relevant experience?", "options": ["0-1", "1-3", "3-5"]}
-    out = run([q], saved=saved)
-    r = out["results"][0]
-    assert r["proposal"]["value"] == "1-3", r
-    assert gate(r, out).allow
-    bad = SAVED + [{"id": "years-of-relevant-experience", "question": "Years of relevant experience?", "answer": "3+"}]
-    r2 = run([q], saved=bad)["results"][0]
-    assert r2["needs"] == "answer" and r2["proposal"] is None
-    redo = A.gaps({"answers": bad, "now": "2026-12-13T00:00:00Z",
-                   "jobs": [{"key": "j1", "needs": [{"label": q["label"], "kind": "years", "options": q["options"]}]}]})
-    assert redo["reuse"] == [] and redo["waiting"] == {"j1": ["years-of-relevant-experience"]}
+    assert ids["years-kubernetes"]["kind"] == "years" and list(ids) == ["years-kubernetes"]
+    assert out["waiting"] == {"j1": ["years-kubernetes"]}
 
 
 def test_dotted_and_framed_total_wordings_are_total_questions():
@@ -336,6 +306,15 @@ def test_dotted_and_framed_total_wordings_are_total_questions():
 def test_an_instruction_clause_does_not_wipe_the_skill():
     from jobhunt.questions import strip_noise
     assert "kafka" in strip_noise("Please answer in whole numbers: years of Kafka experience").lower()
+    assert "kubernetes" in strip_noise("Please answer in numbers how many years of Kubernetes experience you have").lower()
+
+
+def test_total_wordings_without_the_word_experience_and_industry_wordings_get_the_total():
+    from jobhunt.questions import is_total_experience_question as total
+    assert total("Total years of work")
+    for q in ["Years of experience in the software industry", "Years of experience in IT industry"]:
+        r = run([{"label": q}])["results"][0]
+        assert r["proposal"]["topic"] == "total_exp", (q, r)
 
 
 def test_gate_reads_a_days_notice_value():

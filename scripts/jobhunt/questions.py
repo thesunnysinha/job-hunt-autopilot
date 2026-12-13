@@ -68,7 +68,7 @@ def label_has(label: str, *words: str) -> bool:
 # "please answer in whole numbers". Taken out before looking for a skill.
 _NOISE = re.compile(r"\((?:in\s+)?(?:years?|yrs?|months?)\.?\)|\b(?:in|on)\s+(?:whole\s+)?(?:years?|yrs?|months?|numbers?|figures?|total)\b\.?|"
                     r"\bbased\s+on\s+(?:your\s+)?(?:resume|cv|profile|experience)\b|"
-                    r"\b(?:please\s+)?(?:answer|enter|reply|respond)\s+(?:in|with|as)\s+(?:a\s+)?(?:whole|numbers?|digits?|numeric|decimals?)\b[^:?]*[:?]?",
+                    r"\b(?:please\s+)?(?:answer|enter|reply|respond)\s+(?:in|with|as)\s+(?:a\s+)?(?:whole\s+numbers?|numbers?|digits?|numeric|decimals?)\b\s*[:.]?",
                     re.I)
 # Words that leave a years question about the whole career. Every word of TOTAL_EXPERIENCE_TERMS is one, so
 # a question built only from them asks for the total; any other word ("Kubernetes", "relevant", "with
@@ -99,7 +99,8 @@ def is_total_experience_question(label: str) -> bool:
     "years of experience with Python" and "years of relevant experience" do not, and the user's total is a
     false answer to them."""
     words = _words(strip_noise(label))
-    return any(w in ("experience", "exp") for w in words) and all(w in _GENERIC for w in words)
+    anchored = any(w in ("experience", "exp") for w in words) or label_has(label.lower(), *TOTAL_EXPERIENCE_TERMS)
+    return bool(words) and anchored and all(w in _GENERIC for w in words)
 
 
 _SKILL_BEFORE = re.compile(r"\byears?\s+of\s+([A-Za-z0-9+#./-]+(?:\s+[A-Za-z0-9+#./-]+){0,4}?)\s+(?:experience|exp)\b", re.I)
@@ -117,3 +118,18 @@ def skill_from_years_question(label: str) -> str | None:
     if not words or all(w.lower().rstrip(".") in _GENERIC for w in words):
         return None
     return " ".join(words)
+
+
+_SKILL_AFTER = re.compile(r"\b(?:with|using|in|on)\s+(?:the\s+)?([A-Za-z0-9+#][A-Za-z0-9+#./-]*)", re.I)
+
+
+def named_skill(label: str) -> str | None:
+    """A skill the years question names, before "experience" or after "in", "with", "using" or "on", or None.
+    "Years of relevant experience" names none: it is left to the old rule, which answers with the total."""
+    if is_total_experience_question(label):
+        return None
+    before = skill_from_years_question(label)
+    if before:
+        return before
+    m = _SKILL_AFTER.search(strip_noise(label))
+    return m.group(1) if m and m.group(1).lower().rstrip(".") not in _GENERIC else None
