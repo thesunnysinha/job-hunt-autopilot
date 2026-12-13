@@ -7,6 +7,10 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 ## [0.26.1] - 2026-12-13
 
 ### Fixed
+
+- A `failed` record with no page involved (browser crash, timeout) no longer needs an https link. `blocked` still does. The run check's vague-reason list matches the gate's, and `external` is a documented kind.
+
+### Fixed
 - Blocked and failed jobs can no longer be recorded as "Needs login." with no role or link. The `transition` gate now requires company, the real role, the exact https page, a blocker kind, a clear reason and a next step, and refuses to write anything less.
 - With quick apply only on, a job that needs a company-site sign-up, login or external form is recorded as skipped and saved as a "for you to apply" lead with its link, instead of a vague blocked row.
 

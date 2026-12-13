@@ -55,8 +55,9 @@ def transition_gate(i: TransitionInput) -> Decision:
         if i.kind not in BLOCKER_KINDS:
             why.append(f"kind must be one of {sorted(BLOCKER_KINDS)}")
         u = urlparse(i.url)
-        if u.scheme != "https" or not u.hostname:
-            why.append("url must be the exact https page where it stopped")
+        if i.url or i.new == "blocked":
+            if u.scheme != "https" or not u.hostname:
+                why.append("url must be the exact https page where it stopped" + (" (a failed record may leave it empty when no page was involved)" if i.new == "failed" else ""))
         if not i.next_step:
             why.append("next_step is required: the one thing that unblocks it and who does it")
         if i.new == "blocked" and i.quick_apply_only and not i.user_queued and i.kind in OFF_PLATFORM:

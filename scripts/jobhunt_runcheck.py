@@ -125,14 +125,14 @@ def check(s: dict) -> dict:
         out.append(_f("tracker_logged", "warn", "Some applied jobs are not logged in the tracker sheet."))
 
     # blocked records must be actionable (company, role, page link, kind, next step, a real reason)
-    vague = {"needs login", "login required", "blocked", "failed", "error", "needs sign up", "needs signup", "needs user"}
+    vague = {"needs login", "login required", "blocked", "failed", "error", "needs sign up", "needs signup", "needs user", "company site needs login"}
     thin_now, thin_old = [], []
     for a in s.get("applications") or []:
         if a.get("status") not in ("blocked", "failed"):
             continue
         lacks = [k for k, ok in (
             ("role", a.get("role") and str(a["role"]).lower() not in ("role not recorded", "unknown")),
-            ("page link", str(a.get("blockedUrl") or a.get("link") or "").startswith("https://")),
+            ("page link", a.get("status") == "failed" or str(a.get("blockedUrl") or a.get("link") or "").startswith("https://")),
             ("kind", a.get("blockedKind")),
             ("next step", a.get("nextStep")),
             ("clear reason", len(str(a.get("reason") or "").split()) >= 5 and str(a.get("reason")).strip(" .").lower() not in vague),

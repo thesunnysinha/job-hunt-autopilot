@@ -262,3 +262,9 @@ def test_blocked_off_platform_under_quick_apply_only_must_be_skipped():
     assert _blk(quick_apply_only=True, user_queued=True).allow
     assert _blk(quick_apply_only=True, kind="captcha").allow
     assert g.transition_gate(g.TransitionInput(current="new", new="skipped", reason="Company site, quick apply only")).allow
+
+
+def test_failed_without_a_page_is_allowed_but_blocked_still_needs_one():
+    assert _blk(new="failed", kind="other", url="", reason="Browser crashed before the form loaded", next_step="Claude retries on the next run").allow
+    assert not _blk(new="failed", kind="other", url="http://x", reason="Browser crashed before the form loaded").allow
+    assert not _blk(url="").allow
