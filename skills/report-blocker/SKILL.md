@@ -22,7 +22,7 @@ Sign-up, login, external-form or company-site blocks depend on `quickApplyOnly`:
    - Never screenshot a page that shows a password, one-time code, token or card field. For `password` and `otp` kinds write the link only.
 3. Also write a `handoff` (`handoff-to-user`) for kinds that need a typed secret or a CAPTCHA.
 
-## Questions Claude cannot answer: ask once, not per job
+## Questions the profile cannot answer: ask once, not per job
 
 A form question with no saved answer (years of PostgreSQL, a Bachelor's yes/no, a start-up comfort question, the whole-number rounding rule) must not become another one-off blocked job that waits for its own reply.
 
