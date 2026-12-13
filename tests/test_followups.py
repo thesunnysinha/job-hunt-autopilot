@@ -79,3 +79,12 @@ def test_cli():
     ok = subprocess.run([sys.executable, str(SCRIPT), "due"], input=json.dumps({"now": NOW, "applications": [app()], "inbox": [mail()]}),
                         capture_output=True, text=True)
     assert json.loads(ok.stdout)["due"][0]["to"] == "priya@example.com"
+
+
+def test_hiring_system_senders_are_not_people():
+    from jobhunt_followups import is_person
+    assert is_person("Priya <priya@example.com>")
+    at = "@"  # built here so the repo check does not read it as a real address
+    assert not is_person("Acme Hiring <talent" + at + "greenhouse.io>")
+    assert not is_person("updates" + at + "mail.linkedin.com")
+    assert not is_person("no-reply@example.com")

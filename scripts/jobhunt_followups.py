@@ -26,6 +26,11 @@ from datetime import datetime, timezone
 
 OUTCOME = {"interview_invite", "assessment", "offer", "rejection", "recruiter_message", "followup_needed", "opportunity"}
 AUTOMATED = re.compile(r"(^|[._+-])(no-?reply|do-?not-?reply|notifications?|alerts?|mailer-daemon|jobs-noreply|talent-noreply|careers-noreply|bounce)([._+-]|@)", re.I)
+# Hiring systems and job boards mail from their own domains; a follow-up there reaches no person.
+SYSTEM_DOMAINS = ("greenhouse.io", "greenhouse-mail.io", "lever.co", "ashbyhq.com", "myworkday.com", "workablemail.com",
+                  "smartrecruiters.com", "icims.com", "bamboohr.com", "recruitee.com", "keka.com", "darwinbox.in",
+                  "zohorecruit.com", "linkedin.com", "naukri.com", "foundit.in", "instahyre.com", "hirist.tech", "cutshort.io",
+                  "indeed.com", "wellfound.com")
 SUFFIX = re.compile(r"\b(private|pvt|ltd|limited|inc|llc|llp|technologies|technology|tech|labs|software|solutions|services|india|global|corp|corporation|co)\b")
 
 
@@ -59,7 +64,10 @@ def _address(s) -> str:
 
 def is_person(sender) -> bool:
     addr = _address(sender)
-    return bool(addr) and not AUTOMATED.search(addr)
+    if not addr or AUTOMATED.search(addr):
+        return False
+    domain = addr.rsplit("@", 1)[1]
+    return not any(domain == d or domain.endswith("." + d) for d in SYSTEM_DOMAINS)
 
 
 def due(d: dict) -> dict:
