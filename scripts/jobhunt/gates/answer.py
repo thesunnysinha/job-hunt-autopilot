@@ -31,13 +31,15 @@ class AnswerInput(Strict):
     proposal: AnswerProposal
 
 
-_UNITS = re.compile(r"\s*(?:lpa|years?|yrs?)\.?\s*$", re.I)
+_UNITS = {"years": re.compile(r"^\s*(?:years?|yrs?)\.?\s+|\s*(?:years?|yrs?)\.?\s*$", re.I),
+          "money": re.compile(r"^\s*lpa\.?\s+|\s*lpa\.?\s*$|lpa", re.I)}
 
 
-def _num(v: str | float) -> float | None:
-    """A number as typed into a form: "4", "4 years", "4 yrs" and "22.9 LPA" all read as numbers."""
+def _num(v: str | float, kind: str = "money") -> float | None:
+    """A number as typed into a form: "4 years" and "4 yrs" read as 4 for a years answer, and "22.9 LPA" or
+    "LPA 22.9" as 22.9 for a pay answer."""
     try:
-        return float(_UNITS.sub("", str(v).strip()))
+        return float(_UNITS["years" if kind == "years" else "money"].sub("", str(v).strip()).strip())
     except ValueError:
         return None
 
@@ -60,7 +62,7 @@ def answer_gate(i: AnswerInput) -> Decision:
         want = _round(base, p.year_rounding)
         if want is None:
             return deny(f"form needs a whole number but {base} has decimals and no rounding rule is saved: ask the user once (nearest, up or down) and save yearRounding")
-        n = _num(a.value)
+        n = _num(a.value, "years")
         if n is None or n != want:
             return deny(f"whole-number answer must be {want:g} under the saved rounding rule '{p.year_rounding}'")
         if want > math.ceil(p.total_exp) and a.topic == "total_exp":
@@ -92,7 +94,7 @@ def answer_gate(i: AnswerInput) -> Decision:
         if a.kind == "choice" and str(a.value).strip().lower() != p.facts[a.fact_key].strip().lower():
             return deny(f"stated fact '{a.fact_key}' is '{p.facts[a.fact_key]}', not '{a.value}'")
     if a.kind == "years":
-        n = _num(a.value)
+        n = _num(a.value, "years")
         if n is None:
             return deny("years answer must be a number")
         if a.topic == "total_exp" and n != p.total_exp:
@@ -188,7 +190,7 @@ def _match(a: AnswerProposal, expected: float, label: str, flags: list[str], rul
             if days and rule is None:
                 flags.append("no notice option rule set: the panel setting noticeOptionRule decides this")
         return Decision(allow=True, reasons=[f"option matches profile {label}"], flags=flags)
-    n = _num(a.value)
+    n = _num(a.value, a.kind)
     if n is None or abs(n - expected) > 1e-9:
         return deny(f"{label} must be {expected}")
     return Decision(allow=True, reasons=[f"matches profile {label}"], flags=flags)

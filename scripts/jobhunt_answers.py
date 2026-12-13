@@ -42,7 +42,7 @@ import json
 import re
 import sys
 
-from jobhunt.questions import _IN_UNITS, is_total_experience_question, skill_from_years_question
+from jobhunt.questions import is_total_experience_question, skill_from_years_question, strip_noise
 
 THRESHOLD = 0.6
 SWAP_FLOOR = 0.75  # when each wording has a word the other lacks, they must share this much to count as one question
@@ -343,10 +343,14 @@ def resolve(q: dict, answers: list[dict], profile: dict) -> dict:
                    match={"via": src, "field": key, "fact_value": value})
         return out
     if YEARS.search(label):
-        sm = SKILL_IN.search(_IN_UNITS.sub(" ", label))
-        named = sm.group(1) if sm else skill_from_years_question(label)
+        # A skill named before "experience" ("years of Python experience in production") wins over a phrase
+        # after it; a phrase after it that only says total or industry names no skill.
+        named = skill_from_years_question(label)
+        if not named:
+            sm = SKILL_IN.search(strip_noise(label))
+            named = sm.group(1) if sm and canon_skill(sm.group(1)) not in ("total", "overall", "industry", "software", "it") else None
         skill = canon_skill(named) if named else None
-        if skill and skill not in ("total", "overall", "industry", "software", "it"):
+        if skill:
             out.update(category="skill_years", skill=skill)
             known = skill_years_known(profile, answers).get(skill)
             if known is None:
@@ -361,8 +365,19 @@ def resolve(q: dict, answers: list[dict], profile: dict) -> dict:
             return out
         if not is_total_experience_question(label):
             # Years of something the wording does not pin down ("years of relevant experience"): the total
-            # would be a false answer, so ask once and save it.
-            out.update(category="years", needs="answer")
+            # would be a false answer, so use the user's saved answer to it, or ask once and save it.
+            out.update(category="years", kind="years")
+            hit = saved_answer(label, answers)
+            if hit:
+                a, score = hit
+                val = str(a["answer"]).strip()
+                value = _pick_numeric(opts, val) if opts else val
+                if value is not None:
+                    out.update(proposal={"question": label, "kind": "years", "topic": "other", "value": value, "source": "stated",
+                                         **({"options": opts} if opts else {})},
+                               match={"via": "saved_answer", "id": a.get("id"), "score": round(score, 2), "saved": val})
+                    return out
+            out["needs"] = "answer"
             return out
         if profile.get("total_exp") is not None:
             val = profile["total_exp"]
@@ -480,6 +495,15 @@ def gaps(d: dict) -> dict:
             if "rounding rule" in reason:
                 want(key, "year-rounding", {"question": "A form takes whole years only and your experience has decimals: round nearest, up or down?",
                                             "kind": "choice", "options": ["nearest", "up", "down"], "profileField": "yearRounding"}, "")
+            elif "not total experience" in reason:
+                q = str(g.get("question", ""))
+                sk = g.get("skill") or skill_from_years_question(q)
+                if sk:
+                    sk = canon_skill(sk)
+                    want(key, "years-" + _slug(sk, 40), {"question": f"Years of experience with {sk}", "kind": "years", "skill": sk}, q)
+                elif q:
+                    hit = saved_answer(q, bank, include_pending=True)
+                    want(key, hit[0]["id"] if hit else _slug(q), {"question": q, "kind": "years"}, q)
             elif "no stated years" in reason and g.get("skill"):
                 sk = canon_skill(g["skill"])
                 want(key, "years-" + _slug(sk, 40), {"question": f"Years of experience with {sk}", "kind": "years", "skill": sk}, str(g.get("question", "")))

@@ -7,8 +7,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 ## [0.42.2] - 2026-12-13
 
 ### Fixed
-- A question about years in one skill ("How many years of Kubernetes experience do you have?", "years of hands-on LangGraph experience") was answered with total experience when the skill came before the word "experience". The matcher now reads the skill from either place, asks once when the wording names no skill and no total ("years of relevant experience"), and the `answer` gate refuses the total for any question that is not about the total. The wording rule is ported from Auto_job_applier_linkedIn (MIT, see THIRD_PARTY_NOTICES.md).
-- The `answer` gate reads "4 years" and "4 yrs" as the number 4, so a years answer typed with its unit is no longer refused.
+- A question about years in one skill ("How many years of Kubernetes experience do you have?", "years of Python experience in production") was answered with total experience when the skill came before the word "experience". The matcher now reads the skill from either place, and the `answer` gate refuses the total for any question that is not about the total. A question that names no skill and no total ("years of relevant experience") is asked once, and its saved answer is used after that. Total wordings such as "Total Exp (Years)", "Years of IT experience" and "years of experience in total" still get the total. The whole-word matcher and term lists come from Auto_job_applier_linkedIn (MIT, see THIRD_PARTY_NOTICES.md).
+- The `answer` gate reads "4 years" and "4 yrs" as 4 for a years answer, and "LPA 22.9" as 22.9 for a pay answer.
 
 ## [0.42.1] - 2026-12-13
 

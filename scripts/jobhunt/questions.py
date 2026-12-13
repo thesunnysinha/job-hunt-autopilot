@@ -26,9 +26,13 @@ under the MIT License:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-Changes from the original: renamed find_bad_word to find_word, and added is_total_experience_question and
-skill_from_years_question, which apply the original's rule (a total answers only a question that asks for
-the total) as functions. See THIRD_PARTY_NOTICES.md.
+Copied as written: the body of find_bad_word (renamed find_word), label_has, and the TOTAL_EXPERIENCE_TERMS
+and SKILL_QUALIFIER_TERMS lists. Our own, built from the original's idea that total experience answers only a
+question about the total: is_total_experience_question (the original tested for a total phrase and no "in",
+"with", "using" or "on"; this one first drops wording about units or how to answer, such as "(in years)" or
+"in total", and then counts a question as total only when every word is a total-experience word, so
+"Total Experience (in years)" is a total question and "years of relevant experience" is not), strip_noise and
+skill_from_years_question. See THIRD_PARTY_NOTICES.md.
 """
 from __future__ import annotations
 
@@ -41,8 +45,6 @@ TOTAL_EXPERIENCE_TERMS = ["years of experience", "years experience", "work exper
 # ...and not when the question is narrowed to one skill: "years of experience IN Kubernetes",
 # "experience WITH Python", "how many years USING AWS".
 SKILL_QUALIFIER_TERMS = ["in", "with", "using", "on"]
-# "(in years)" names a unit, not a skill, so it is taken out before the qualifier test.
-_IN_UNITS = re.compile(r"\b(?:in|on)\s+(?:years?|yrs?|months?|numbers?|figures?)\b", re.I)
 
 
 def find_word(text: str, words: list[str]) -> str | None:
@@ -65,27 +67,51 @@ def label_has(label: str, *words: str) -> bool:
     return find_word(label, list(words)) is not None
 
 
+# Wording that says how to answer, not what about: "(in years)", "in total", "based on your resume",
+# "please answer in whole numbers". Taken out before looking for a skill.
+_NOISE = re.compile(r"\((?:in\s+)?(?:years?|yrs?|months?)\)|\b(?:in|on)\s+(?:whole\s+)?(?:years?|yrs?|months?|numbers?|figures?|total)\b|"
+                    r"\bbased\s+on\s+(?:your\s+)?(?:resume|cv|profile|experience)\b|\b(?:please\s+)?(?:answer|enter|reply|respond)\s+(?:in|with|as)\s+(?:a\s+)?(?:whole|numbers?|digits?|numeric|decimals?)\b.*$",
+                    re.I)
+# Words that leave a years question about the whole career. Every word of TOTAL_EXPERIENCE_TERMS is one, so
+# a question built only from them asks for the total; any other word ("Kubernetes", "relevant", "with
+# Python", "as a Data Scientist") narrows it, and then the total is not an answer.
+_GENERIC = {w for t in TOTAL_EXPERIENCE_TERMS for w in t.split()} | {
+    "how", "many", "much", "number", "no", "of", "year", "yrs", "yr", "exp", "experience", "do", "does", "you", "your",
+    "have", "has", "what", "is", "are", "the", "a", "an", "total", "overall", "full", "time", "full-time", "it", "software",
+    "industry", "career", "till", "date", "so", "far", "now", "current", "currently", "approx", "approximately"}
+
+
+def strip_noise(label: str) -> str:
+    """The label without wording about units or how to answer, for finding what a question is about."""
+    return _NOISE.sub(" ", label)
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9+#][a-z0-9+#./-]*", text.lower())
+
+
 def is_total_experience_question(label: str) -> bool:
-    """True only when the question asks for total experience: it uses a total-experience phrase and is not
-    narrowed to one skill. "How many years of Kubernetes experience" and "years of experience with Python"
-    are skill questions, and the user's total is a false answer to them."""
-    unit_free = _IN_UNITS.sub(" ", label)  # "Total experience (in years)" names a unit, not a skill
-    return find_word(unit_free, TOTAL_EXPERIENCE_TERMS) is not None and find_word(unit_free, SKILL_QUALIFIER_TERMS) is None
+    """True only when a years question asks for the whole career: once wording about units is taken out,
+    every word is a total-experience word. "Total Exp (Years)", "Years of IT experience" and "How many years
+    of experience do you have in total?" ask for the total; "How many years of Kubernetes experience",
+    "years of experience with Python" and "years of relevant experience" do not, and the user's total is a
+    false answer to them."""
+    words = _words(strip_noise(label))
+    return any(w in ("experience", "exp") for w in words) and all(w in _GENERIC for w in words)
 
 
-
-_SKILL_BEFORE = re.compile(r"\byears?\s+of\s+(?:hands[- ]on\s+|practical\s+|professional\s+|commercial\s+|working\s+|relevant\s+)?"
-                           r"([A-Za-z0-9+#./-]+(?:\s+[A-Za-z0-9+#./-]+){0,3}?)\s+(?:experience|exp)\b", re.I)
-_NOT_A_SKILL = {"work", "working", "professional", "total", "overall", "industry", "technical", "engineering",
-                "relevant", "hands-on", "practical", "commercial", "full-time", "full time", "it", "software"}
+_SKILL_BEFORE = re.compile(r"\byears?\s+of\s+([A-Za-z0-9+#./-]+(?:\s+[A-Za-z0-9+#./-]+){0,4}?)\s+(?:experience|exp)\b", re.I)
+_LEAD = {"hands-on", "hands", "on", "practical", "professional", "commercial", "working", "relevant", "real-world", "production"}
 
 
 def skill_from_years_question(label: str) -> str | None:
     """The skill a "years of <skill> experience" question names, such as "Kubernetes" in "How many years of
-    Kubernetes experience do you have?", else None. Our own addition beside the original's rule: the original
-    only declines to answer such a question with the total."""
-    m = _SKILL_BEFORE.search(label)
+    Kubernetes experience do you have?", else None. Our own addition beside the original's rule, which only
+    declines to answer such a question with the total."""
+    m = _SKILL_BEFORE.search(strip_noise(label))
     if not m:
         return None
-    skill = m.group(1).strip()
-    return None if skill.lower() in _NOT_A_SKILL else skill
+    words = [w for w in m.group(1).split() if w.lower() not in _LEAD]
+    if not words or all(w.lower() in _GENERIC for w in words):
+        return None
+    return " ".join(words)

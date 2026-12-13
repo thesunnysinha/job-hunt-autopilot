@@ -258,3 +258,44 @@ def test_gate_refuses_the_total_for_a_skill_question_and_reads_units():
     assert not check("Years of experience with Python?", 3.6).allow
     assert check("Total years of experience", "3.6 years").allow
     assert check("Years of experience with Python?", "3 yrs", topic="skill", skill="python").allow
+    pay = g.answer_gate(g.AnswerInput(profile=prof, proposal={"question": "Current CTC", "kind": "money", "topic": "ctc_current",
+                                                              "value": "LPA 22.9", "source": "stated"}))
+    assert pay.allow
+
+
+def test_total_wordings_still_get_the_total():
+    labels = ["Experience (in years)", "Total Exp (Years)", "How many years of experience do you have in total?",
+              "Years of IT experience", "Based on your resume, how many years of experience do you have?",
+              "How many years of experience do you have? Please answer in whole numbers", "Years of total work experience",
+              "How many years of full-time work experience?"]
+    out = run([{"label": l} for l in labels])
+    for r in out["results"]:
+        assert r["proposal"] and r["proposal"]["topic"] == "total_exp", r
+        assert gate(r, out).allow, r
+
+
+def test_the_skill_named_before_experience_wins():
+    out = run([{"label": "How many years of Python experience in a production environment?"},
+               {"label": "How many years of hands-on LangGraph experience in total?"}])
+    py, lg = out["results"]
+    assert py["proposal"]["skill"] == "python" and py["proposal"]["value"] == 3.6
+    assert lg["proposal"]["skill"] == "langgraph" and lg["proposal"]["value"] == 1.5
+
+
+def test_an_answered_unscoped_years_question_is_reused_not_asked_again():
+    saved = SAVED + [{"id": "years-of-relevant-experience", "question": "Years of relevant experience?", "answer": "2"}]
+    r = run([{"label": "Years of relevant experience?"}], saved=saved)["results"][0]
+    assert r["needs"] is None and r["proposal"]["value"] == "2" and r["proposal"]["kind"] == "years"
+    asked = run([{"label": "Years of relevant experience?"}])["results"][0]
+    assert asked["needs"] == "answer" and asked["kind"] == "years"
+
+
+def test_a_total_refused_for_a_skill_question_becomes_one_pending_answer():
+    out = A.gaps({"answers": [], "now": "2026-12-13T00:00:00Z", "jobs": [
+        {"key": "j1", "denied": [{"question": "How many years of Kubernetes experience?",
+                                  "reason": "the question asks for years in one skill or area, not total experience: the total is not an answer to it"}]},
+        {"key": "j2", "denied": [{"question": "Years of relevant experience?",
+                                  "reason": "the question asks for years in one skill or area, not total experience: the total is not an answer to it"}]}]})
+    ids = {w["id"]: w["doc"] for w in out["writes"]}
+    assert ids["years-kubernetes"]["kind"] == "years" and ids["years-of-relevant-experience"]["kind"] == "years"
+    assert out["waiting"] == {"j1": ["years-kubernetes"], "j2": ["years-of-relevant-experience"]}
