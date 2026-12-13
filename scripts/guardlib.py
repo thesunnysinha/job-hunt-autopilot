@@ -29,7 +29,7 @@ PANEL_PATH = re.compile(r"(?<![\w-])(accounts|answers|applications|contacts|craw
 PLUGIN = "job-hunt-autopilot"
 USER_FIELDS = {"draftStatus", "userAction", "userNote", "userReplyAt", "uploadApproval", "userDisabled"}
 _HUNT_SCRIPT = re.compile(r"\bjobhunt_\w+\.py|job-hunt-autopilot", re.I)
-_CONFIG_SLUG = re.compile(r"^\s*dashboard\s*:\s*(\S+)", re.M)
+_CONFIG_SLUG = re.compile(r"^[ \t]*dashboard[ \t]*:[ \t]*(\S+)", re.M)
 
 
 def ledger_dir() -> Path:
@@ -195,6 +195,7 @@ def _plugin_names() -> set[str]:
     root = Path(__file__).resolve().parent.parent
     names = {p.name for p in (root / "skills").glob("*") if p.is_dir()}
     names |= {p.stem for p in (root / "agents").glob("*.md")}
+    names |= {p.stem for p in (root / "workflows").glob("*.js")}
     return names
 
 
@@ -238,8 +239,10 @@ def _transcript_names_plugin(transcript_path) -> bool:
         return False
     tail = b""
     try:
+        if os.path.getsize(transcript_path) > (32 << 20):
+            return True  # too long to read inside the hook's time limit: guard
         with open(transcript_path, "rb") as fh:
-            for _ in range(256):  # up to 256 MB
+            while True:
                 chunk = fh.read(1 << 20)
                 if not chunk:
                     return False
@@ -247,8 +250,7 @@ def _transcript_names_plugin(transcript_path) -> bool:
                     return True
                 tail = chunk[-64:]
     except OSError:
-        return False
-    return True  # too long to read whole: guard
+        return True  # a transcript that cannot be read cannot show the session is unrelated: guard
 
 
 def is_hunt_session(session_id: str, transcript_path=None) -> bool:
@@ -310,6 +312,14 @@ def _known_panels() -> set[str]:
         return set()
 
 
+def _names_panel_collection(tool_input) -> bool:
+    """A path like `inbox/t1`, or a db_list or db_query collection named `inbox`."""
+    if PANEL_PATH.search(json.dumps(tool_input, ensure_ascii=False)):
+        return True
+    coll = str(tool_input.get("collection", "")).strip("/") if isinstance(tool_input, dict) else ""
+    return bool(coll) and PANEL_PATH.fullmatch(coll + "/") is not None
+
+
 def learn_panel(slug: str) -> None:
     """Remember an artifact that hunt work used as the panel, so later sessions guard it too.
     One short append per slug, so hooks running side by side never drop each other's lines."""
@@ -333,7 +343,7 @@ def touches_panel(name: str, tool_input, slugs) -> bool:
         return False
     if not slugs or _slug_of(tool_input) in slugs:
         return True
-    return bool(PANEL_PATH.search(json.dumps(tool_input, ensure_ascii=False)))
+    return _names_panel_collection(tool_input)
 
 
 def _slug_of(tool_input: dict) -> str:
@@ -359,7 +369,7 @@ def starts_hunt(name: str, tool_input, slugs=frozenset(), prompt: str = "", agen
     if name in ("Workflow", "Read"):
         return bool(_PLUGIN_WORDS.search(json.dumps(ti, ensure_ascii=False)) or _HUNT_SCRIPT.search(json.dumps(ti)))
     if DB_ANY.search(name):  # panel work marks the session; a call on an unknown artifact is guarded, not marked
-        return (bool(slugs) and _slug_of(ti) in slugs) or bool(PANEL_PATH.search(json.dumps(ti, ensure_ascii=False)))
+        return (bool(slugs) and _slug_of(ti) in slugs) or _names_panel_collection(ti)
     return False
 
 

@@ -190,6 +190,18 @@ def test_workflow_read_and_forked_sessions_count_as_hunt_work(tmp_path, monkeypa
     assert _hook({**mail, "session_id": "plain", "transcript_path": str(plain)}) == "allow"
 
 
+def test_listing_a_panel_collection_starts_the_hunt(tmp_path, monkeypatch):
+    monkeypatch.setenv("JOBHUNT_LEDGER_DIR", str(tmp_path / "ledger"))
+    assert _hook({"tool_name": "mcp__claude-artifacts__db_list", "tool_input": {"slug": "P", "collection": "inbox"}, "session_id": "l"}) == "allow"
+    assert _hook({"tool_name": "mcp__Gmail__reply", "tool_input": {"body": "x"}, "session_id": "l"}) == "deny"
+    assert _hook({"tool_name": "mcp__Gmail__reply", "tool_input": {"body": "x"}, "session_id": "m", "transcript_path": str(tmp_path / "missing")}) == "deny"
+
+
+def test_blank_dashboard_line_is_not_a_slug(tmp_path):
+    (tmp_path / "job-hunt-config.md").write_text("dashboard:\nplatforms: linkedin\n")
+    assert not guardlib._CONFIG_SLUG.search((tmp_path / "job-hunt-config.md").read_text())
+
+
 def test_unreadable_input_is_refused_for_guarded_tools():
     assert guardlib.check_tool("mcp__Gmail__send_message", [{"body": "hi"}])
     assert guardlib.check_tool("mcp__x__navigate", [{"url": "x"}]) is None
