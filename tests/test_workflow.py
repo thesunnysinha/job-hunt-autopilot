@@ -278,7 +278,8 @@ def test_hostless_platform_never_claims_a_link_by_name():
     p = plan(PlanInput(platforms=[Platform(name="Turing"), Platform(name="Lever")], company_site_hunt=False,
                        queue=[_q("q1", "https://turing.xyz/jobs/1", 10), _q("q2", "https://jobs.lever.co/acme/1", 11),
                               _q("q3", "https://www.turing.com/jobs/1", 12)]))
-    assert p.queue_lanes == {"Company site": ["q1", "q2", "q3"]}
+    assert p.queue_lanes == {"Company site": ["q2"]}
+    assert [(m.id, m.reason) for m in p.queue_unrouted] == [("q1", "missing_hosts"), ("q3", "missing_hosts")]
 
 
 def test_platform_host_covers_its_registered_domain_only():
@@ -286,3 +287,41 @@ def test_platform_host_covers_its_registered_domain_only():
                        queue=[_q("q1", "https://turing.com/jobs/1", 10), _q("q2", "https://jobs.turing.com/2", 11),
                               _q("q3", "https://turing.com.example.net/3", 12), _q("q4", "https://notturing.com/4", 13)]))
     assert p.queue_lanes == {"Turing": ["q1", "q2"], "Company site": ["q3", "q4"]}
+
+
+def test_unreadable_added_time_sorts_last_instead_of_stopping_the_plan():
+    p = plan(PlanInput(platforms=[Platform(name="linkedin", hosts=["linkedin.com"])],
+                       queue=[{"id": "q1", "url": "https://www.linkedin.com/jobs/view/1", "addedAt": ""},
+                              {"id": "q2", "url": "https://www.linkedin.com/jobs/view/2", "addedAt": "not a time"},
+                              _q("q3", "https://www.linkedin.com/jobs/view/3", 10)]))
+    assert p.queue_lanes["linkedin"][0] == "q3" and set(p.queue_lanes["linkedin"]) == {"q1", "q2", "q3"}
+
+
+def test_hostless_namesake_waits_instead_of_running_in_a_second_lane():
+    p = plan(PlanInput(platforms=[Platform(name="Turing")], company_site_hunt=False,
+                       queue=[_q("q1", "https://developers.turing.com/job/123", 10), _q("q2", "https://acme.com/jobs/1", 11)]))
+    assert [(m.id, m.reason, m.platform) for m in p.queue_unrouted] == [("q1", "missing_hosts", "Turing")]
+    assert p.queue_lanes == {"Company site": ["q2"]}
+
+
+def test_hosting_domains_and_board_sign_in_hosts_do_not_widen_a_platform():
+    plats = [Platform(name="Acme jobs", hosts=["https://jobs-acme.github.io/"]),
+             Platform(name="SSO helper", hosts=["https://www.linkedin.com/oauth/v2"]),
+             Platform(name="LinkedIn", hosts=["linkedin.com"])]
+    p = plan(PlanInput(platforms=plats, company_site_hunt=False,
+                       queue=[_q("q1", "https://otherco.github.io/careers/42", 10), _q("q2", "https://jobs-acme.github.io/r/1", 11),
+                              _q("q3", "https://www.linkedin.com/jobs/view/9", 12)]))
+    assert p.queue_lanes["Acme jobs"] == ["q2"] and p.queue_lanes["Company site"] == ["q1"]
+    assert p.queue_lanes["LinkedIn"] == ["q3"] and "SSO helper" not in p.queue_lanes
+
+
+def test_saved_board_name_with_suffix_still_owns_its_links():
+    p = plan(PlanInput(platforms=[Platform(name="Naukri.com"), Platform(name="Indeed India")],
+                       queue=[_q("q1", "https://www.naukri.com/job-listings-123", 10), _q("q2", "https://www.indeed.com/viewjob?jk=1", 11)]))
+    assert p.queue_lanes == {"Naukri.com": ["q1"], "Indeed India": ["q2"]} and not p.queue_unrouted
+
+
+def test_international_host_and_space_in_query_are_job_links():
+    p = plan(PlanInput(platforms=[Platform(name="linkedin", hosts=["linkedin.com"])], company_site_hunt=False,
+                       queue=[_q("q1", "https://karriere.m\u00fcller.de/jobs/7", 10), _q("q2", "https://acme.com/jobs?q=ai engineer", 11)]))
+    assert p.queue_lanes == {"Company site": ["q1", "q2"]} and not p.queue_unrouted

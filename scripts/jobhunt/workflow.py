@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Literal
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, field_validator
 
 from .common import Strict
 
@@ -145,7 +145,12 @@ _HOST_CHARS = re.compile(r"^[a-z0-9.-]+$")
 SHARED_HOSTS = ("google.com", "accounts.google.com", "login.microsoftonline.com", "okta.com", "auth0.com",
                 "lever.co", "greenhouse.io", "ashbyhq.com", "workable.com", "smartrecruiters.com", "myworkdayjobs.com",
                 "icims.com", "jobvite.com", "bamboohr.com", "recruitee.com", "teamtailor.com")
-_SECOND_LEVEL = {"co", "com", "org", "net", "ac", "gov", "edu"}
+# Hosting domains that many unrelated sites share: a platform on one of them owns only its own subdomain.
+_BOARD_KEYS = {re.sub(r"[^a-z0-9]", "", v.lower()) for v in JOB_BOARDS.values()}
+HOSTING_DOMAINS = ("github.io", "gitlab.io", "netlify.app", "vercel.app", "pages.dev", "web.app", "firebaseapp.com",
+                   "herokuapp.com", "azurewebsites.net", "cloudfront.net", "amazonaws.com", "notion.site", "wixsite.com",
+                   "wordpress.com", "blogspot.com", "webflow.io", "framer.website", "carrd.co", "squarespace.com")
+_SECOND_LEVEL = {"co", "com", "org", "net", "ac", "gov", "edu", "ne", "or", "go", "ltd", "plc", "nic", "res", "gob", "mil"}
 
 
 class Platform(Strict):
@@ -165,11 +170,23 @@ class QueueItem(Strict):
     url: str | None = None
     addedAt: datetime | None = None
 
+    @field_validator("addedAt", mode="before")
+    @classmethod
+    def _readable_time(cls, v):
+        """An unreadable addedAt sorts last instead of stopping the whole plan."""
+        if v is None or isinstance(v, datetime):
+            return v
+        try:
+            d = datetime.fromisoformat(str(v).strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
 
 class QueueMiss(Strict):
     id: str
     url: str
-    reason: str = Field(..., description="signed_out (its platform has no lane this run), disabled (its saved platform is turned off), board_not_saved (a job board that is not a saved platform) or not_a_link")
+    reason: str = Field(..., description="signed_out (its platform has no lane this run), disabled (its saved platform is turned off), board_not_saved (a job board that is not a saved platform), missing_hosts (a saved platform named for the site has no search or sign-in link saved, so the plan cannot tell its site from a look-alike) or not_a_link")
     platform: str | None = None
 
 
@@ -208,16 +225,21 @@ def _host(url: str) -> str:
     """The real host of an http(s) link, or "" when it is not one. A link with user info (user@host) is refused,
     because the part before @ can look like a trusted site while the browser opens the part after it."""
     text = (url or "").strip()
-    if not re.match(r"^https?://", text, re.I) or re.search(r"\s", text):
+    if not re.match(r"^https?://", text, re.I):
         return ""
     try:
         parts = urlsplit(text)
         h = parts.hostname or ""
     except ValueError:
         return ""
-    if "@" in parts.netloc or "\\" in parts.netloc or not h:
+    if "@" in parts.netloc or "\\" in parts.netloc or re.search(r"\s", parts.netloc) or not h:
         return ""
     h = h.rstrip(".")
+    if not h.isascii():
+        try:
+            h = h.encode("idna").decode("ascii")
+        except UnicodeError:
+            return ""
     if not _HOST_CHARS.match(h):
         return ""
     return h[4:] if h.startswith("www.") else h
@@ -245,29 +267,58 @@ def _registered(host: str) -> str:
     return ".".join(labels[-n:]) if len(labels) >= n else host
 
 
+def _site_label(host: str) -> str:
+    """The label a site is registered under: naukri for www.naukri.com, glassdoor for glassdoor.co.in."""
+    reg = _registered(host).split(".")
+    return reg[0] if len(reg) >= 2 else ""
+
+
+def _own_domain(h: str) -> str:
+    """What a platform host covers: its registered domain, or only itself on a shared hosting domain."""
+    if any(h == d or h.endswith("." + d) for d in HOSTING_DOMAINS):
+        return h
+    return _registered(h)
+
+
 def _owner(host: str, platforms: list[Platform]) -> Platform | None:
     """The saved platform a link's host belongs to.
 
-    1. A host on the same registered domain as one of the platform's own hosts (app.turing.com
-       covers jobs.turing.com). Shared search, sign-in and ATS hosts never count.
-    2. For a known job board: a platform whose hosts are on the same board, or whose name is the board's.
-    Nothing else matches: a platform saved without hosts never claims a link by its name, because
-    a name cannot tell turing.com from turing.xyz. Such links go to the Company site lane, which
-    checks every link before it fills anything.
+    1. A known job board belongs to the platform named for it, or whose hosts are on that board.
+       Its links never go to another platform, even one whose sign-in page sits on the board.
+    2. Any other host belongs to a platform with a host on the same registered domain
+       (app.turing.com covers jobs.turing.com). Shared search, sign-in and ATS hosts never count,
+       and on a hosting domain such as github.io a platform owns only its own subdomain.
+    A platform saved without hosts never claims a link by its name: a name cannot tell turing.com
+    from turing.xyz (see _unclaimed_namesake).
     """
-    for p in platforms:
-        for h in p.hosts:
-            h = _host(h if "://" in h else "https://" + h)
-            if not h or _shared(h):
-                continue
-            reg = _registered(h)
-            if host == reg or host.endswith("." + reg):
-                return p
+    def hosts(p: Platform) -> list[str]:
+        return [h for h in (_host(x if "://" in x else "https://" + x) for x in p.hosts) if h]
+
     board = _board(host)
     if board:
-        for p in platforms:
-            if _name_key(p.name) == _name_key(board) or any(_board(_host(h if "://" in h else "https://" + h)) == board for h in p.hosts):
+        key = _name_key(board)
+        named = [p for p in platforms if _name_key(p.name) == key or (len(key) >= 4 and _name_key(p.name).startswith(key))]
+        on_board = [p for p in platforms if any(_board(h) == board for h in hosts(p))]
+        return (named or on_board or [None])[0]
+    for p in platforms:
+        for h in hosts(p):
+            if _shared(h) or _board(h):
+                continue
+            own = _own_domain(h)
+            if host == own or host.endswith("." + own):
                 return p
+    return None
+
+
+def _unclaimed_namesake(host: str, platforms: list[Platform]) -> Platform | None:
+    """A saved platform without hosts whose name is this site's label. Its link is left waiting rather than
+    sent to the Company site lane, so the same account is never driven from two lanes at once."""
+    if _shared(host):
+        return None
+    label = _site_label(host)
+    for p in platforms:
+        if not p.hosts and label and _name_key(p.name) == label and label not in _BOARD_KEYS:
+            return p
     return None
 
 
@@ -283,10 +334,13 @@ def _route_queue(i: PlanInput, lanes: list[str]) -> tuple[dict[str, list[QueueIt
         if owner is None:
             off = _owner(host, i.other_platforms)
             board = _board(host)
+            namesake = _unclaimed_namesake(host, i.platforms + i.other_platforms) if board is None else None
             if off is not None:
                 misses.append(QueueMiss(id=q.id, url=q.url or "", reason="disabled", platform=off.name))
             elif board is not None:
                 misses.append(QueueMiss(id=q.id, url=q.url or "", reason="board_not_saved", platform=board))
+            elif namesake is not None:
+                misses.append(QueueMiss(id=q.id, url=q.url or "", reason="missing_hosts", platform=namesake.name))
             else:
                 routed.setdefault(COMPANY_SITE_LANE, []).append(q)
         elif owner.name in lanes:
