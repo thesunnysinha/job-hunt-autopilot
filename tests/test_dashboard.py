@@ -364,3 +364,7 @@ def test_your_turn_lists_questions_drafts_and_linkedin_submits():
               '["linkedinSubmit","LinkedIn Easy Apply: who presses Submit",["you","claude"]]', '!(a.status==="blocked"&&(a.waitingOn||[]).length)'):
         assert s in HTML, s
     assert "Needs attention" not in HTML
+
+
+def test_old_rows_can_be_put_away():
+    assert 'expired:"put away (old)"' in HTML and '"expired","resolved"]' in HTML

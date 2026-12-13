@@ -373,8 +373,19 @@ class QueueRecord(Strict):
     applicationId: str | None = None
 
 
+class AppRecord(Strict):
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    id: str
+    runId: str | None = None
+    status: str = ""
+    platform: str = ""
+
+
 class RecoverInput(Strict):
     now: datetime
+    current_run_id: str | None = Field(None, description="this run's id: every other run with no finish time stopped before its report")
+    applications: list[AppRecord] = Field(default_factory=list, description="applications with runId, status and platform, to total a stopped run")
     stale_minutes: int = Field(20, ge=5, le=240, description="a lane with no heartbeat for this long has stopped")
     max_retries: int = Field(3, ge=1, le=10)
     runs: list[RunRecord] = Field(default_factory=list)
@@ -391,6 +402,7 @@ class Recovery(Strict):
     queue_updates: list[dict] = Field(default_factory=list, description="merge these into queue docs")
     verify: list[dict] = Field(default_factory=list, description="jobs to check on the platform: submitted but not confirmed")
     restart: list[dict] = Field(default_factory=list, description="start one replacement lane for each")
+    close_runs: list[dict] = Field(default_factory=list, description="merge into runs docs that stopped before their report: totals from what their lanes saved")
     reasons: list[str] = Field(default_factory=list)
 
 
@@ -450,6 +462,25 @@ def recover(i: RecoverInput) -> Recovery:
             out.queue_updates.append({"id": q.id, "status": "failed", "retries": q.retries + 1, "result": f"the run stopped on this link {q.retries + 1} times"})
         else:
             out.queue_updates.append({"id": q.id, "status": "pending", "retries": q.retries + 1, "result": "the run stopped before finishing; it will be tried again"})
+    if i.current_run_id:
+        for r in i.runs:
+            if r.id == i.current_run_id or r.finishedAt is not None or r.status not in ("running", "aborted"):
+                continue
+            mine = [a for a in i.applications if a.runId == r.id]
+            if not mine and r.status == "aborted":
+                continue
+            per: dict[str, dict] = {}
+            tot = {"applied": 0, "blocked": 0, "failed": 0, "skipped": 0, "toSubmit": 0}
+            for a in mine:
+                k = "toSubmit" if a.status == "to_submit" else a.status
+                if k in tot:
+                    tot[k] += 1
+                    lane = per.setdefault(a.platform or "unknown", {"platform": a.platform or "unknown", "applied": 0, "blocked": 0, "failed": 0, "skipped": 0, "toSubmit": 0})
+                    lane[k] += 1
+            out.close_runs.append({"id": r.id, "status": "aborted", "finishedAt": now.isoformat(), "closedByRecover": True, **tot, "lanes": list(per.values()),
+                                   "note": "stopped before its report; totals come from the applications its lanes saved"})
+    if out.close_runs:
+        out.reasons.append(f"{len(out.close_runs)} earlier run(s) stopped before their report; totals rebuilt from saved applications")
     if out.crashed_lanes:
         out.reasons.append(f"{len(out.crashed_lanes)} lane(s) stopped without finishing")
     if out.release_claims:
@@ -539,4 +570,60 @@ def handover(i: HandoverInput) -> Handover:
             **({"applicationId": j.applicationId} if j.applicationId else {})}})
     out.extra_company_lane = bool(out.queue_writes)
     out.reasons.append(f"{len(out.queue_writes)} job(s) handed to the Company site lane, {len(out.skipped)} not")
+    return out
+
+
+class StaleApp(Strict):
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    id: str
+    status: str
+    date: str | None = None
+    updatedAt: datetime | None = None
+    blockedAt: datetime | None = None
+    waitingOn: list[str] = Field(default_factory=list)
+    postingClosed: bool = False
+    link: str = ""
+    blockedUrl: str = ""
+    jobUrl: str = ""
+
+
+class ExpireInput(Strict):
+    now: datetime
+    applications: list[StaleApp]
+    blocked_days: int = Field(7, ge=1, le=90, description="a blocked or failed job with no change for this long is put away")
+    waiting_days: int = Field(14, ge=1, le=90, description="a job waiting on the user's answer, or filled for them to submit, is kept this long")
+
+
+class Expiry(Strict):
+    updates: list[dict] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+
+
+def expire(i: ExpireInput) -> Expiry:
+    """Put away old blocked rows so the panel shows what can still be acted on. The link is always kept."""
+    now = _utc(i.now)
+    out = Expiry()
+    for a in i.applications:
+        if a.status not in ("blocked", "failed", "to_submit"):
+            continue
+        link = a.link or a.blockedUrl or a.jobUrl
+        if a.postingClosed:
+            out.updates.append({"id": a.id, "status": "expired", "expiredAt": now.isoformat(), "expiredWhy": "the posting closed", **({"link": link} if link else {})})
+            continue
+        seen = a.blockedAt or a.updatedAt
+        if seen is None and a.date:
+            try:
+                seen = datetime.fromisoformat(a.date[:10]).replace(tzinfo=timezone.utc)
+            except ValueError:
+                seen = None
+        if seen is None:
+            continue
+        limit = i.waiting_days if (a.waitingOn or a.status == "to_submit") else i.blocked_days
+        age = (now - _utc(seen)).days
+        if age >= limit:
+            why = (f"filled for you {age} days ago and not submitted" if a.status == "to_submit"
+                   else f"waited {age} days on your answer" if a.waitingOn else f"blocked for {age} days with no change")
+            out.updates.append({"id": a.id, "status": "expired", "expiredAt": now.isoformat(), "expiredWhy": why, **({"link": link} if link else {})})
+    out.reasons.append(f"{len(out.updates)} old row(s) put away")
     return out

@@ -1,10 +1,18 @@
 """fit gate: should this job be applied to at all."""
 from __future__ import annotations
 
+import re
+from datetime import date
+
 from pydantic import Field
 
 from ..common import Decision, Strict, deny
+from ..dates import blocking_date
 from ..models import Job, Profile
+
+# Apply links that are known to lead nowhere: Foundit's old monsterindia.com "event/triumph" redirect returns to the
+# Foundit home page with no form.
+DEAD_APPLY = re.compile(r"^https?://(?:[a-z0-9-]+\.)*monsterindia\.com(?:/|$)|/event/triumph\b", re.I)
 
 
 class FitInput(Strict):
@@ -13,6 +21,7 @@ class FitInput(Strict):
     applied: list[str] = Field(default_factory=list, description="'company|role' keys, lowercase")
     applied_listings: list[str] = Field(default_factory=list, description="listing ids already applied to, from jobhunt_match.py identity")
     user_queued: bool = Field(default=False, description="job came from the user's own queue: location, experience and salary become flags, not denials")
+    today: date | None = Field(default=None, description="the run's date in the user's time zone; turns on the posting-date checks")
 
 
 def fit_gate(i: FitInput) -> Decision:
@@ -33,6 +42,12 @@ def fit_gate(i: FitInput) -> Decision:
         if not i.user_queued:
             return deny(f"quick apply only is on and {why}: not applying on a company or other site")
         return Decision(allow=True, reasons=["user-queued job: proceeding without a confirmed quick apply"], flags=[*seen, f"quick_apply_only: {why}"])
+    if j.apply_url and DEAD_APPLY.search(j.apply_url):
+        return deny("the apply link leads back to the board's home page with no form (dead external link): apply on the company's own careers page if you want it")
+    if i.today:
+        why = blocking_date(j.text, i.today, p.notice_days)
+        if why:
+            return deny(why)
     blob = f"{j.role} {j.text}".lower()
     hits = [d for d in p.deal_breakers if d and d.lower() in blob]
     if hits:

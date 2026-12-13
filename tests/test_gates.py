@@ -302,3 +302,19 @@ def test_whole_number_skill_years_never_borrow_total_experience():
     prop = dict(question="Years of PyTorch", kind="years", topic="skill", skill="pytorch", value=4, source="estimate", whole_number=True)
     prof = dict(total_exp=3.6, skill_years={}, year_rounding="nearest")
     assert not g.answer_gate(g.AnswerInput(profile=prof, proposal=prop)).allow
+
+
+def test_fit_drops_dead_foundit_links_and_dates_that_have_passed():
+    from datetime import date
+    today = date(2026, 12, 13)
+    fit = lambda **jo: g.fit_gate(g.FitInput(profile=P, job={**J, **jo}, today=today))
+    dead = fit(apply_url="https://www.monsterindia.com/event/triumph?x=1")
+    assert not dead.allow and "dead external link" in dead.reasons[0]
+    assert not fit(text="Walk-in drive on 10th December 2026 at our Pune office").allow
+    assert fit(text="Walk-in drive on 20 Dec at our Pune office").allow
+    assert "closed" in fit(text="Last date to apply: 05/12/2026").reasons[0]
+    joins = fit(text="Immediate requirement, must join by Dec 15")
+    assert not joins.allow and "notice period is 45 days" in joins.reasons[0]
+    assert fit(text="Interview in Jan 5 round, virtual drive Jan 5").allow  # next January, not last
+    assert fit(text="We celebrate Dec 1 as founders day").allow
+    assert g.fit_gate(g.FitInput(profile=P, job={**J, "text": "walk-in on 1 Dec 2026"})).allow  # no date given, no check

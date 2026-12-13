@@ -41,6 +41,16 @@ Used by the `Company site` lane on every run (jobs from the web crawler, Google 
 7. Run the `safety` gate for `submit_application`, submit once, then let the `verifier` read the confirmation page or message. No confirmation means not applied.
 8. Fill inputs with the native value setter plus `input`, `change` and `blur` events. Phone fields with a country selector need a real click on the selector, then the country. If an upload or a new tab fails for a tool limit, use `browser-fallback`.
 
+## Proof of applying
+
+Read the proof right after each submit, before the next job, and keep its words as the `confirmation`:
+
+- Job boards (Naukri, Foundit, Hirist, Instahyre): the job's apply button changes to show it was applied (for example "Applied"), or the job appears in the site's own applied-jobs list. Read it again after a reload, because the first change can be on the page only. Write the words the page shows.
+- Cutshort: the job card shows "View conversation" in place of "Apply now".
+- Company sites and ATS: the confirmation page or message, or the confirmation email (`gmail-handler`).
+
+A confirmation the page did not show is never written. Clicking an external Apply link on a board is not an application to the employer.
+
 ## Saved form recipes (record and replay)
 
 A form the hunt has already got through once does not need to be worked out again. The path is saved as a recipe and replayed from today's answers, with the normal flow taking over at the first step that does not match. Any platform or ATS form, LinkedIn Easy Apply included, can use it.

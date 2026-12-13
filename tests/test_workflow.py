@@ -129,3 +129,37 @@ def test_board_redirects_and_upload_blocks_go_to_the_company_site_lane_once():
     assert no_chrome.queue_writes == [] and "Chrome is not connected" in no_chrome.skipped[0]["why"]
     quick = handover(HandoverInput(now="2026-12-13T20:00:00Z", jobs=jobs[:1], quick_apply_only=True))
     assert quick.queue_writes == [] and quick.extra_company_lane is False
+
+
+def test_recover_totals_a_run_that_stopped_before_its_report():
+    from jobhunt.workflow import RecoverInput, recover
+    runs = [{"id": "r_old", "startedAt": "2026-12-13T08:00:00Z", "status": "running"},
+            {"id": "r_done", "startedAt": "2026-12-13T06:00:00Z", "finishedAt": "2026-12-13T07:00:00Z", "status": "done"},
+            {"id": "r_now", "startedAt": "2026-12-13T12:00:00Z", "status": "running"}]
+    apps = [{"id": "a", "runId": "r_old", "status": "applied", "platform": "hirist"},
+            {"id": "b", "runId": "r_old", "status": "blocked", "platform": "naukri"},
+            {"id": "c", "runId": "r_old", "status": "to_submit", "platform": "linkedin"},
+            {"id": "d", "runId": "r_done", "status": "applied", "platform": "hirist"}]
+    out = recover(RecoverInput(now="2026-12-13T12:01:00Z", current_run_id="r_now", runs=runs, applications=apps))
+    assert len(out.close_runs) == 1
+    c = out.close_runs[0]
+    assert c["id"] == "r_old" and c["status"] == "aborted" and c["applied"] == 1 and c["blocked"] == 1 and c["toSubmit"] == 1
+    assert {l["platform"] for l in c["lanes"]} == {"hirist", "naukri", "linkedin"} and c["finishedAt"]
+    assert recover(RecoverInput(now="2026-12-13T12:01:00Z", runs=runs, applications=apps)).close_runs == []
+
+
+def test_expire_puts_away_old_blocked_rows_and_keeps_the_link():
+    from jobhunt.workflow import ExpireInput, expire
+    apps = [{"id": "old", "status": "blocked", "date": "2026-12-08", "link": "https://example.com/1"},
+            {"id": "fresh", "status": "blocked", "updatedAt": "2026-12-12T10:00:00Z"},
+            {"id": "waits", "status": "blocked", "date": "2026-12-03", "waitingOn": ["years-python"]},
+            {"id": "waits_long", "status": "blocked", "date": "2026-11-20", "waitingOn": ["years-python"], "jobUrl": "https://example.com/4"},
+            {"id": "closed", "status": "blocked", "updatedAt": "2026-12-13T09:00:00Z", "postingClosed": True},
+            {"id": "done", "status": "applied", "date": "2026-11-01"},
+            {"id": "sub", "status": "to_submit", "date": "2026-12-10"}]
+    out = expire(ExpireInput(now="2026-12-15T10:00:00Z", applications=apps))
+    got = {u["id"]: u for u in out.updates}
+    assert set(got) == {"old", "waits_long", "closed"}
+    assert got["old"]["link"] == "https://example.com/1" and got["old"]["status"] == "expired"
+    assert got["waits_long"]["link"] == "https://example.com/4" and "your answer" in got["waits_long"]["expiredWhy"]
+    assert got["closed"]["expiredWhy"] == "the posting closed"

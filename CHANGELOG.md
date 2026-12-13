@@ -4,6 +4,17 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+
+- Old blocked and failed rows are put away (status "put away (old)") after 7 days with no change, or as soon as the posting closes; a job waiting on your answer, or filled for you to submit, is kept 14 days. The link stays on every row.
+- Each application is confirmed on the platform right after it is submitted, before the next job, and saved at once, so a run that stops halfway keeps what it did.
+
+### Fixed
+
+- Walk-ins and hiring drives whose date has passed, apply-by dates that have passed, and join-by dates your notice period cannot meet are skipped at discovery instead of being tried.
+- Foundit external jobs whose apply link is the old monsterindia.com redirect (it only leads back to Foundit's home page) are skipped at discovery.
+- A run that stopped before its report is closed on the next run with totals rebuilt from the applications its lanes saved, instead of showing as empty.
+
 ## [0.39.0] - 2026-12-13
 
 ### Added
