@@ -4,6 +4,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-13
+
 ### Added
 
 - ATS playbooks: `apply-job-boards` now has playbooks for Greenhouse, Lever, Ashby, Workable, Workday, SmartRecruiters, iCIMS, BambooHR and Recruitee, plus `_choice-fields.md` for lists, typeaheads and radio menus on any form. Adapted from AIHawk (MIT) and rewritten to this plugin's rules: passwords, CAPTCHAs, consent and attestation boxes and accounts are always handed to the user.
