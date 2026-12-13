@@ -205,7 +205,7 @@ def test_runcheck_clean_run_passes():
 
 
 def test_runcheck_fails_unsent_approved_reply_with_private_resume():
-    inbox = [{"id": "m1", "company": "Finrep AI", "draftStatus": "approved", "approvedAt": "2026-12-12T21:00:00Z",
+    inbox = [{"id": "m1", "company": "Example Co", "draftStatus": "approved", "approvedAt": "2026-12-12T21:00:00Z",
               "resumeLink": "https://drive.google.com/file/d/x/view", "resumeShared": False}]
     code, out = _check(_snap(inbox=inbox))
     f = [x for x in out["findings"] if x["id"] == "reply_sent"][0]

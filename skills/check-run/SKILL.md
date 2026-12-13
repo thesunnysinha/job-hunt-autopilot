@@ -5,7 +5,7 @@ description: Checks, independently, that a hunt run really did everything it sho
 
 # Check the run at the end
 
-Every run ends here, scheduled or manual, even a run that stopped early. A run that says `done` is not proof it worked: the only scheduled run on 9 Dec took 20 seconds and left no log, and two approved replies sat unsent for a day with only a note.
+Every run ends here, scheduled or manual, even a run that stopped early. A run that says `done` is not proof it worked: a run can last seconds and leave no log, and approved replies can sit unsent for a day with only a note.
 
 ## Steps
 
