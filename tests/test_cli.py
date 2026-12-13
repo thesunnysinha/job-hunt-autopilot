@@ -205,7 +205,7 @@ def test_runcheck_clean_run_passes():
 
 
 def test_runcheck_fails_unsent_approved_reply_with_private_resume():
-    inbox = [{"id": "m1", "company": "Finrep AI", "draftStatus": "approved", "approvedAt": "2026-12-12T21:00:00Z",
+    inbox = [{"id": "m1", "company": "Example Co", "draftStatus": "approved", "approvedAt": "2026-12-12T21:00:00Z",
               "resumeLink": "https://drive.google.com/file/d/x/view", "resumeShared": False}]
     code, out = _check(_snap(inbox=inbox))
     f = [x for x in out["findings"] if x["id"] == "reply_sent"][0]
@@ -261,13 +261,13 @@ def test_runcheck_invalid_input_exit_2():
     assert run("jobhunt_runcheck.py", "nope", "{}").returncode == 2
 
 def test_runcheck_flags_thin_blocked_records():
-    apps = [{"id": "b1", "company": "Hybrowlabs", "status": "blocked", "reason": "Needs login.", "runId": "r1"},
+    apps = [{"id": "b1", "company": "Contoso", "status": "blocked", "reason": "Needs login.", "runId": "r1"},
             {"id": "b2", "company": "Old Co", "status": "blocked", "reason": "x", "runId": "r0"}]
     code, out = _check(_snap(applications=apps))
     ids = {x["id"]: x["severity"] for x in out["findings"]}
     assert code == 3 and ids["blockers_actionable"] == "fail" and ids["blockers_old"] == "warn"
     good = [{"id": "b3", "company": "X", "role": "Engineer", "status": "blocked", "runId": "r1", "blockedUrl": "https://x.com/a",
-             "blockedKind": "signup", "nextStep": "You approve the account, Claude pre-fills it", "reason": "Company site needs a sign-up before the form opens"}]
+             "blockedKind": "signup", "nextStep": "You approve the account, the form is pre-filled", "reason": "Company site needs a sign-up before the form opens"}]
     assert _check(_snap(applications=good))[1]["status"] == "pass"
 
 

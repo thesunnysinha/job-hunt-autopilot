@@ -42,7 +42,7 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 - Control panel: "Last run check" card in Attention (your actions first) and a needs-attention status in the run history.
 
 ### Changed
-- An approved reply that is still unsent after a full run is now a fail, not a note. A private resume Drive link is reported as "set the resume to Anyone with the link: Viewer". Claude never changes Drive sharing itself.
+- An approved reply that is still unsent after a full run is now a fail, not a note. A private resume Drive link is reported as "set the resume to Anyone with the link: Viewer". The check never changes Drive sharing itself.
 - The scheduled prompt and `run-pipeline` end with the run-checker.
 
 ## [0.25.0] - 2026-12-13
