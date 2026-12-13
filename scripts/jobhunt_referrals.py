@@ -1,29 +1,32 @@
 #!/usr/bin/env python3
-"""Referrals with a deadline: python3 jobhunt_referrals.py route|plan < input.json
+"""Referrals in waves: python3 jobhunt_referrals.py route|plan < input.json
 
-The panel database is the source of truth. Each job that waits on a referral has a `referrals/{id}` record;
-`contacts/{id}` holds people the user can ask (written by the user). The Google Sheet only mirrors this.
+The panel database is the source of truth; the Google Sheet only mirrors it.
+- `referrals/{jobId}`: one record per job that waits on a referral (job state, deadline, who referred).
+- `referral_asks/{jobId}--{contactId}`: one record per person asked for that job (their state, every message
+  sent to them with its time in `sent`, the current draft).
+- `contacts/{id}`: people the user can ask, written only by the user.
 
-route  decides, for one job the triager kept, whether to ask for a referral first or apply now.
-  Input: {now, settings, job: {id, company, role, url, listing_id, posted_at, origin, note}, contacts: [...], referrals: [...]}
-  Output: {route: "ask_referral"|"apply_now"|"already_waiting"|"already_done", reason, contact?, record?, after_apply?}
-  `record` is the new `referrals/{id}` document to write when the route is ask_referral.
+How a job moves:
+1. The first wave (up to `wave_size`, default 10) of the user's contacts at the company gets an ask drafted.
+   A LinkedIn contact who is not a connection gets a connection request with a short note first.
+2. Every `followup_hours` (default 24) with no referral, each person asked gets a gentle follow-up, at most
+   `max_followups` (default 3), and the next wave of contacts gets an ask at the same time.
+3. When someone refers the user, every pending ask and follow-up for the job is cancelled, the referrer gets
+   a thank-you and everyone else asked gets a short "it's sorted, thank you" note.
+4. With no referral once the first wave's follow-ups are over (`followup_hours` x (`max_followups` + 1) after
+   the first ask, 4 days by default), when everyone asked has said no, or when the posting is old enough to
+   close, the posting is checked and, if still open, applied to directly. People asked then get a short note.
 
-plan   walks every open referral record and says what this run does with it.
-  Input: {now, settings, referrals: [...], inbox: [...], live: {url: open|closed|unclear}}
-  Output: {actions: [...], counts: {...}}. Each action has referral_id, company, role, url, action, reason and,
-  where it applies, state_to, kind, to, days_left, check_first.
-  Actions: draft_ask, send_ask, draft_nudge, send_nudge, send_after_apply, mark_asked, mark_nudged, mark_replied, wait,
-  apply_with_referral, apply_direct, done, close.
+Every message is a draft the user approves in the panel (a whole wave at once if they like). Email is sent
+by gmail-handler and LinkedIn by the LinkedIn lane, each through the `referral_send` gate, within the daily
+LinkedIn caps. WhatsApp, phone and other channels are sent by the user, who marks them sent.
+Nobody is asked twice for the same job. Stdlib only; this script sends and writes nothing.
 
-settings (profile): referralMode ("contacts" asks when a contact at the company is saved, "off" never; default
-"contacts"), referralWaitDays (5), referralNudgeDays (3, one gentle follow-up to the contact),
-referralMaxPostingAgeDays (21: a posting this old is applied to now, since openings often close in two to four weeks).
-
-Every message is a draft for the user to approve in the panel. Only email drafts are sent, by gmail-handler, after
-the `referral_send` gate. LinkedIn, WhatsApp and other channels are sent by the user, who marks them sent.
-Before any direct apply the posting is checked with jobhunt_live.py: closed drops the job, open or unclear applies.
-Stdlib only. This script sends and writes nothing.
+route  {now, settings, job: {id, company, role, url, listing_id, posted_at, origin}, contacts, referrals}
+       -> {route: ask_referral|apply_now|already_waiting|already_done, reason, record?, asks?}
+plan   {now, settings, referrals, asks, contacts, inbox, live: {url: open|closed|unclear}}
+       -> {actions: [...], counts, settings, linkedin: {connects_left, messages_left}}
 """
 from __future__ import annotations
 
@@ -35,51 +38,78 @@ from datetime import datetime, timedelta, timezone
 from jobhunt_followups import _address, _same_company, _when
 
 TERMINAL = {"done", "closed", "skipped"}
-DEFAULTS = {"mode": "contacts", "wait_days": 5, "nudge_days": 3, "max_posting_age_days": 21}
-MAX_DRAFTS = 5
-REPLIED_GRACE_DAYS = 2  # a contact who answered gets two more days to submit before the direct apply
+DEFAULTS = {"mode": "contacts", "wave_size": 10, "followup_hours": 24, "max_followups": 3,
+            "max_posting_age_days": 21, "connects_per_day": 15, "linkedin_messages_per_day": 30}
+PANEL_KEYS = {"mode": "referralMode", "wave_size": "referralWaveSize", "followup_hours": "referralFollowUpHours",
+              "max_followups": "referralMaxFollowUps", "max_posting_age_days": "referralMaxPostingAgeDays",
+              "connects_per_day": "linkedinConnectsPerDay", "linkedin_messages_per_day": "linkedinMessagesPerDay"}
+LIMITS = {"wave_size": (1, 25), "followup_hours": (8, 168), "max_followups": (0, 5), "max_posting_age_days": (1, 90),
+          "connects_per_day": (0, 25), "linkedin_messages_per_day": (0, 50)}
+REPLIED_GRACE_HOURS = 48  # someone who answered gets two more days to submit before the direct apply
+MAX_DRAFTS_PER_RUN = 40
+OPEN_DRAFT = {"proposed", "approved"}
+OUTREACH = {"connect", "ask", "followup"}
+SENDABLE = {"email", "linkedin"}
+ORDER = ["close", "done", "mark_given", "cancel_draft", "apply_with_referral", "apply_direct", "mark_declined", "mark_sent",
+         "mark_replied", "check_connection", "send_thanks", "send_sorted", "send_after_apply", "send_connect", "send_ask",
+         "send_followup", "new_wave", "draft_thanks", "draft_sorted", "draft_after_apply", "draft_connect", "draft_ask",
+         "draft_followup", "wait"]
 
 
 def settings_of(d: dict) -> dict:
     s = dict(DEFAULTS)
     raw = d.get("settings") or {}
-    keys = {"mode": "referralMode", "wait_days": "referralWaitDays", "nudge_days": "referralNudgeDays",
-            "max_posting_age_days": "referralMaxPostingAgeDays"}
-    for k, panel in keys.items():
+    for k, panel in PANEL_KEYS.items():
         v = raw.get(k, raw.get(panel))
         if v is None or v == "":
             continue
         if k == "mode":
             s[k] = "off" if str(v).lower() in ("off", "false", "0", "no") else "contacts"
-        else:
-            try:
-                s[k] = max(0, int(v))
-            except (TypeError, ValueError):
-                pass
-    s["nudge_days"] = max(2, s["nudge_days"])
-    s["wait_days"] = max(1, s["wait_days"])
-    if s["nudge_days"] >= s["wait_days"]:
-        s["nudge_days"] = 0  # no room for a follow-up before the deadline: none is drafted
+            continue
+        try:
+            lo, hi = LIMITS[k]
+            s[k] = min(hi, max(lo, int(float(v))))
+        except (TypeError, ValueError):
+            pass
+    s["wait_hours"] = s["followup_hours"] * (s["max_followups"] + 1)
     return s
 
 
-def _key(company, role) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", f"{company} {role}".lower()).strip("-")[:80]
+def _iso(t: datetime) -> str:
+    return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _usable(c: dict) -> bool:
+def _key(*parts) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", " ".join(str(p or "") for p in parts).lower()).strip("-")[:80]
+
+
+def _usable(c) -> bool:
     return isinstance(c, dict) and bool(str(c.get("name", "")).strip()) and bool(c.get("channel")) and not c.get("disabled")
 
 
-def contacts_at(company, contacts: list) -> list[dict]:
+def contacts_at(company, contacts) -> list[dict]:
     hits = [c for c in contacts or [] if _usable(c) and _same_company(c.get("company"), company)]
-    return sorted(hits, key=lambda c: (c.get("priority") is None, c.get("priority") or 0, str(c.get("name"))))
+    return sorted(hits, key=lambda c: (c.get("priority") is None, c.get("priority") or 0, str(c.get("name")).lower()))
+
+
+def _cid(c: dict) -> str:
+    return str(c.get("id") or _key(c.get("name"), c.get("company")))
 
 
 def _same_job(r: dict, job: dict) -> bool:
     if job.get("listing_id") and r.get("listingId"):
         return str(job["listing_id"]).lower() == str(r["listingId"]).lower()
-    return _same_company(r.get("company"), job.get("company")) and str(r.get("role", "")).strip().lower() == str(job.get("role", "")).strip().lower()
+    return _same_company(r.get("company"), job.get("company")) and \
+        str(r.get("role", "")).strip().lower() == str(job.get("role", "")).strip().lower()
+
+
+def new_ask(job_id: str, c: dict, wave: int, now: datetime) -> dict:
+    cid = _cid(c)
+    li = c.get("linkedinUrl") or (c.get("address") if c.get("channel") == "linkedin" else None)
+    return {"id": f"{job_id}--{cid}", "referralId": job_id, "contactId": cid, "name": c.get("name"),
+            "relation": c.get("relation"), "channel": c.get("channel"), "address": c.get("address"), "linkedinUrl": li,
+            "wave": wave, "state": "queued", "connection": "connected" if c.get("connected") else "unknown",
+            "sent": [], "followUps": 0, "draft": "", "draftKind": None, "draftStatus": "none", "createdAt": _iso(now)}
 
 
 def route(d: dict) -> dict:
@@ -93,76 +123,194 @@ def route(d: dict) -> dict:
             return {"route": "already_waiting", "reason": f"waiting on a referral ({r.get('state')})", "referral_id": r.get("id")}
     if s["mode"] == "off":
         return {"route": "apply_now", "reason": "referrals are off"}
-    people = contacts_at(job.get("company"), d.get("contacts") or [])
+    people = contacts_at(job.get("company"), d.get("contacts"))
     if not people:
         return {"route": "apply_now", "reason": "no saved contact at this company"}
-    c = people[0]
-    contact = {k: c.get(k) for k in ("id", "name", "relation", "channel", "address") if c.get(k) is not None}
+    wait_days = s["wait_hours"] / 24
     posted = _when(job.get("posted_at"))
     if posted:
         age = (now - posted).days
-        if age + s["wait_days"] > s["max_posting_age_days"]:
-            return {"route": "apply_now", "contact": contact, "after_apply": True,
-                    "reason": f"posted {age} days ago: waiting {s['wait_days']} more days risks the opening closing, so apply now and ask {c.get('name')} to flag it"}
-    rid = job.get("id") or _key(job.get("company"), job.get("role"))
-    record = {
-        "id": rid, "company": job.get("company"), "role": job.get("role"), "url": job.get("url"),
-        "listingId": job.get("listing_id"), "postedAt": job.get("posted_at"), "origin": job.get("origin"),
-        "contact": contact, "others": [p.get("name") for p in people[1:4]],
-        "state": "wanted", "createdAt": now.isoformat(), "draftStatus": "none",
-        "deadline": (now + timedelta(days=s["wait_days"])).isoformat(), "sent": [],
-    }
-    return {"route": "ask_referral", "contact": contact, "record": record,
-            "reason": f"{c.get('name')} at {job.get('company')} can refer; asking first, applying directly after {s['wait_days']} days without a referral"}
+        if age + wait_days > s["max_posting_age_days"]:
+            return {"route": "apply_now",
+                    "reason": f"posted {age} days ago: waiting {wait_days:g} more days for a referral risks the opening closing"}
+    jid = str(job.get("id") or _key(job.get("company"), job.get("role")))
+    record = {"id": jid, "company": job.get("company"), "role": job.get("role"), "url": job.get("url"),
+              "listingId": job.get("listing_id"), "postedAt": job.get("posted_at"), "origin": job.get("origin"),
+              "state": "wanted", "createdAt": _iso(now), "waves": 1, "contactsAtCompany": len(people),
+              "deadline": _iso(now + timedelta(hours=s["wait_hours"]))}
+    asks = [new_ask(jid, c, 1, now) for c in people[: s["wave_size"]]]
+    return {"route": "ask_referral", "record": record, "asks": asks,
+            "reason": f"{len(people)} contact(s) at {job.get('company')}: asking {len(asks)} first, "
+                      f"applying directly after {wait_days:g} days without a referral"}
 
 
-def _deadline(r: dict, s: dict, now: datetime) -> tuple[datetime, bool]:
-    base = _when(r.get("askedAt")) or _when(r.get("createdAt")) or now
-    end = base + timedelta(days=s["wait_days"])
-    if r.get("state") == "replied":
-        end += timedelta(days=REPLIED_GRACE_DAYS)
-    posted = _when(r.get("postedAt"))
-    risk = False
-    if posted:
-        cap = posted + timedelta(days=s["max_posting_age_days"])
-        if cap < end:
-            end = cap
-        risk = now >= cap
-    return end, risk
+def _sent(a: dict) -> list[dict]:
+    return [e for e in a.get("sent") or [] if isinstance(e, dict) and e.get("kind")]
+
+
+def _kinds(a: dict) -> list[str]:
+    return [e["kind"] for e in _sent(a)]
+
+
+def _times(a: dict, kinds) -> list[datetime]:
+    return [t for t in (_when(e.get("at")) for e in _sent(a) if e["kind"] in kinds) if t]
 
 
 def _user_action(r: dict) -> str | None:
     ua = r.get("userAction")
     if not ua:
         return None
-    asked = _when(r.get("userReplyAt"))
-    handled = _when(r.get("handledAt"))
-    if handled and asked and handled >= asked:
+    said, handled = _when(r.get("userReplyAt")), _when(r.get("handledAt"))
+    if handled and (not said or handled >= said):
         return None
     return str(ua)
 
 
-def _contact_replied(r: dict, inbox: list) -> dict | None:
-    addr = _address((r.get("contact") or {}).get("address"))
-    since = _when(r.get("askedAt"))
-    if not addr or not since:
+def linkedin_left(asks: list[dict], s: dict, now: datetime) -> dict:
+    since = now - timedelta(hours=24)
+    connects = messages = 0
+    for a in asks:
+        for e in _sent(a):
+            t = _when(e.get("at"))
+            if (e.get("channel") or a.get("channel")) != "linkedin" or not t or t < since:
+                continue
+            if e["kind"] == "connect":
+                connects += 1
+            else:
+                messages += 1
+    return {"connects_left": max(0, s["connects_per_day"] - connects),
+            "messages_left": max(0, s["linkedin_messages_per_day"] - messages)}
+
+
+def deadline(r: dict, asks: list[dict], s: dict, now: datetime) -> tuple[datetime, bool]:
+    firsts = [t for a in asks for t in _times(a, ("ask",))]
+    base = min(firsts) if firsts else (_when(r.get("createdAt")) or now)
+    end = base + timedelta(hours=s["wait_hours"])
+    if any(a.get("state") == "replied" for a in asks):
+        end += timedelta(hours=REPLIED_GRACE_HOURS)
+    risk = False
+    posted = _when(r.get("postedAt"))
+    if posted:
+        cap = posted + timedelta(days=s["max_posting_age_days"])
+        risk = now >= cap
+        end = min(end, cap)
+    return end, risk
+
+
+def _reply_from(a: dict, inbox: list[dict]) -> dict | None:
+    addr = _address(a.get("address")) if a.get("channel") == "email" else ""
+    asked = _times(a, ("ask",))
+    if not addr or not asked or a.get("state") != "asked":
         return None
-    for m in inbox or []:
-        if isinstance(m, dict) and _address(m.get("from")) == addr and (_when(m.get("receivedAt")) or since) >= since:
+    for m in inbox:
+        got = _when(m.get("receivedAt"))
+        if _address(m.get("from")) == addr and (got is None or got >= min(asked)):
             return m
     return None
 
 
-def _direct(base: dict, live: dict, reason: str, state_to: str | None = None) -> dict:
-    verdict = (live or {}).get(base.get("url") or "")
+class Planner:
+    def __init__(self, s: dict, left: dict):
+        self.s, self.left = s, dict(left)
+        self.actions: list[dict] = []
+        self.drafts = 0
+
+    def add(self, base: dict, action: str, reason: str, a: dict | None = None, **kw):
+        row = {**base, "action": action, "reason": reason}
+        if a is not None:
+            row.update(ask_id=a.get("id"), contact=a.get("name"), channel=a.get("channel"))
+        row.update({k: v for k, v in kw.items() if v is not None})
+        self.actions.append(row)
+
+    def draft(self, base: dict, a: dict, kind: str, reason: str) -> None:
+        if a.get("draftKind") == kind and a.get("draftStatus") in OPEN_DRAFT | {"rejected"}:
+            why = "you rejected this draft" if a.get("draftStatus") == "rejected" else f"the {kind} draft waits for you"
+            self.add(base, "wait", why, a, kind=kind)
+            return
+        if self.drafts >= MAX_DRAFTS_PER_RUN:
+            self.add(base, "wait", "draft limit for this run reached: drafted next run", a, kind=kind)
+            return
+        self.drafts += 1
+        self.add(base, f"draft_{kind}", reason, a, kind=kind)
+
+    def send(self, base: dict, a: dict) -> bool:
+        """An approved draft: send it (email, or LinkedIn within the caps), or leave it to the user (other channels)."""
+        kind, ch = a.get("draftKind"), a.get("channel")
+        if a.get("draftStatus") != "approved" or not kind:
+            return False
+        if ch not in SENDABLE:
+            self.add(base, "wait", f"approved: you send this {ch} message yourself, then press I sent it", a, kind=kind)
+            return True
+        to = _address(a.get("address"))
+        if ch == "linkedin":
+            pool = "connects_left" if kind == "connect" else "messages_left"
+            if self.left[pool] <= 0:
+                self.add(base, "wait", "daily LinkedIn limit reached: sends next run", a, kind=kind)
+                return True
+            self.left[pool] -= 1
+            to = a.get("linkedinUrl")
+        self.add(base, f"send_{kind}", f"you approved the {kind}", a, kind=kind, to=to)
+        return True
+
+    def cancel_outreach(self, base: dict, asks: list[dict], why: str) -> None:
+        for a in asks:
+            if a.get("draftStatus") in OPEN_DRAFT and a.get("draftKind") in OUTREACH:
+                self.add(base, "cancel_draft", why, a, kind=a.get("draftKind"))
+
+
+def _direct(p: Planner, base: dict, asks: list[dict], live: dict, reason: str, **kw) -> None:
+    p.cancel_outreach(base, asks, "the job is being applied to directly")
+    verdict = live.get(base.get("url") or "")
     if verdict == "closed":
-        return {**base, "action": "close", "state_to": "closed", "reason": "the posting closed while waiting on the referral"}
-    out = {**base, "action": "apply_direct", "reason": reason, "check_first": verdict not in ("open", "unclear")}
-    if state_to:
-        out["state_to"] = state_to
-    if verdict:
-        out["live"] = verdict
-    return out
+        p.add(base, "close", "the posting closed while waiting on a referral", state_to="closed", live_verdict="closed")
+        return
+    p.add(base, "apply_direct", reason, check_first=verdict not in ("open", "unclear"), live_verdict=verdict, **kw)
+
+
+def _wrap_up(p: Planner, base: dict, referrer: str | None, asks: list[dict]) -> None:
+    """After a referral: cancel pending outreach, thank the referrer, tell everyone else asked it's sorted."""
+    p.cancel_outreach(base, asks, "someone already referred you")
+    for a in asks:
+        mine = bool(referrer) and a.get("contactId") == referrer
+        kind = "thanks" if mine else ("sorted" if "ask" in _kinds(a) else None)
+        if not kind or kind in _kinds(a):
+            continue
+        if a.get("draftKind") == kind and p.send(base, a):
+            continue
+        p.draft(base, a, kind, "thank them for the referral" if mine else "let them know it's sorted, and thank them")
+
+
+def _after_apply(p: Planner, base: dict, asks: list[dict]) -> None:
+    for a in asks:
+        if "ask" not in _kinds(a) or "after_apply" in _kinds(a) or a.get("state") == "declined":
+            continue
+        if a.get("draftKind") == "after_apply" and p.send(base, a):
+            continue
+        p.draft(base, a, "after_apply", "let them know you applied directly, and thank them")
+
+
+def _outreach(p: Planner, base: dict, a: dict, s: dict, now: datetime, hours_left: int) -> None:
+    if a.get("state") in ("declined", "given", "closed", "thanked"):
+        return
+    if a.get("draftKind") in OUTREACH and p.send(base, a):
+        return
+    kinds = _kinds(a)
+    if "ask" not in kinds:
+        if a.get("channel") == "linkedin" and a.get("connection") != "connected":
+            if "connect" in kinds or a.get("connection") == "pending":
+                p.add(base, "check_connection", "connection request sent: check on their profile whether they accepted", a,
+                      to=a.get("linkedinUrl"))
+            else:
+                p.draft(base, a, "connect", "not a LinkedIn connection yet: a connection request with a short note first")
+            return
+        p.draft(base, a, "ask", f"ask for a referral; applying directly in {hours_left} hours without one")
+        return
+    n = kinds.count("followup")
+    last = max(_times(a, ("ask", "followup")), default=None)
+    if a.get("state") != "replied" and n < s["max_followups"] and last and now >= last + timedelta(hours=s["followup_hours"]):
+        p.draft(base, a, "followup", f"follow-up {n + 1} of {s['max_followups']}, a gentle bump")
+        return
+    p.add(base, "wait", f"asked; {n} follow-up(s) sent", a, hours_left=hours_left)
 
 
 def plan(d: dict) -> dict:
@@ -170,105 +318,83 @@ def plan(d: dict) -> dict:
     now = _when(d.get("now")) or datetime.now(timezone.utc)
     live = d.get("live") or {}
     inbox = [m for m in d.get("inbox") or [] if isinstance(m, dict)]
-    actions: list[dict] = []
-    drafts = 0
+    all_asks = [a for a in d.get("asks") or [] if isinstance(a, dict)]
+    contacts = d.get("contacts") or []
+    p = Planner(s, linkedin_left(all_asks, s, now))
     for r in d.get("referrals") or []:
-        if not isinstance(r, dict):
+        if not isinstance(r, dict) or r.get("state") in ("closed", "skipped"):
             continue
-        if r.get("state") in TERMINAL:
-            c = r.get("contact") or {}
-            if (r.get("state") == "done" and r.get("draftKind") == "after_apply" and r.get("draftStatus") == "approved"
-                    and c.get("channel") == "email" and "after_apply" not in (r.get("sent") or [])):
-                actions.append({"referral_id": r.get("id"), "company": r.get("company"), "role": r.get("role"),
-                                "url": r.get("url"), "contact": c.get("name"), "channel": "email",
-                                "action": "send_after_apply", "kind": "after_apply", "to": _address(c.get("address")),
-                                "reason": "you approved the note telling them you applied"})
-            continue
-        c = r.get("contact") or {}
+        jid = r.get("id")
+        asks = [a for a in all_asks if a.get("referralId") == jid]
+        base = {"referral_id": jid, "company": r.get("company"), "role": r.get("role"), "url": r.get("url")}
         state = r.get("state") or "wanted"
-        end, risk = _deadline(r, s, now)
-        days_left = max(0, (end - now).days)
-        base = {"referral_id": r.get("id"), "company": r.get("company"), "role": r.get("role"), "url": r.get("url"),
-                "contact": c.get("name"), "channel": c.get("channel")}
-        overdue = now >= end
-        ua = _user_action(r)
-        if ua == "skip":
-            actions.append({**base, "action": "close", "state_to": "skipped", "reason": "you dropped this job"})
+        if state == "done":
+            if r.get("referrerId"):
+                _wrap_up(p, base, r.get("referrerId"), asks)
+            elif r.get("outcome") == "applied_direct":
+                _after_apply(p, base, asks)
             continue
-        if ua == "submitted":
-            actions.append({**base, "action": "done", "state_to": "done", "outcome": "submitted_by_contact",
-                            "reason": f"{c.get('name')} submitted the application"})
+        if _user_action(r) == "skip":
+            p.cancel_outreach(base, asks, "you dropped this job")
+            p.add(base, "close", "you dropped this job", state_to="skipped", user_said="skip")
             continue
-        if ua == "apply_now" or ua == "declined":
-            why = "you said apply now" if ua == "apply_now" else f"{c.get('name')} could not refer"
-            actions.append(_direct(base, live, why, "declined" if ua == "declined" else None))
-            continue
-        if ua == "given" or state == "given":
-            actions.append({**base, "action": "apply_with_referral", "state_to": "given" if state != "given" else None,
-                            "referral_link": r.get("referralLink"), "reason": f"{c.get('name')} gave the referral"})
-            continue
-        if state in ("declined", "no_reply"):
-            actions.append(_direct(base, live, f"referral {state.replace('_', ' ')}"))
-            continue
-        if ua == "sent_myself":
-            kind = r.get("draftKind") or "ask"
-            if state == "wanted" or kind == "ask":
-                actions.append({**base, "action": "mark_asked", "state_to": "asked", "sent_by": "user", "reason": "you sent the ask yourself"})
+        given = None
+        for a in asks:
+            ua = _user_action(a)
+            if ua in ("given", "submitted") and given is None:
+                given = (a, ua)
+            elif ua == "declined":
+                p.add(base, "mark_declined", f"{a.get('name')} can't refer", a)
+            elif ua == "sent_myself" and a.get("draftKind"):
+                p.add(base, "mark_sent", f"you sent the {a.get('draftKind')} yourself", a, kind=a.get("draftKind"))
+        if given and state != "given":
+            a, ua = given
+            if ua == "submitted":
+                p.add(base, "done", f"{a.get('name')} submitted your application", a, state_to="done",
+                      outcome="submitted_by_contact", referrer_id=a.get("contactId"), user_said="submitted")
             else:
-                actions.append({**base, "action": "mark_nudged", "state_to": "nudged", "sent_by": "user", "reason": "you sent the follow-up yourself"})
+                p.add(base, "mark_given", f"{a.get('name')} referred you", a, state_to="given",
+                      referrer_id=a.get("contactId"), referral_link=a.get("referralLink"), user_said="given")
+            _wrap_up(p, base, a.get("contactId"), asks)
             continue
-        if state in ("asked", "nudged"):
-            m = _contact_replied(r, inbox)
-            if m and not r.get("replyThreadId"):
-                actions.append({**base, "action": "mark_replied", "state_to": "replied", "thread_id": m.get("threadId"),
-                                "reason": f"{c.get('name')} replied: tell me in the panel whether they referred you"})
-                continue
-        if overdue:
-            reason = (f"no referral within {s['wait_days']} days" if state != "wanted"
-                      else f"the ask was not sent within {s['wait_days']} days")
-            if risk:
-                reason = "the posting is old enough that it may close soon"
-            to = "no_reply" if state in ("asked", "nudged") else None
-            actions.append({**_direct(base, live, reason, to), "days_left": 0})
+        if state == "given":
+            p.add(base, "apply_with_referral", "apply through the referral", referral_link=r.get("referralLink"))
+            _wrap_up(p, base, r.get("referrerId"), asks)
             continue
-        if state == "wanted":
-            st = r.get("draftStatus") or "none"
-            if st == "approved" and c.get("channel") == "email":
-                actions.append({**base, "action": "send_ask", "kind": "ask", "to": _address(c.get("address")),
-                                "reason": "you approved the ask"})
-            elif st in ("none",) and drafts < MAX_DRAFTS:
-                drafts += 1
-                actions.append({**base, "action": "draft_ask", "kind": "ask", "days_left": days_left,
-                                "reason": f"ask {c.get('name')} for a referral; applying directly in {days_left} days without one"})
-            else:
-                actions.append({**base, "action": "wait", "days_left": days_left,
-                                "reason": "the ask is waiting for you to approve or send it" if st in ("proposed", "approved") else "you rejected the ask draft"})
+        if _user_action(r) == "apply_now":
+            _direct(p, base, asks, live, "you said apply now", user_said="apply_now")
             continue
-        if state == "asked":
-            asked = _when(r.get("askedAt")) or now
-            since = (now - asked).days
-            nudge_at = asked + timedelta(days=s["nudge_days"]) if s["nudge_days"] else None
-            st, kind = r.get("draftStatus") or "none", r.get("draftKind")
-            if nudge_at and now >= nudge_at and now < end:
-                if kind == "nudge" and st == "approved" and c.get("channel") == "email":
-                    actions.append({**base, "action": "send_nudge", "kind": "nudge", "to": _address(c.get("address")),
-                                    "days_since_ask": since, "reason": "you approved the follow-up"})
-                    continue
-                if kind != "nudge" and drafts < MAX_DRAFTS:
-                    drafts += 1
-                    actions.append({**base, "action": "draft_nudge", "kind": "nudge", "days_since_ask": since, "days_left": days_left,
-                                    "reason": f"{since} days since the ask: one gentle follow-up"})
-                    continue
-            actions.append({**base, "action": "wait", "days_left": days_left, "reason": f"asked {since} days ago"})
+        for a in asks:
+            m = _reply_from(a, inbox)
+            if m:
+                p.add(base, "mark_replied", f"{a.get('name')} replied: say in the panel whether they referred you", a,
+                      thread_id=m.get("threadId"))
+        end, risk = deadline(r, asks, s, now)
+        asked_ids = {a.get("contactId") for a in asks}
+        remaining = [c for c in contacts_at(r.get("company"), contacts) if _cid(c) not in asked_ids]
+        all_no = bool(asks) and all(a.get("state") == "declined" for a in asks) and not remaining
+        if now >= end or all_no:
+            asked_any = any("ask" in _kinds(a) for a in asks)
+            why = ("the posting is old enough that it may close soon" if risk else
+                   "everyone asked said no" if all_no else
+                   f"no referral after {s['max_followups']} follow-ups" if asked_any else
+                   "no ask went out in time")
+            _direct(p, base, asks, live, why, followups_done=now >= end and not risk, all_declined=all_no, close_risk=risk)
             continue
-        actions.append({**base, "action": "wait", "days_left": days_left, "reason": f"{state}: waiting"})
+        hours_left = max(0, int((end - now).total_seconds() // 3600))
+        for a in asks:
+            _outreach(p, base, a, s, now, hours_left)
+        latest = max((int(a.get("wave") or 1) for a in asks), default=1)
+        firsts = [t for a in asks if int(a.get("wave") or 1) == latest for t in _times(a, ("ask", "connect"))]
+        if remaining and firsts and now >= min(firsts) + timedelta(hours=s["followup_hours"]):
+            nxt = [new_ask(jid, c, latest + 1, now) for c in remaining[: s["wave_size"]]]
+            p.add(base, "new_wave", f"no referral yet: asking {len(nxt)} more (wave {latest + 1})", wave=latest + 1, asks=nxt)
+    rank = {k: i for i, k in enumerate(ORDER)}
+    p.actions.sort(key=lambda x: rank.get(x["action"], len(ORDER)))
     counts: dict[str, int] = {}
-    for a in actions:
-        counts[a["action"]] = counts.get(a["action"], 0) + 1
-    order = {"close": 0, "done": 1, "apply_with_referral": 2, "apply_direct": 3, "send_ask": 4, "send_nudge": 5, "send_after_apply": 5,
-             "mark_asked": 6, "mark_nudged": 7, "mark_replied": 8, "draft_ask": 9, "draft_nudge": 10, "wait": 11}
-    actions.sort(key=lambda a: (order.get(a["action"], 99), a.get("days_left", 99)))
-    return {"actions": actions, "counts": counts, "settings": s}
+    for x in p.actions:
+        counts[x["action"]] = counts.get(x["action"], 0) + 1
+    return {"actions": p.actions, "counts": counts, "settings": s, "linkedin": p.left}
 
 
 def main(argv: list[str]) -> int:

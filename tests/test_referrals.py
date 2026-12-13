@@ -3,161 +3,265 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 import jobhunt_referrals as R
 from jobhunt.gates.referral import ReferralInput, ReferralSendInput, referral_gate, referral_send_gate
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "jobhunt_referrals.py"
 NOW = "2026-12-13T10:00:00Z"
 AT = "@"  # built here so the repo check does not read test addresses as real ones
-PRIYA = {"id": "c1", "name": "Priya", "company": "Acme Labs", "relation": "ex-colleague", "channel": "email", "address": "priya" + AT + "example.com"}
 JOB = {"id": "acme-ml", "company": "Acme", "role": "ML Engineer", "url": "https://acme.example.com/jobs/1"}
 
 
-def rec(**kw):
-    r = {"id": "acme-ml", "company": "Acme", "role": "ML Engineer", "url": JOB["url"], "contact": {k: PRIYA[k] for k in ("name", "channel", "address")},
-         "state": "wanted", "createdAt": "2026-12-12T10:00:00Z", "draftStatus": "none", "sent": []}
+def person(i, channel="email", **kw):
+    c = {"id": f"c{i}", "name": f"Person {i}", "company": "Acme Labs", "relation": "ex-colleague", "channel": channel,
+         "address": f"p{i}" + AT + "example.com" if channel == "email" else f"https://www.linkedin.com/in/person-{i}"}
+    c.update(kw)
+    return c
+
+
+PEOPLE = [person(i) for i in range(1, 26)]
+
+
+def job(**kw):
+    r = {"id": "acme-ml", "company": "Acme", "role": "ML Engineer", "url": JOB["url"], "state": "asking",
+         "createdAt": "2026-12-12T10:00:00Z"}
     r.update(kw)
     return r
 
 
-def plan(*refs, **kw):
-    return R.plan({"now": kw.pop("now", NOW), "referrals": list(refs), **kw})["actions"]
+def ask(i, wave=1, sent=(), channel="email", **kw):
+    a = R.new_ask("acme-ml", person(i, channel), wave, R._when("2026-12-12T10:00:00Z"))
+    a["sent"] = [{"kind": k, "at": t} for k, t in sent]
+    if any(k == "ask" for k, _ in sent):
+        a["state"] = "asked"
+    a.update(kw)
+    return a
 
 
-def test_route_asks_when_a_contact_is_saved_and_applies_otherwise():
-    out = R.route({"now": NOW, "job": JOB, "contacts": [PRIYA]})
-    assert out["route"] == "ask_referral" and out["contact"]["name"] == "Priya"
-    assert out["record"]["state"] == "wanted" and out["record"]["deadline"].startswith("2026-12-18")
+def plan(refs, asks=(), **kw):
+    return R.plan({"now": kw.pop("now", NOW), "referrals": refs, "asks": list(asks), "contacts": kw.pop("contacts", PEOPLE), **kw})
+
+
+def acts(out, name):
+    return [a for a in out["actions"] if a["action"] == name]
+
+
+def test_route_creates_the_job_and_the_first_wave_of_ten():
+    out = R.route({"now": NOW, "job": JOB, "contacts": PEOPLE})
+    assert out["route"] == "ask_referral" and len(out["asks"]) == 10
+    assert out["record"]["state"] == "wanted" and out["record"]["deadline"].startswith("2026-12-17")
+    assert {a["wave"] for a in out["asks"]} == {1} and out["asks"][0]["id"] == "acme-ml--c1"
+    assert all(a["draftStatus"] == "none" and a["sent"] == [] for a in out["asks"])
+    assert len(R.route({"now": NOW, "job": JOB, "contacts": PEOPLE, "settings": {"referralWaveSize": 4}})["asks"]) == 4
     assert R.route({"now": NOW, "job": JOB, "contacts": []})["route"] == "apply_now"
-    assert R.route({"now": NOW, "job": JOB, "contacts": [PRIYA], "settings": {"referralMode": "off"}})["route"] == "apply_now"
-    assert R.route({"now": NOW, "job": JOB, "contacts": [PRIYA], "referrals": [rec(state="asked")]})["route"] == "already_waiting"
+    assert R.route({"now": NOW, "job": JOB, "contacts": PEOPLE, "settings": {"referralMode": "off"}})["route"] == "apply_now"
+    assert R.route({"now": NOW, "job": JOB, "contacts": PEOPLE, "referrals": [job()]})["route"] == "already_waiting"
+    assert R.route({"now": NOW, "job": JOB, "contacts": PEOPLE, "referrals": [job(state="done")]})["route"] == "already_done"
 
 
 def test_route_applies_now_when_the_posting_may_close():
-    old = {**JOB, "posted_at": "2026-11-25"}
-    out = R.route({"now": NOW, "job": old, "contacts": [PRIYA]})
-    assert out["route"] == "apply_now" and out["after_apply"] is True and "closing" in out["reason"]
+    out = R.route({"now": NOW, "job": {**JOB, "posted_at": "2026-11-25"}, "contacts": PEOPLE})
+    assert out["route"] == "apply_now" and "closing" in out["reason"]
 
 
-def test_ask_is_drafted_then_sent_only_after_approval():
-    assert plan(rec())[0]["action"] == "draft_ask"
-    assert plan(rec(draftStatus="proposed"))[0]["action"] == "wait"
-    sent = plan(rec(draftStatus="approved", draftKind="ask"))[0]
-    assert sent["action"] == "send_ask" and sent["to"] == "priya" + AT + "example.com"
-    linkedin = rec(draftStatus="approved", contact={"name": "Ravi", "channel": "linkedin"})
-    assert plan(linkedin)[0]["action"] == "wait"
+def test_settings_defaults_and_limits():
+    s = R.settings_of({})
+    assert (s["wave_size"], s["followup_hours"], s["max_followups"], s["wait_hours"]) == (10, 24, 3, 96)
+    s = R.settings_of({"settings": {"referralFollowUpHours": 2, "referralMaxFollowUps": 9, "linkedinConnectsPerDay": "x"}})
+    assert s["followup_hours"] == 8 and s["max_followups"] == 5 and s["connects_per_day"] == 15
 
 
-def test_one_gentle_nudge_then_direct_apply_after_the_wait():
-    asked = rec(state="asked", askedAt="2026-12-09T10:00:00Z", draftKind="ask", draftStatus="sent")
-    a = plan(asked)[0]
-    assert a["action"] == "draft_nudge" and a["days_since_ask"] == 4
-    assert plan({**asked, "draftKind": "nudge", "draftStatus": "approved"})[0]["action"] == "send_nudge"
-    early = {**asked, "askedAt": "2026-12-12T10:00:00Z"}
-    assert plan(early)[0]["action"] == "wait"
-    late = {**asked, "askedAt": "2026-12-07T10:00:00Z"}
-    d = plan(late)[0]
-    assert d["action"] == "apply_direct" and d["state_to"] == "no_reply" and d["check_first"] is True
+def test_asks_are_drafted_then_sent_only_after_approval():
+    a1, a2 = ask(1), ask(2, draftKind="ask", draftStatus="proposed")
+    a3 = ask(3, draftKind="ask", draftStatus="approved")
+    out = plan([job(state="wanted")], [a1, a2, a3])
+    assert [x["ask_id"] for x in acts(out, "draft_ask")] == ["acme-ml--c1"]
+    assert acts(out, "send_ask")[0]["to"] == "p3" + AT + "example.com"
+    assert any(x["ask_id"] == "acme-ml--c2" for x in acts(out, "wait"))
+    other = ask(4, channel="whatsapp", draftKind="ask", draftStatus="approved")
+    assert acts(plan([job()], [other]), "wait")[0]["reason"].startswith("approved: you send")
 
 
-def test_closed_posting_is_dropped_and_open_one_applied():
-    late = rec(state="nudged", askedAt="2026-12-01T10:00:00Z")
-    assert plan(late, live={JOB["url"]: "closed"})[0]["action"] == "close"
-    a = plan(late, live={JOB["url"]: "open"})[0]
-    assert a["action"] == "apply_direct" and a["check_first"] is False
+def test_linkedin_contact_who_is_not_connected_gets_a_connection_request_first():
+    li = ask(5, channel="linkedin")
+    out = plan([job()], [li])
+    assert acts(out, "draft_connect") and not acts(out, "draft_ask")
+    out = plan([job()], [{**li, "draftKind": "connect", "draftStatus": "approved"}])
+    assert acts(out, "send_connect")[0]["to"].endswith("/in/person-5")
+    assert acts(plan([job()], [{**li, "connection": "pending"}]), "check_connection")
+    assert acts(plan([job()], [{**li, "connection": "connected"}]), "draft_ask")
 
 
-def test_user_answers_drive_the_record():
-    at = {"userReplyAt": "2026-12-13T09:00:00Z"}
-    assert plan(rec(state="asked", askedAt="2026-12-12T10:00:00Z", userAction="given", **at))[0]["action"] == "apply_with_referral"
-    assert plan(rec(state="asked", askedAt="2026-12-12T10:00:00Z", userAction="declined", **at))[0]["action"] == "apply_direct"
-    assert plan(rec(userAction="sent_myself", **at))[0]["action"] == "mark_asked"
-    assert plan(rec(userAction="submitted", **at))[0]["outcome"] == "submitted_by_contact"
-    assert plan(rec(userAction="skip", **at))[0]["state_to"] == "skipped"
-    handled = rec(userAction="skip", handledAt="2026-12-13T09:30:00Z", **at)
-    assert plan(handled)[0]["action"] == "draft_ask"
+def test_linkedin_daily_caps_hold_sends_until_the_next_run():
+    old = ask(6, channel="linkedin", connection="pending")
+    old["sent"] = [{"kind": "connect", "at": "2026-12-13T08:00:00Z"}, {"kind": "connect", "at": "2026-12-13T08:01:00Z"}]
+    ready = [ask(i, channel="linkedin", draftKind="connect", draftStatus="approved") for i in (7, 8)]
+    out = plan([job()], [old, *ready], settings={"linkedinConnectsPerDay": 3})
+    assert len(acts(out, "send_connect")) == 1 and out["linkedin"]["connects_left"] == 0
+    assert any("limit" in x["reason"] for x in acts(out, "wait"))
 
 
-def test_a_reply_from_the_contact_waits_for_the_user():
-    asked = rec(state="asked", askedAt="2026-12-12T10:00:00Z")
-    inbox = [{"threadId": "t1", "from": "Priya <priya" + AT + "example.com>", "receivedAt": "2026-12-13T08:00:00Z"}]
-    assert plan(asked, inbox=inbox)[0]["action"] == "mark_replied"
-    stranger = [{"threadId": "t2", "from": "x" + AT + "example.com", "receivedAt": "2026-12-13T08:00:00Z"}]
-    assert plan(asked, inbox=stranger)[0]["action"] == "wait"
+def test_followup_every_24_hours_at_most_three_then_direct_apply():
+    first = ("ask", "2026-12-12T09:00:00Z")
+    out = plan([job()], [ask(1, sent=[first])])
+    assert acts(out, "draft_followup")[0]["reason"].startswith("follow-up 1 of 3")
+    early = plan([job()], [ask(1, sent=[("ask", "2026-12-12T20:00:00Z")])])
+    assert not acts(early, "draft_followup") and acts(early, "wait")
+    three = [first, ("followup", "2026-12-13T09:30:00Z"), ("followup", "2026-12-14T09:30:00Z"), ("followup", "2026-12-15T09:30:00Z")]
+    assert not acts(plan([job()], [ask(1, sent=three)], now="2026-12-16T09:00:00Z"), "draft_followup")
+    done = plan([job()], [ask(1, sent=three, draftKind="followup", draftStatus="proposed")], now="2026-12-16T09:30:00Z")
+    d = acts(done, "apply_direct")[0]
+    assert d["followups_done"] is True and d["check_first"] is True
+    assert acts(done, "cancel_draft")
 
 
-def test_unsent_ask_does_not_hold_the_job_forever():
-    stale = rec(createdAt="2026-12-05T10:00:00Z", draftStatus="proposed")
-    a = plan(stale)[0]
-    assert a["action"] == "apply_direct" and "not sent" in a["reason"]
+def test_next_wave_goes_out_with_the_followups():
+    wave1 = [ask(i, sent=[("ask", "2026-12-12T09:00:00Z")]) for i in range(1, 11)]
+    out = plan([job()], wave1)
+    nw = acts(out, "new_wave")[0]
+    assert nw["wave"] == 2 and [a["contactId"] for a in nw["asks"]] == [f"c{i}" for i in range(11, 21)]
+    assert len(acts(out, "draft_followup")) == 10
+    # nobody is asked twice, and a wave waits until its own asks went out
+    queued = [ask(i, wave=2) for i in range(11, 21)]
+    out = plan([job()], wave1 + queued)
+    assert not acts(out, "new_wave") and len(acts(out, "draft_ask")) == 10
+    assert not acts(plan([job()], wave1, contacts=PEOPLE[:10]), "new_wave")
+    # a wave of LinkedIn connection requests still lets the next wave go out a day later
+    li = [ask(i, channel="linkedin", sent=[("connect", "2026-12-12T09:00:00Z")], connection="pending") for i in range(1, 11)]
+    assert acts(plan([job()], li), "new_wave")
+
+
+def test_referral_stops_everything_and_thanks_everyone():
+    t = [("ask", "2026-12-12T09:00:00Z")]
+    asks = [ask(1, sent=t, userAction="given", userReplyAt="2026-12-13T09:00:00Z"),
+            ask(2, sent=t, draftKind="followup", draftStatus="approved"),
+            ask(3, sent=t), ask(4)]
+    out = plan([job()], asks)
+    assert acts(out, "mark_given")[0]["referrer_id"] == "c1"
+    assert [x["ask_id"] for x in acts(out, "cancel_draft")] == ["acme-ml--c2"]
+    assert [x["ask_id"] for x in acts(out, "draft_thanks")] == ["acme-ml--c1"]
+    assert sorted(x["ask_id"] for x in acts(out, "draft_sorted")) == ["acme-ml--c2", "acme-ml--c3"]
+    assert not acts(out, "draft_followup") and not acts(out, "send_followup") and not acts(out, "new_wave")
+    given = job(state="given", referrerId="c1")
+    later = [ask(1, sent=t, draftKind="thanks", draftStatus="approved"), ask(3, sent=t + [("sorted", NOW)])]
+    out = plan([given], later)
+    assert acts(out, "apply_with_referral") and acts(out, "send_thanks") and not acts(out, "draft_sorted")
+
+
+def test_user_answers_and_replies():
+    t = [("ask", "2026-12-12T09:00:00Z")]
+    out = plan([job()], [ask(1, sent=t, userAction="submitted", userReplyAt=NOW)])
+    assert acts(out, "done")[0]["outcome"] == "submitted_by_contact"
+    assert acts(plan([job()], [ask(1, sent=t, userAction="declined", userReplyAt=NOW)]), "mark_declined")
+    handled = ask(1, sent=t, userAction="declined", userReplyAt="2026-12-12T11:00:00Z", handledAt="2026-12-12T12:00:00Z")
+    assert not acts(plan([job()], [handled]), "mark_declined")
+    inbox = [{"from": "Person 1 <p1" + AT + "example.com>", "receivedAt": "2026-12-12T15:00:00Z", "threadId": "t1"}]
+    assert acts(plan([job()], [ask(1, sent=t)], inbox=inbox), "mark_replied")[0]["thread_id"] == "t1"
+    out = plan([job(userAction="apply_now", userReplyAt=NOW)], [ask(1, sent=t)], live={JOB["url"]: "open"})
+    d = acts(out, "apply_direct")[0]
+    assert d["user_said"] == "apply_now" and d["check_first"] is False
+    out = plan([job(userAction="skip", userReplyAt=NOW)], [ask(1, draftKind="ask", draftStatus="proposed")])
+    assert acts(out, "close")[0]["state_to"] == "skipped" and acts(out, "cancel_draft")
+
+
+def test_everyone_declined_or_posting_closed():
+    asks = [ask(i, sent=[("ask", "2026-12-12T09:00:00Z")], state="declined") for i in (1, 2)]
+    assert acts(plan([job()], asks, contacts=PEOPLE[:2]), "apply_direct")[0]["all_declined"] is True
+    late = plan([job()], [ask(1, sent=[("ask", "2026-12-08T09:00:00Z")])], live={JOB["url"]: "closed"})
+    assert acts(late, "close")[0]["state_to"] == "closed"
+    risky = plan([job(postedAt="2026-11-20")], [ask(1, sent=[("ask", "2026-12-12T09:00:00Z")])])
+    assert acts(risky, "apply_direct")[0]["close_risk"] is True
+
+
+def test_note_after_a_direct_apply():
+    t = [("ask", "2026-12-08T09:00:00Z")]
+    done = job(state="done", outcome="applied_direct")
+    out = plan([done], [ask(1, sent=t), ask(2), ask(3, sent=t, state="declined")])
+    assert [x["ask_id"] for x in acts(out, "draft_after_apply")] == ["acme-ml--c1"]
+    assert acts(plan([done], [ask(1, sent=t, draftKind="after_apply", draftStatus="approved")]), "send_after_apply")
+    assert plan([done], [ask(1, sent=t + [("after_apply", NOW)])])["actions"] == []
 
 
 def test_gate_transitions():
-    ok = referral_gate(ReferralInput(current="wanted", new="asked", contact_name="Priya", channel="email", sent_by="gmail"))
-    assert ok.allow
-    assert not referral_gate(ReferralInput(current="wanted", new="asked", contact_name="Priya", channel="email")).allow
-    assert not referral_gate(ReferralInput(current="asked", new="nudged", contact_name="Priya", channel="email", sent_by="gmail", days_since_ask=1)).allow
-    assert not referral_gate(ReferralInput(current="nudged", new="nudged", contact_name="Priya", channel="email", sent_by="gmail", days_since_ask=4)).allow
-    assert not referral_gate(ReferralInput(current="asked", new="done", outcome="applied_direct", live_verdict="open", days_since_ask=2)).allow
-    assert referral_gate(ReferralInput(current="asked", new="done", outcome="applied_direct", live_verdict="open", days_since_ask=6)).allow
-    assert referral_gate(ReferralInput(current="asked", new="done", outcome="applied_direct", live_verdict="unclear", days_since_ask=1, close_risk=True)).allow
-    assert not referral_gate(ReferralInput(current="no_reply", new="done", outcome="applied_direct")).allow
-    assert not referral_gate(ReferralInput(current="no_reply", new="done", outcome="applied_direct", live_verdict="closed")).allow
-    assert referral_gate(ReferralInput(current="no_reply", new="closed", live_verdict="closed")).allow
-    assert not referral_gate(ReferralInput(current="asked", new="given", outcome_source="mail", mail_from="priya" + AT + "example.com",
-                                           contact_address="priya" + AT + "example.com")).allow
-    assert referral_gate(ReferralInput(current="asked", new="given", outcome_source="user", user_said="given")).allow
-    assert not referral_gate(ReferralInput(current="asked", new="skipped")).allow
+    assert referral_gate(ReferralInput(current="wanted", new="asking", asked_count=1)).allow
+    assert not referral_gate(ReferralInput(current="wanted", new="asking")).allow
+    assert not referral_gate(ReferralInput(current="asking", new="given", given_by="Person 1")).allow
+    assert referral_gate(ReferralInput(current="asking", new="given", given_by="Person 1", user_said="given")).allow
+    early = dict(current="asking", new="done", outcome="applied_direct", live_verdict="open")
+    assert not referral_gate(ReferralInput(**early)).allow
+    assert referral_gate(ReferralInput(**early, followups_done=True)).allow
+    assert referral_gate(ReferralInput(**{**early, "live_verdict": "unclear"}, close_risk=True)).allow
+    assert not referral_gate(ReferralInput(**{**early, "live_verdict": None}, followups_done=True)).allow
+    assert not referral_gate(ReferralInput(**{**early, "live_verdict": "closed"}, followups_done=True)).allow
+    assert referral_gate(ReferralInput(current="asking", new="closed", live_verdict="closed")).allow
+    assert not referral_gate(ReferralInput(current="asking", new="skipped")).allow
+    assert not referral_gate(ReferralInput(current="wanted", new="given", given_by="x", user_said="given")).allow
 
 
-def test_send_gate_only_approved_text_to_the_saved_address_once():
-    base = dict(kind="ask", channel="email", draft_status="approved", approved_body="Hi Priya, could you refer me?",
-                send_body="Hi Priya, could you refer me?", contact_address="priya" + AT + "example.com", to="priya" + AT + "example.com")
-    assert referral_send_gate(ReferralSendInput(**base)).allow
-    assert not referral_send_gate(ReferralSendInput(**{**base, "draft_status": "proposed"})).allow
-    assert not referral_send_gate(ReferralSendInput(**{**base, "to": "other" + AT + "example.com"})).allow
-    assert not referral_send_gate(ReferralSendInput(**{**base, "send_body": "Hi Priya, refer me now"})).allow
-    assert not referral_send_gate(ReferralSendInput(**{**base, "channel": "linkedin"})).allow
-    assert not referral_send_gate(ReferralSendInput(**{**base, "already_sent": ["ask"]})).allow
-    nudge = {**base, "kind": "nudge", "already_sent": ["ask"]}
-    assert not referral_send_gate(ReferralSendInput(**{**nudge, "days_since_ask": 1})).allow
-    assert referral_send_gate(ReferralSendInput(**{**nudge, "days_since_ask": 3})).allow
+MAIL = dict(kind="ask", channel="email", draft_status="approved", approved_body="Hi, could you refer me?",
+            send_body="Hi, could you refer me?", saved_address="p1" + AT + "example.com", to="p1" + AT + "example.com",
+            job_state="asking")
+
+
+def test_send_gate_email():
+    assert referral_send_gate(ReferralSendInput(**MAIL)).allow
+    for change in ({"draft_status": "proposed"}, {"to": "other" + AT + "example.com"}, {"send_body": "Hi, refer me now"},
+                   {"sent_kinds": ["ask"]}, {"cc": ["x" + AT + "example.com"]}, {"kind": "connect"}, {"job_state": "given"},
+                   {"channel": "whatsapp"}):
+        assert not referral_send_gate(ReferralSendInput(**{**MAIL, **change})).allow, change
+    fu = {**MAIL, "kind": "followup", "sent_kinds": ["ask"]}
+    assert not referral_send_gate(ReferralSendInput(**{**fu, "hours_since_last": 10})).allow
+    assert referral_send_gate(ReferralSendInput(**{**fu, "hours_since_last": 24})).allow
+    assert not referral_send_gate(ReferralSendInput(**{**fu, "hours_since_last": 24, "sent_kinds": ["ask"] + ["followup"] * 3})).allow
+    with pytest.raises(Exception):
+        ReferralSendInput(**{**fu, "followup_hours": 2})
+    thanks = {**MAIL, "kind": "thanks", "sent_kinds": ["ask"], "job_state": "given"}
+    assert not referral_send_gate(ReferralSendInput(**thanks)).allow
+    assert referral_send_gate(ReferralSendInput(**thanks, is_referrer=True)).allow
+    sorted_note = {**MAIL, "kind": "sorted", "sent_kinds": ["ask"], "job_state": "given"}
+    assert referral_send_gate(ReferralSendInput(**sorted_note)).allow
+    assert not referral_send_gate(ReferralSendInput(**{**sorted_note, "sent_kinds": []})).allow
+
+
+def test_send_gate_linkedin():
+    li = dict(kind="connect", channel="linkedin", draft_status="approved", approved_body="Hi, we worked together at Acme.",
+              send_body="Hi, we worked together at Acme.", saved_address="https://www.linkedin.com/in/person-5",
+              to="https://linkedin.com/in/person-5/", job_state="asking", connection="none")
+    assert referral_send_gate(ReferralSendInput(**li)).allow
+    for change in ({"connection": "pending"}, {"connection": "connected"}, {"to": "https://linkedin.com/in/someone-else"},
+                   {"sent_today": 15}, {"approved_body": "x" * 201, "send_body": "x" * 201}, {"kind": "ask"}):
+        assert not referral_send_gate(ReferralSendInput(**{**li, **change})).allow, change
+    assert referral_send_gate(ReferralSendInput(**{**li, "kind": "ask", "connection": "connected"})).allow
 
 
 def test_cli_and_guard():
-    r = subprocess.run([sys.executable, str(SCRIPT), "plan"], input=json.dumps({"now": NOW, "referrals": [rec()]}),
+    r = subprocess.run([sys.executable, str(SCRIPT), "plan"], input=json.dumps({"now": NOW, "referrals": [job()], "asks": [ask(1)]}),
                        capture_output=True, text=True, check=True)
     assert json.loads(r.stdout)["actions"][0]["action"] == "draft_ask"
     import guardlib
-    deny = guardlib.check_tool("mcp__x__db_write", {"docs": [{"path": "referrals/acme-ml", "data": {"draftStatus": "approved"}}]})
-    assert deny and "approves" in deny
-    assert guardlib.check_tool("mcp__x__db_write", {"docs": [{"path": "referrals/acme-ml", "data": {"state": "asked"}}]}) is None
-
-
-def test_note_after_a_direct_apply_is_sent_only_when_approved_and_once():
-    done = rec(state="done", outcome="applied_direct", draftKind="after_apply", askedAt="2026-12-05T10:00:00Z")
-    assert plan(done) == []
-    out = plan({**done, "draftStatus": "approved"})
-    assert out[0]["action"] == "send_after_apply" and out[0]["to"] == "priya" + AT + "example.com"
-    assert plan({**done, "draftStatus": "approved", "sent": ["ask", "after_apply"]}) == []
-    assert plan({**done, "draftStatus": "approved", "contact": {"name": "Ravi", "channel": "linkedin"}}) == []
+    for path in ("referrals/acme-ml", "referral_asks/acme-ml--c1"):
+        deny = guardlib.check_tool("mcp__x__db_write", {"docs": [{"path": path, "data": {"draftStatus": "approved"}}]})
+        assert deny and "approves" in deny
+        deny = guardlib.check_tool("mcp__x__db_write", {"docs": [{"path": path, "data": {"userAction": "given"}}]})
+        assert deny and "only the user" in deny
+    assert guardlib.check_tool("mcp__x__db_write", {"docs": [{"path": "referral_asks/acme-ml--c1", "data": {"state": "asked"}}]}) is None
 
 
 def test_older_panel_upgrades_with_defaults_and_no_data_written():
-    """A panel from 0.29.1 has no referrals or contacts and no referral settings: everything still works on defaults."""
-    import importlib, re
-    out = json.loads(subprocess.run([sys.executable, str(SCRIPT.with_name("jobhunt_migrate.py")), "plan", "--from", "0.29.1",
+    """A panel from 0.29.1 has no referral collections or settings: everything still works on defaults."""
+    import re
+    mig = SCRIPT.with_name("jobhunt_migrate.py")
+    out = json.loads(subprocess.run([sys.executable, str(mig), "plan", "--from", "0.29.1",
                                      "--have", "queue,inbox,memory,schedule,accounts,handoffs,runs"],
                                     capture_output=True, text=True, check=True).stdout)
     ids = [s["id"] for s in out["steps"]]
     assert "referrals" in ids and "dashboard" in ids and not any(s["needs_user"] for s in out["steps"])
-    done = json.loads(subprocess.run([sys.executable, str(SCRIPT.with_name("jobhunt_migrate.py")), "plan", "--from", out["to"],
-                                      "--have", "queue,inbox,referrals,contacts"], capture_output=True, text=True, check=True).stdout)
+    done = json.loads(subprocess.run([sys.executable, str(mig), "plan", "--from", out["to"], "--have", "queue,inbox"],
+                                     capture_output=True, text=True, check=True).stdout)
     assert "referrals" not in [s["id"] for s in done["steps"]]
-    s = R.plan({"now": NOW})["settings"]
-    assert s == {"mode": "contacts", "wait_days": 5, "nudge_days": 3, "max_posting_age_days": 21}
-    assert R.plan({"now": NOW, "referrals": None, "inbox": None})["actions"] == []
+    assert R.plan({"now": NOW})["settings"]["wave_size"] == 10
+    assert R.plan({"now": NOW, "referrals": None, "asks": None, "inbox": None, "contacts": None})["actions"] == []
     assert R.route({"now": NOW, "job": JOB, "contacts": None, "referrals": None})["route"] == "apply_now"
-    # the defaults come from the plugin, never from one user's panel
-    src = SCRIPT.read_text()
-    assert not re.search(r"@(?!example\.com)[\w.-]+\.\w+", src)
+    assert not re.search(r"@(?!example\.com)[\w.-]+\.\w+", SCRIPT.read_text())

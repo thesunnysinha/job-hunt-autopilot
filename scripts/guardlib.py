@@ -91,9 +91,9 @@ def check_tool(name: str, tool_input: dict) -> str | None:
     if DB_WRITE.search(name):
         if re.search(r"inbox/", blob) and re.search(r"draftStatus\W+approved", blob):
             return "only the user approves a draft, in the panel"
-        if re.search(r"referrals/", blob) and re.search(r"draftStatus\W+approved", blob):
+        if re.search(r"referral(s|_asks)/", blob) and re.search(r"draftStatus\W+approved", blob):
             return "only the user approves a referral message, in the panel"
-        if re.search(r"(referrals|contacts)/", blob) and re.search(r"\"(userAction|userNote|userReplyAt)\"\s*:", blob):
+        if re.search(r"(referrals|referral_asks|contacts)/", blob) and re.search(r"\"(userAction|userNote|userReplyAt)\"\s*:", blob):
             return "only the user records what a contact said or did (userAction, userNote)"
         if re.search(r"queue/", blob) and re.search(r"status\W+pending", blob):
             return "only the user adds jobs to the queue"

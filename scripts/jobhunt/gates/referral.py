@@ -1,14 +1,19 @@
 """referral gates: legal referral state changes, and sending an approved referral message.
 
-A referral record (`referrals/{id}` in the panel) moves through:
+One job that waits on a referral has a job record (`referrals/{id}`) and one record per person asked
+(`referral_asks/{id}`). People are asked in waves (default 10 at a time). Each person gets one ask, at
+most `max_followups` follow-ups (default 3, one every `followup_hours`, default 24), and, once someone
+refers the user, a thank-you (the referrer) or a short "it's sorted, thank you" note (everyone else).
 
-    wanted -> asked -> nudged -> replied -> given | declined | no_reply -> done | closed
-                                                                       skipped (user)
+Job states:
 
-`done` means the job was applied to (through the referral, directly, or the contact submitted it);
-`closed` means the posting closed or the user dropped it. Every message to a contact is the user's:
-Claude only drafts it, the user approves it in the panel, and `referral_send` lets exactly that text
-go to exactly the contact's saved address, once per kind.
+    wanted -> asking -> given -> done
+                     -> done (applied directly after the last follow-up, or the user said apply now)
+                     -> closed (the posting closed) | skipped (the user dropped the job)
+
+Every message is the user's: Claude only drafts it, the user approves it in the panel, and
+`referral_send` lets exactly that text go to exactly that person, once per kind, within the daily caps
+that keep a LinkedIn account safe.
 """
 from __future__ import annotations
 
@@ -19,21 +24,21 @@ from pydantic import Field
 
 from ..common import Decision, Strict, deny
 
-State = Literal["wanted", "asked", "nudged", "replied", "given", "declined", "no_reply", "done", "closed", "skipped"]
+JobState = Literal["wanted", "asking", "given", "done", "closed", "skipped"]
 TRANSITIONS: dict[str, set[str]] = {
-    "wanted": {"asked", "done", "closed", "skipped"},
-    "asked": {"nudged", "replied", "given", "declined", "no_reply", "done", "closed", "skipped"},
-    "nudged": {"replied", "given", "declined", "no_reply", "done", "closed", "skipped"},
-    "replied": {"given", "declined", "done", "closed", "skipped"},
+    "wanted": {"asking", "done", "closed", "skipped"},
+    "asking": {"given", "done", "closed", "skipped"},
     "given": {"done", "closed"},
-    "declined": {"done", "closed"},
-    "no_reply": {"done", "closed"},
     "done": set(),
     "closed": set(),
     "skipped": set(),
 }
-MIN_NUDGE_DAYS = 2
+Kind = Literal["connect", "ask", "followup", "thanks", "sorted", "after_apply"]
+Channel = Literal["email", "linkedin", "whatsapp", "phone", "other"]
+MIN_FOLLOWUP_HOURS = 8
+CONNECT_NOTE_MAX = 200  # LinkedIn's limit for a note on a connection request
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_LI = re.compile(r"linkedin\.com/in/([A-Za-z0-9_%-]+)", re.I)
 
 
 def _addr(s: str) -> str:
@@ -41,57 +46,39 @@ def _addr(s: str) -> str:
     return m.group(0).lower() if m else ""
 
 
+def _li(s: str) -> str:
+    m = _LI.search(s or "")
+    return m.group(1).lower().rstrip("/") if m else ""
+
+
 class ReferralInput(Strict):
-    current: State
-    new: State
-    contact_name: str = Field(default="", description="the person asked for the referral")
-    channel: Literal["email", "linkedin", "whatsapp", "phone", "other"] | None = None
-    sent_by: Literal["gmail", "user"] | None = Field(default=None, description="for asked and nudged: who sent the message; gmail only after referral_send allowed it")
-    days_since_ask: float | None = Field(default=None, ge=0)
-    nudge_days: int = Field(default=3, ge=MIN_NUDGE_DAYS)
-    wait_days: int = Field(default=5, ge=1)
-    outcome_source: Literal["user", "mail"] | None = Field(default=None, description="for given, declined, replied: the user said so in the panel, or mail came from the contact")
-    mail_from: str = Field(default="", description="sender of that mail, when outcome_source is mail")
-    contact_address: str = ""
+    current: JobState
+    new: JobState
     outcome: Literal["applied_via_referral", "applied_direct", "submitted_by_contact"] | None = Field(default=None, description="for done")
+    given_by: str = Field(default="", description="for given: the person who referred the user")
+    user_said: Literal["given", "submitted", "apply_now", "skip"] | None = Field(default=None, description="what the user pressed in the panel")
     live_verdict: Literal["open", "closed", "unclear"] | None = Field(default=None, description="closed-job check on the posting, for applied_direct and closed")
+    followups_done: bool = Field(default=False, description="every person asked has had all follow-ups and the last interval has passed")
+    all_declined: bool = Field(default=False, description="everyone asked said no and nobody is left to ask")
     close_risk: bool = Field(default=False, description="the posting is old enough that waiting longer risks it closing")
-    user_said: Literal["apply_now", "skip", "given", "declined", "submitted", "sent_myself"] | None = None
+    asked_count: int = Field(default=0, ge=0, description="for asking: people whose ask was sent")
 
 
 def referral_gate(i: ReferralInput) -> Decision:
     if i.new not in TRANSITIONS[i.current]:
         return deny(f"referral {i.current} -> {i.new} is not allowed")
     if i.new == "skipped" and i.user_said != "skip":
-        return deny("only the user skips a referral")
-    if i.new in {"asked", "nudged"}:
-        if not i.contact_name or not i.channel:
-            return deny("a referral ask needs the contact's name and channel")
-        if i.sent_by is None:
-            return deny(f"{i.new} needs who sent the message: gmail after an approved draft, or the user")
-        if i.sent_by == "user" and i.user_said != "sent_myself":
-            return deny("only the user can say they sent the message themselves")
-    if i.new == "nudged":
-        if i.days_since_ask is None or i.days_since_ask < i.nudge_days:
-            return deny(f"a follow-up to the contact waits at least {i.nudge_days} days after the ask")
-    if i.new == "no_reply":
-        if i.days_since_ask is None or i.days_since_ask < i.wait_days:
-            return deny(f"no_reply needs {i.wait_days} days since the ask")
-    if i.new in {"given", "declined", "replied"}:
-        if i.outcome_source is None:
-            return deny(f"{i.new} needs a source: the user in the panel or mail from the contact")
-        if i.outcome_source == "user" and i.new != "replied" and i.user_said != i.new:
-            return deny(f"the user has not said {i.new}")
-        if i.outcome_source == "mail":
-            if not _addr(i.mail_from) or _addr(i.mail_from) != _addr(i.contact_address):
-                return deny("that mail is not from the contact's saved address")
-            if i.new != "replied":
-                return deny("mail alone moves a referral to replied; the user confirms given or declined")
+        return deny("only the user drops a job")
+    if i.new == "asking" and i.asked_count < 1:
+        return deny("asking needs at least one ask sent")
+    if i.new == "given":
+        if i.user_said != "given" or not i.given_by.strip():
+            return deny("only the user says who referred them, in the panel")
     if i.new == "done":
         if i.outcome is None:
             return deny("done needs an outcome")
         if i.outcome == "submitted_by_contact" and i.user_said != "submitted":
-            return deny("only the user can say the contact submitted the application")
+            return deny("only the user can say a contact submitted the application")
         if i.outcome == "applied_via_referral" and i.current != "given":
             return deny("applying through the referral needs the referral to be given")
         if i.outcome == "applied_direct":
@@ -99,9 +86,8 @@ def referral_gate(i: ReferralInput) -> Decision:
                 return deny("check the posting is still open before applying directly")
             if i.live_verdict == "closed":
                 return deny("the posting is closed: move the referral to closed")
-            waited = i.days_since_ask is not None and i.days_since_ask >= i.wait_days
-            if i.current in {"asked", "nudged", "replied"} and not (waited or i.close_risk or i.user_said == "apply_now"):
-                return deny(f"still inside the {i.wait_days}-day referral wait: apply directly after it, when the posting risks closing, or when the user says so")
+            if i.current == "asking" and not (i.followups_done or i.all_declined or i.close_risk or i.user_said == "apply_now"):
+                return deny("people are still inside their follow-ups: apply directly after the last one, when the posting risks closing, or when the user says so")
     if i.new == "closed" and i.live_verdict != "closed" and i.user_said != "skip":
         return deny("closed needs the closed-job check to say closed, or the user to drop it")
     flags = ["live check unclear: applying anyway"] if i.new == "done" and i.live_verdict == "unclear" else []
@@ -109,44 +95,78 @@ def referral_gate(i: ReferralInput) -> Decision:
 
 
 class ReferralSendInput(Strict):
-    kind: Literal["ask", "nudge", "after_apply"]
-    channel: Literal["email", "linkedin", "whatsapp", "phone", "other"]
-    draft_status: Literal["none", "proposed", "approved", "rejected", "sent"]
+    kind: Kind
+    channel: Channel
+    draft_status: Literal["none", "proposed", "approved", "rejected", "sent", "cancelled"]
     approved_body: str
     send_body: str
-    contact_address: str = Field(description="the contact's address saved by the user on the contact record")
-    to: str
+    saved_address: str = Field(default="", description="the person's address saved by the user: an email address, or a linkedin.com/in/ profile link")
+    to: str = Field(description="where this send goes: the email address, or the profile link the browser is on")
     cc: list[str] = Field(default_factory=list)
-    already_sent: list[Literal["ask", "nudge", "after_apply"]] = Field(default_factory=list, description="kinds already sent to this contact for this job")
-    days_since_ask: float | None = Field(default=None, ge=0)
-    nudge_days: int = Field(default=3, ge=MIN_NUDGE_DAYS)
+    sent_kinds: list[Kind] = Field(default_factory=list, description="kinds already sent to this person for this job, one entry per send")
+    job_state: JobState
+    is_referrer: bool = Field(default=False, description="this person gave the referral")
+    hours_since_last: float | None = Field(default=None, ge=0, description="hours since the last message to this person")
+    followup_hours: int = Field(default=24, ge=MIN_FOLLOWUP_HOURS)
+    max_followups: int = Field(default=3, ge=0, le=5)
+    connection: Literal["connected", "pending", "none", "unknown"] = Field(default="unknown", description="LinkedIn only: as the profile page shows it right now")
+    sent_today: int = Field(default=0, ge=0, description="LinkedIn sends of this type (connect, or message) in the last 24 hours, across all jobs")
+    daily_cap: int = Field(default=15, ge=0)
 
 
 def referral_send_gate(i: ReferralSendInput) -> Decision:
-    if i.channel != "email":
+    if i.channel not in ("email", "linkedin"):
         return deny(f"{i.channel} messages are sent by the user; Claude only drafts them")
     if i.draft_status != "approved":
         return deny(f"draft status is {i.draft_status}: only a draft the user approved may be sent")
     if not i.approved_body.strip() or i.send_body.strip() != i.approved_body.strip():
         return deny("text differs from what the user approved: re-propose the edited draft")
-    if not _addr(i.contact_address) or _addr(i.to) != _addr(i.contact_address):
-        return deny("a referral message goes only to the contact's saved address")
-    if i.cc:
-        return deny("no cc or extra recipients on referral messages")
-    if i.kind in i.already_sent:
-        return deny(f"a {i.kind} message was already sent to this contact for this job")
-    if i.kind == "nudge":
-        if "ask" not in i.already_sent:
-            return deny("a follow-up comes after the ask")
-        if i.days_since_ask is None or i.days_since_ask < i.nudge_days:
-            return deny(f"a follow-up waits at least {i.nudge_days} days after the ask")
     if "—" in i.send_body or "–" in i.send_body:
         return deny("contains an em or en dash")
-    import sys
-    from pathlib import Path
+    if i.cc:
+        return deny("no cc or extra recipients on referral messages")
+    if i.channel == "email":
+        if i.kind == "connect":
+            return deny("a connection request is a LinkedIn step")
+        if not _addr(i.saved_address) or _addr(i.to) != _addr(i.saved_address):
+            return deny("a referral email goes only to the person's saved address")
+    else:
+        if not _li(i.saved_address) or _li(i.to) != _li(i.saved_address):
+            return deny("a LinkedIn send goes only to the person's saved profile")
+        if i.sent_today >= i.daily_cap:
+            return deny(f"daily LinkedIn limit reached ({i.daily_cap}): the rest wait for tomorrow")
+        if i.kind == "connect":
+            if i.connection in ("connected", "pending"):
+                return deny(f"already {i.connection}: no connection request")
+            if len(i.send_body.strip()) > CONNECT_NOTE_MAX:
+                return deny(f"a connection note is at most {CONNECT_NOTE_MAX} characters")
+        elif i.connection != "connected":
+            return deny("a LinkedIn message needs the person to be a connection: send the connection request first")
+    once = {"connect", "ask", "thanks", "sorted", "after_apply"}
+    if i.kind in once and i.kind in i.sent_kinds:
+        return deny(f"a {i.kind} message was already sent to this person for this job")
+    if i.kind == "followup":
+        if "ask" not in i.sent_kinds:
+            return deny("a follow-up comes after the ask")
+        if i.sent_kinds.count("followup") >= i.max_followups:
+            return deny(f"this person already had {i.max_followups} follow-ups")
+        if i.hours_since_last is None or i.hours_since_last < i.followup_hours:
+            return deny(f"a follow-up waits at least {i.followup_hours} hours after the last message")
+    if i.kind in ("ask", "followup") and i.job_state not in ("wanted", "asking"):
+        return deny(f"the job is {i.job_state}: no more asks or follow-ups")
+    if i.kind == "thanks" and not (i.is_referrer and i.job_state in ("given", "done")):
+        return deny("a thank-you goes to the person who referred the user, after the referral")
+    if i.kind == "sorted":
+        if i.is_referrer or i.job_state not in ("given", "done") or "ask" not in i.sent_kinds:
+            return deny("the sorted note goes to the other people asked, after someone referred the user")
+    if i.kind == "after_apply" and ("ask" not in i.sent_kinds or i.job_state != "done"):
+        return deny("an after-apply note goes to someone asked, after the direct apply")
+    if i.channel == "email":
+        import sys
+        from pathlib import Path
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    import guardlib
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+        import guardlib
 
-    guardlib.ledger_allow(i.send_body)
-    return Decision(allow=True, reasons=[f"approved {i.kind} to the contact's saved address"])
+        guardlib.ledger_allow(i.send_body)
+    return Decision(allow=True, reasons=[f"approved {i.kind} to {i.channel} {i.to}"])

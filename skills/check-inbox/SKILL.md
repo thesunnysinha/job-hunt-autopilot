@@ -18,7 +18,7 @@ Gmail is reached through the Gmail connector, by the `gmail-handler` agent. Mail
 4. Write `inbox/{threadId}` with `db_write`: `from`, `fromName`, `subject`, `category`, `needsYou` (true for real replies, false otherwise), `company`, `role`, `receivedAt`, `excerpt` (at most 500 characters, no codes, no passwords), `gmailLink`, `draft`, `draftStatus` (`proposed` or `none`), `handled: false`. Rejections and confirmations update the matching `applications` doc (`rejected`, or `confirmedBy: "email"`) through the `transition` gate.
 5. If an email states an interview or call time, fill `schedule`: `start` (ISO with offset), `tz`, `mode`, `link` (https only), `location`. Use only what the email says. If no time is stated, leave `schedule` out. Optionally compare with Google Calendar free time and say so in `draftNote`.
 
-A reply from a saved `contacts` address about an open referral is a real reply (`recruiter_message` is wrong; use category `referral_reply`, `needsYou: true`) and carries `referralId`. Draft nothing for it: the user tells the hunt in the panel whether the contact referred them (see `referrals`).
+A reply from the address of someone asked for an open referral (`referral_asks`) is a real reply (`recruiter_message` is wrong; use category `referral_reply`, `needsYou: true`) and carries `referralId` and `askId`. Draft nothing for it: the user tells the hunt in the panel whether that person referred them (see `referrals`).
 
 ## 1b. Opportunities and apply links
 

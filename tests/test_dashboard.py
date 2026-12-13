@@ -269,24 +269,24 @@ def test_insights_section_wired():
 def test_referrals_view_renders_with_sample_and_empty_data(tmp_path):
     js = re.search(r"<script>(.*)</script>", HTML, re.S).group(1)
     pick = lambda name: re.search(rf"^function {name}\(.*?(?=^function |\Z)", js, re.S | re.M).group(0)
-    consts = "\n".join(re.search(rf"^const {n}=[^\n]*", js, re.M).group(0) for n in ("REF_OPEN", "CHANNELS"))
-    sample = re.search(r"S\.referrals=\[[^\n]*?S\.contacts=\[[^\n]*?\];", js).group(0)
+    consts = "\n".join(re.search(rf"^const {n}=[^\n]*", js, re.M).group(0) for n in ("REF_OPEN", "CHANNELS", "KIND_LABEL"))
+    sample = re.search(r"S\.referrals=\[[^\n]*?S\.asks=\[[^\n]*?S\.contacts=\[[^\n]*?\];", js).group(0)
     harness = """
 const text=n=>n==null?"":n.nodeType===3?n.data:(n.kids||[]).map(text).join(" ");
 global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},set className(v){this.attrs.class=v},
   addEventListener(){},setAttribute(k,v){this.attrs[k]=v},append(c){this.kids.push(c)}}),
   createTextNode:s=>({nodeType:3,data:s})};
-const S={referrals:[],contacts:[],selRef:null,profile:{}};
+const S={referrals:[],asks:[],contacts:[],selRef:null,profile:{}};
 const chip=s=>({nodeType:3,data:"["+s+"]"}),link=(u,t)=>({nodeType:3,data:t}),fmt=t=>String(t).slice(0,10);
 const safeUrl=u=>/^https:\\/\\//.test(u||"")?u:null,save=()=>Promise.resolve(true),del=()=>{},toast=()=>{},render=()=>{},uid=p=>p+"1",confirmDel=()=>true;
-""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "daysLeft", "referralsView", "refDrawer")) + """
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "referralsView", "refDrawer")) + """
 const all=()=>referralsView().map(text).join(" ");
 let out=all();
-for(const need of ["People who can refer you","No contacts yet","No referrals yet","5 days"])
+for(const need of ["People who can refer you","No contacts yet","No referrals yet","up to 10","Every 24 hours","at most 3"])
   if(!out.includes(need))throw new Error("empty: missing "+need);
 """ + sample + """
 S.selRef="r2";out=all();
-for(const need of ["Sample Contact","Acme","[asked]","[wanted]","[proposed]","Approve","send it yourself on linkedin","They referred me","Skip this job"])
+for(const need of ["Sample Contact","Acme","[asking]","[wanted]","[proposed]","2 to check","1 of 1 asked","Approve all 2 drafts","connection request","not connected yet","send it yourself on whatsapp","They referred me","Skip this job"])
   if(!out.includes(need))throw new Error("sample: missing "+need);
 S.profile.referralMode="off";if(!all().includes("Referrals are off"))throw new Error("off note missing");
 console.log("ok");
@@ -299,6 +299,7 @@ console.log("ok");
 
 def test_referrals_section_wired():
     for n in ('["referrals","Referrals"]', 'listen(db,"referrals","referrals")', 'listen(db,"contacts","contacts")',
-              "referrals:referralsView", '"referralMode"', '"referralWaitDays"', '"referralNudgeDays"',
+              "referrals:referralsView", '"referralMode"', '"referralWaveSize"', '"referralFollowUpHours"', '"referralMaxFollowUps"',
+              'listen(db,"referral_asks","asks")', '"linkedinConnectsPerDay"',
               '"referralMaxPostingAgeDays"', "refTodo()", "userAction:ua"):
         assert n in HTML, n
