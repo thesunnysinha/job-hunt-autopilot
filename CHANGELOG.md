@@ -4,6 +4,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-13
+
 ### Added
 
 - Old blocked and failed rows are put away (status "put away (old)") after 7 days with no change, or as soon as the posting closes; a job waiting on your answer, or filled for you to submit, is kept 14 days. The link stays on every row.
