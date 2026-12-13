@@ -242,3 +242,23 @@ def test_saved_company_site_platform_in_other_case_is_one_lane():
     p = plan(PlanInput(platforms=[Platform(name="linkedin"), Platform(name="company site")], company_site_hunt=False,
                        queue=[_q("q1", "https://jobs.lever.co/acme/1", 10)]))
     assert [x for x in p.lanes if x.lower() == "company site"] == ["company site"] and p.queue_lanes == {"company site": ["q1"]}
+
+
+def test_queue_look_alike_and_backslash_hosts_do_not_reach_a_platform_lane():
+    plats = [Platform(name="linkedin", hosts=["linkedin.com"]), Platform(name="naukri")]
+    p = plan(PlanInput(platforms=plats, company_site_hunt=False,
+                       queue=[_q("q1", "https://linkedin.com.example.net/jobs/view/1", 10), _q("q2", "https://naukri.example.org/1", 11),
+                              _q("q3", "https://example.net\\.linkedin.com/jobs/view/1", 12)]))
+    assert p.queue_lanes == {"Company site": ["q1", "q2"]}
+    assert [(m.id, m.reason) for m in p.queue_unrouted] == [("q3", "not_a_link")]
+
+
+def test_queue_short_link_and_board_name_route_to_the_saved_platform():
+    p = plan(PlanInput(platforms=[Platform(name="LinkedIn", hosts=["www.linkedin.com/jobs"]), Platform(name="Glassdoor", hosts=["x.invalid"])],
+                       queue=[_q("q1", "https://lnkd.in/gXyz", 10), _q("q2", "https://www.glassdoor.co.in/job/2", 11)]))
+    assert p.queue_lanes == {"LinkedIn": ["q1"], "Glassdoor": ["q2"]}
+
+
+def test_queue_doc_without_url_does_not_break_the_plan():
+    p = plan(PlanInput(platforms=[Platform(name="linkedin")], queue=[{"id": "q1", "url": None}, {"id": "q2"}]))
+    assert [(m.id, m.reason) for m in p.queue_unrouted] == [("q1", "not_a_link"), ("q2", "not_a_link")]

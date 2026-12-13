@@ -416,3 +416,12 @@ def test_runcheck_queue_on_a_failed_run_warns_not_fails():
     code, out = _check(json.dumps(s))
     sev = {f["id"]: f["severity"] for f in out["findings"]}
     assert sev.get("queue_first") == "warn" and sev.get("queue_closed") == "warn"
+
+
+def test_runcheck_queue_link_left_for_time_is_not_a_user_action():
+    s = json.loads(_snap())
+    rid = s["run"]["id"]
+    s["queue"] = [{"id": "q1", "url": "https://jobs.lever.co/acme/1", "status": "pending", "addedAt": "2026-12-12T10:00:00Z", "lastRunId": rid,
+                   "result": "Time ran out before this link", "waitReason": "time_budget"}]
+    code, out = _check(json.dumps(s))
+    assert code == 0 and not any("queued link" in a for a in out["user_actions"]), out

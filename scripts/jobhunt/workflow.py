@@ -137,7 +137,10 @@ JOB_BOARDS = {
     "instahyre.com": "Instahyre", "hirist.tech": "Hirist", "hirist.com": "Hirist", "iimjobs.com": "iimjobs",
     "wellfound.com": "Wellfound", "angel.co": "Wellfound", "cutshort.io": "Cutshort", "ziprecruiter.com": "ZipRecruiter",
     "dice.com": "Dice", "shine.com": "Shine", "timesjobs.com": "TimesJobs", "apna.co": "apna", "internshala.com": "Internshala",
+    "lnkd.in": "LinkedIn",
 }
+_HOST_CHARS = re.compile(r"^[a-z0-9.-]+$")
+_SECOND_LEVEL = {"co", "com", "org", "net", "ac", "gov", "edu"}
 
 
 class Platform(Strict):
@@ -153,7 +156,7 @@ class QueueItem(Strict):
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
 
     id: str
-    url: str
+    url: str | None = None
     addedAt: datetime | None = None
 
 
@@ -206,9 +209,11 @@ def _host(url: str) -> str:
         h = parts.hostname or ""
     except ValueError:
         return ""
-    if "@" in parts.netloc or not h:
+    if "@" in parts.netloc or "\\" in parts.netloc or not h:
         return ""
     h = h.rstrip(".")
+    if not _HOST_CHARS.match(h):
+        return ""
     return h[4:] if h.startswith("www.") else h
 
 
@@ -219,16 +224,31 @@ def _board(host: str) -> str | None:
     return None
 
 
+def _site_label(host: str) -> str:
+    """The label a site is registered under: naukri for www.naukri.com, glassdoor for glassdoor.co.in.
+    A look-alike such as linkedin.com.example.net gives example, never linkedin."""
+    labels = host.split(".")
+    if len(labels) >= 3 and labels[-2] in _SECOND_LEVEL and len(labels[-1]) == 2:
+        return labels[-3]
+    return labels[-2] if len(labels) >= 2 else ""
+
+
+def _name_key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (name or "").lower())
+
+
 def _owner(host: str, platforms: list[Platform]) -> Platform | None:
-    """The saved platform a link's host belongs to: its hosts first, then its name as one label of the host."""
+    """The saved platform a link's host belongs to: its hosts first; a platform saved without hosts by its name
+    as the site's registered label, or as the board the host belongs to."""
     for p in platforms:
         for h in p.hosts:
             h = _host(h if "://" in h else "https://" + h)
             if h and (host == h or host.endswith("." + h)):
                 return p
+    label, board = _site_label(host), _name_key(_board(host) or "")
     for p in platforms:
-        key = re.sub(r"[^a-z0-9]", "", p.name.lower())
-        if key and key in host.split("."):
+        key = _name_key(p.name)
+        if key and (key == board or (not p.hosts and key == label)):
             return p
     return None
 
@@ -237,24 +257,24 @@ def _route_queue(i: PlanInput, lanes: list[str]) -> tuple[dict[str, list[QueueIt
     routed: dict[str, list[QueueItem]] = {}
     misses: list[QueueMiss] = []
     for q in i.queue:
-        host = _host(q.url)
+        host = _host(q.url or "")
         if not host:
-            misses.append(QueueMiss(id=q.id, url=q.url, reason="not_a_link"))
+            misses.append(QueueMiss(id=q.id, url=q.url or "", reason="not_a_link"))
             continue
         owner = _owner(host, i.platforms)
         if owner is None:
             off = _owner(host, i.other_platforms)
             board = _board(host)
             if off is not None:
-                misses.append(QueueMiss(id=q.id, url=q.url, reason="disabled", platform=off.name))
+                misses.append(QueueMiss(id=q.id, url=q.url or "", reason="disabled", platform=off.name))
             elif board is not None:
-                misses.append(QueueMiss(id=q.id, url=q.url, reason="board_not_saved", platform=board))
+                misses.append(QueueMiss(id=q.id, url=q.url or "", reason="board_not_saved", platform=board))
             else:
                 routed.setdefault(COMPANY_SITE_LANE, []).append(q)
         elif owner.name in lanes:
             routed.setdefault(owner.name, []).append(q)
         else:
-            misses.append(QueueMiss(id=q.id, url=q.url, reason="signed_out", platform=owner.name))
+            misses.append(QueueMiss(id=q.id, url=q.url or "", reason="signed_out", platform=owner.name))
     far = datetime.max.replace(tzinfo=timezone.utc)
     for items in routed.values():
         items.sort(key=lambda q: _utc(q.addedAt) if q.addedAt else far)

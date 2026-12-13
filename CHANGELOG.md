@@ -13,7 +13,9 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 - A Company site lane started only for your queued links takes only those links: it no longer applies to every job the crawler found when quick apply only is on or the company-site hunt is off (`company_site_discover`).
 - Links are read by their real host. A link with user info (`user@host`) is treated as not a job link, so a look-alike such as a link that shows a trusted site before the @ cannot skip the link check.
 - In the background workflow, lanes holding your queued links start before discovery and take only those links, so slow discovery can no longer use up the run before your links are applied.
-- A lane that stops early (signed out, time budget used, stopped) writes a reason on each queue link it did not reach.
+- A lane that stops early (signed out, time budget used, stopped) writes a reason on each queue link it did not reach. Links left for time or a stopped lane are not listed as waiting on you, since the next run takes them by itself.
+- Look-alike links (a platform name inside someone else's domain, or a backslash in the host) never reach a platform lane, LinkedIn short links go to the LinkedIn lane, and a queue doc with no link no longer stops the plan.
+- A lane whose queue pass finds the site signed out is not started a second time in the same run, and the run record keeps one row per platform.
 
 ## [0.42.1] - 2026-12-13
 

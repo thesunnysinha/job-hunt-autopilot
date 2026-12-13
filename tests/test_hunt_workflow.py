@@ -47,7 +47,7 @@ def test_script_parses_and_runs_with_fake_agents(tmp_path):
         "globalThis.args = { trigger: 'scheduled' };\n"
         "globalThis.agent = async (prompt, opts) => {\n"
         "  calls.push(opts.label);\n"
-        "  if (opts.label === 'pre-work') return { stop: false, runId: 'r1', discover: true, explore: ['web_crawler'],\n"
+        "  if (opts.label === 'pre-work') return { stop: false, runId: 'r1', discover: true, explore: ['web_crawler'], companySiteDiscover: true,\n"
         "    waves: [['LinkedIn', 'Naukri'], ['Company site']],\n"
         "    lanes: [{ platform: 'LinkedIn', input: {} }, { platform: 'Naukri', input: {} }, { platform: 'Company site', input: {} }] };\n"
         "  if (opts.label === 'triage') return { companySite: [{ link: 'https://jobs.example.com/1' }], byPlatform: {} };\n"
@@ -65,7 +65,7 @@ def test_script_parses_and_runs_with_fake_agents(tmp_path):
     assert res["calls"] == ["pre-work", "job-crawler", "triage", "LinkedIn", "Naukri", "Company site", "record and report"]
 
 
-def _run_with(tmp_path, prework):
+def _run_with(tmp_path, prework, lane_results=None):
     body = source().replace("export const meta", "const meta", 1)
     harness = tmp_path / "q.mjs"
     harness.write_text(
@@ -77,7 +77,9 @@ def _run_with(tmp_path, prework):
         "  const m = prompt.match(/Input \\(JSON\\): (\\{.*\\})$/m); if (m) inputs[opts.label] = JSON.parse(m[1]);\n"
         f"  if (opts.label === 'pre-work') return {json.dumps(prework)};\n"
         "  if (opts.label === 'triage') return { companySite: [{ link: 'https://jobs.example.com/1' }], byPlatform: { Naukri: [{ link: 'n' }] } };\n"
-        "  if (opts.label === 'record and report') return 'report';\n"
+        "  if (opts.label === 'record and report') { inputs.record = prompt; return 'report'; }\n"
+        f"  const fixed = {json.dumps(lane_results or {})};\n"
+        "  if (opts.label in fixed) return fixed[opts.label];\n"
         "  return { ok: true };\n"
         "};\n"
         "const run = async () => {\n" + body + "\n};\n"
@@ -110,3 +112,15 @@ def test_company_site_lane_for_queue_only_gets_no_discovered_jobs(tmp_path):
     assert "Company site queue" in res["calls"] and "Company site" not in res["calls"]
     res = _run_with(tmp_path, {**BASE, "discover": False, "queueLanes": ["Company site"]})
     assert res["inputs"]["Company site"]["discoveredJobs"] == [] and "queueDone" not in res["inputs"]["Company site"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_lane_signed_out_in_queue_pass_is_not_started_again_and_record_gets_one_row(tmp_path):
+    body = dict(BASE, queueLanes=["Naukri"], companySiteDiscover=True)
+    res = _run_with(tmp_path, body, {"Naukri queue": {"status": "login_needed"}})
+    assert res["calls"].count("Naukri queue") == 1 and "Naukri" not in res["calls"]
+    res = _run_with(tmp_path, body, {"Naukri queue": {"status": "done", "n": 1}, "Naukri": {"status": "done", "n": 2}})
+    assert res["calls"].count("Naukri") == 1
+    rows = json.loads(re.search(r"Lane results \(JSON\): (\[.*\])", res["inputs"]["record"]).group(1))
+    assert [r["platform"] for r in rows].count("Naukri") == 1
+    assert [r for r in rows if r["platform"] == "Naukri"][0]["queuePass"] == {"status": "done", "n": 1}

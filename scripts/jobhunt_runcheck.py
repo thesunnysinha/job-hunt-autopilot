@@ -186,8 +186,10 @@ def check(s: dict) -> dict:
         if stuck_q:
             out.append(_f("queue_closed", "warn", f"{len(stuck_q)} queued link(s) are still in progress after the run ended, for example {stuck_q[0].get('url') or stuck_q[0].get('id')}.", "claude",
                           "Run jobhunt_workflow.py recover at the start of the next run; it puts them back to pending."))
-        if waiting:
-            actions.append(f"{len(waiting)} queued link(s) are waiting on you: " + "; ".join(str(q.get("result"))[:60] for q in waiting[:4]))
+        # time_budget and lane_stopped links are taken by the next run on its own; only the rest need the user
+        yours = [q for q in waiting if q.get("waitReason") not in ("time_budget", "lane_stopped")]
+        if yours:
+            actions.append(f"{len(yours)} queued link(s) are waiting on you: " + "; ".join(str(q.get("result"))[:60] for q in yours[:4]))
     subs = [a for a in s.get("applications") or [] if a.get("status") == "to_submit"]
     if subs:
         actions.append(f"Submit {len(subs)} LinkedIn application(s) that are filled and saved: open each from Your turn and press Submit.")

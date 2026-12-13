@@ -29,7 +29,7 @@ function asAgent(name, task, data) {
 const anyObject = { type: 'object' }
 const planSchema = {
   type: 'object',
-  required: ['stop', 'runId', 'waves', 'lanes', 'discover'],
+  required: ['stop', 'runId', 'waves', 'lanes', 'discover', 'companySiteDiscover'],
   properties: {
     stop: { type: 'boolean' },
     stopReason: { type: 'string' },
@@ -69,8 +69,8 @@ const runLane = (platform, extra, flags, label) => agent(
   { label, stallMs: 3600000 },
 ).then(r => ({ platform, result: r }))
 
-// Queue first: lanes holding the user's own links start before discovery and take only those links,
-// so a run that discovery slows down or stops early has still applied them.
+// Queue first: lanes holding the user's own links start before discovery and take only those links
+// (and their mail leads), so a run that discovery slows down or stops early has still applied them.
 const queueLanes = plan.discover ? (plan.queueLanes || []).filter(p => laneOf[p]) : []
 const earlyResults = []
 const queuePass = (async () => {
@@ -118,25 +118,30 @@ if (plan.discover) {
 
 await queuePass
 phase('Apply')
-const results = [...earlyResults]
-const doneEarly = new Set(earlyResults.map(r => r.platform))
+const early = Object.fromEntries(earlyResults.map(r => [r.platform, r.result]))
+// A lane whose queue pass stopped (no result) or found the site signed out is not started again this run.
+const stoppedEarly = p => p in early && (!early[p] || early[p].status === 'login_needed' || early[p].status === 'failed')
+const results = []
 for (const wave of plan.waves || []) {
-  const runs = wave.filter(p => laneOf[p]).map(platform => {
+  const runs = wave.filter(p => laneOf[p] && !stoppedEarly(p)).map(platform => {
     const extra = isCompanySite(platform)
-      ? (plan.companySiteDiscover ? discovered.companySite || [] : [])
+      ? (plan.companySiteDiscover !== false ? discovered.companySite || [] : [])
       : (discovered.byPlatform || {})[platform] || []
-    if (doneEarly.has(platform) && !extra.length && isCompanySite(platform)) return null
-    return runLane(platform, extra, doneEarly.has(platform) ? { queueDone: true } : {}, platform)
+    if (platform in early && isCompanySite(platform) && !extra.length) return null
+    return runLane(platform, extra, platform in early ? { queueDone: true } : {}, platform)
   }).filter(Boolean)
   results.push(...(await Promise.all(runs)))
 }
+// One row per platform for the record: a lane that ran a queue pass first carries it as queuePass.
+const merged = Object.keys(early).filter(p => !results.some(r => r.platform === p)).map(p => ({ platform: p, result: early[p] }))
+for (const r of results) merged.push(r.platform in early ? { ...r, queuePass: early[r.platform] } : r)
 
 phase('Record')
 const report = await agent([
   RULES,
-  'You are the orchestrator for the post-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do step 6 and 6b of "Parallel lanes" and steps 7 and 8 of "Every run" with the lane results below: drive-organizer once, sheet-tracker once, sign-up codes through gmail-handler, the runs doc (mode from the lanes\' real start and finish times, runner "workflow", companySites from the discovery counts), and lessons through the memory gate. A lane whose result is null stopped or failed: record it as failed with "lane stopped" and do not rerun it. Then do step 6c (untaken queue links get result and lastRunId).',
+  'You are the orchestrator for the post-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do step 6 and 6b of "Parallel lanes" and steps 7 and 8 of "Every run" with the lane results below: drive-organizer once, sheet-tracker once, sign-up codes through gmail-handler, the runs doc (mode from the lanes\' real start and finish times, runner "workflow", companySites from the discovery counts), and lessons through the memory gate. A lane whose result is null stopped or failed: record it as failed with "lane stopped" and do not rerun it. A result with queuePass is one platform that ran twice (its queue links first, then the rest): record one lanes row with both added together, startedAt from queuePass and finishedAt from the result. Then do step 6c (untaken queue links get result, waitReason and lastRunId).',
   `runId: ${plan.runId}`,
-  `Lane results (JSON): ${JSON.stringify(results)}`,
+  `Lane results (JSON): ${JSON.stringify(merged)}`,
   `Discovery counts (JSON): ${JSON.stringify({ searched: discovered.searched || 0, found: discovered.found || 0, review: discovered.review || 0 })}`,
   `Notes from pre-work (JSON): ${JSON.stringify(plan.notes || [])}`,
   'Then run the reporter agent and return its report text exactly, in the order the run-pipeline skill gives for the final report.',
