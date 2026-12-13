@@ -67,12 +67,12 @@ def label_has(label: str, *words: str) -> bool:
 # Wording that says how to answer, not what about: "(in years)", "in total", "based on your resume",
 # "please answer in whole numbers". Taken out before looking for a skill.
 _NOISE = re.compile(r"\((?:in\s+)?(?:years?|yrs?|months?)\.?\)|\b(?:in|on)\s+(?:whole\s+)?(?:years?|yrs?|months?|numbers?|figures?|total)\b\.?|"
-                    r"\bbased\s+on\s+(?:your\s+)?(?:resume|cv|profile|experience)\b|"
+                    r"\bbased\s+on\s+(?:your\s+|the\s+)?(?:resume|cv|profile|experience)\b|\b(?:in|as)\s+(?:a\s+)?decimals?\b|"
                     r"\b(?:please\s+)?(?:answer|enter|reply|respond)\s+(?:in|with|as)\s+(?:a\s+)?(?:whole\s+numbers?|numbers?|digits?|numeric|decimals?)\b\s*[:.]?",
                     re.I)
 # Words that leave a years question about the whole career. Every word of TOTAL_EXPERIENCE_TERMS is one, so
-# a question built only from them asks for the total; any other word ("Kubernetes", "relevant", "with
-# Python", "as a Data Scientist") narrows it, and then the total is not an answer.
+# a question built only from them asks for the total. A named skill ("Kubernetes", "with Python") narrows it,
+# and then the total is not an answer; role or "relevant" wording names no skill and keeps the old rule.
 _GENERIC = {w for t in TOTAL_EXPERIENCE_TERMS for w in t.split()} | {
     "how", "many", "much", "number", "no", "of", "year", "yrs", "yr", "exp", "experience", "do", "does", "you", "your",
     "have", "has", "what", "is", "are", "the", "a", "an", "total", "overall", "full", "time", "full-time", "it", "software",
@@ -114,8 +114,9 @@ def skill_from_years_question(label: str) -> str | None:
     m = _SKILL_BEFORE.search(strip_noise(label))
     if not m:
         return None
-    words = [w for w in m.group(1).split() if w.lower() not in _LEAD]
-    if not words or all(w.lower().rstrip(".") in _GENERIC for w in words):
+    # "years of total Python experience" names Python: framing words around the skill are dropped.
+    words = [w for w in m.group(1).split() if w.lower() not in _LEAD and w.lower().rstrip(".") not in _GENERIC]
+    if not words:
         return None
     return " ".join(words)
 

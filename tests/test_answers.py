@@ -283,14 +283,33 @@ def test_the_skill_named_before_experience_wins():
 
 
 def test_a_total_refused_for_a_skill_question_becomes_one_pending_answer():
+    prof = {**PROFILE, "facts": {}}
+    def refusal(q):
+        d = g.answer_gate(g.AnswerInput(profile=prof, proposal={"question": q, "kind": "years", "topic": "total_exp", "value": 3.6, "source": "stated"}))
+        assert not d.allow
+        return {"question": q, "reason": d.reasons[0]}
     out = A.gaps({"answers": [], "now": "2026-12-13T00:00:00Z", "jobs": [
-        {"key": "j1", "denied": [{"question": "How many years of Kubernetes experience?",
-                                  "reason": "the question asks for years in one skill or area, not total experience: the total is not an answer to it"}]},
-        {"key": "j2", "denied": [{"question": "Years of experience in the software industry",
-                                  "reason": "the question asks for years in one skill or area, not total experience: the total is not an answer to it"}]}]})
+        {"key": "j1", "denied": [refusal("How many years of Kubernetes experience?")]},
+        {"key": "j2", "denied": [refusal("How many years of experience do you have working with Kafka?")]}]})
     ids = {w["id"]: w["doc"] for w in out["writes"]}
-    assert ids["years-kubernetes"]["kind"] == "years" and list(ids) == ["years-kubernetes"]
-    assert out["waiting"] == {"j1": ["years-kubernetes"]}
+    assert ids["years-kubernetes"]["kind"] == "years" and ids["years-kafka"]["skill"] == "kafka"
+    assert out["waiting"] == {"j1": ["years-kubernetes"], "j2": ["years-kafka"]}
+
+
+def test_matcher_and_gate_agree_on_which_questions_name_a_skill():
+    prof = {**PROFILE, "facts": {}}
+    for q in ["How many years of experience do you have working with Python?", "In Java, how many years of experience do you have?",
+              "Years of experience in Python: ", "How many years of total Python experience do you have?",
+              "Based on the resume, how many years of experience do you have?", "Total years of experience (enter value in decimals)",
+              "Years of relevant experience?", "Total Experience (in years)"]:
+        out = run([{"label": q}])
+        r = out["results"][0]
+        if r["proposal"] and r["proposal"].get("topic") == "total_exp":
+            assert gate(r, out).allow, q
+        else:
+            assert r["category"] == "skill_years", (q, r)
+    r = run([{"label": "How many years of total Python experience do you have?"}])["results"][0]
+    assert r["skill"] == "python" and r["proposal"]["value"] == 3.6
 
 
 def test_dotted_and_framed_total_wordings_are_total_questions():

@@ -42,7 +42,7 @@ import json
 import re
 import sys
 
-from jobhunt.questions import is_total_experience_question, skill_from_years_question, strip_noise
+from jobhunt.questions import is_total_experience_question, named_skill, skill_from_years_question, strip_noise
 
 THRESHOLD = 0.6
 SWAP_FLOOR = 0.75  # when each wording has a word the other lacks, they must share this much to count as one question
@@ -121,6 +121,8 @@ def years_skill(label: str) -> str | None:
         sm = SKILL_IN.search(strip_noise(label))
         named = sm.group(1) if sm and canon_skill(sm.group(1)) not in ("total", "overall", "industry", "software", "it", "software industry",
                                                                           "it industry") else None
+    # Last, the same rule the answer gate uses to refuse the total, so the two always agree.
+    named = named or named_skill(label)
     return canon_skill(named) if named else None
 
 
@@ -492,6 +494,9 @@ def gaps(d: dict) -> dict:
                 sk = canon_skill(g["skill"]) if g.get("skill") else years_skill(q)
                 if sk:
                     want(key, "years-" + _slug(sk, 40), {"question": f"Years of experience with {sk}", "kind": "years", "skill": sk}, q)
+                elif q:  # never drop a refusal: the job would wait on nothing and never be retried
+                    hit = saved_answer(q, bank, include_pending=True)
+                    want(key, hit[0]["id"] if hit else _slug(q), {"question": q, "kind": "years"}, q)
             elif "no stated years" in reason and g.get("skill"):
                 sk = canon_skill(g["skill"])
                 want(key, "years-" + _slug(sk, 40), {"question": f"Years of experience with {sk}", "kind": "years", "skill": sk}, str(g.get("question", "")))
