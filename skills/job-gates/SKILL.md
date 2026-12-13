@@ -21,6 +21,8 @@ Run with: `echo '<json>' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.p
 | `lint` | after humanizing any text | `text` |
 | `drivepath` | before creating Drive folders or files | `root`, `company`, `role`, `candidate` |
 | `transition` | before writing an application status to the panel | `current`, `new`, `reason` |
+| `referral` | before moving a `referrals` record to a new state (see `referrals`) | `current`, `new`, `contact_name`, `channel`, `sent_by`, `days_since_ask`, `nudge_days`, `wait_days`, `outcome_source`, `mail_from`, `contact_address`, `outcome`, `live_verdict`, `close_risk`, `user_said` |
+| `referral_send` | before sending an approved referral email | `kind`, `channel`, `draft_status`, `approved_body`, `send_body`, `contact_address`, `to`, `cc`, `already_sent`, `days_since_ask`, `nudge_days` |
 
 ## Building the inputs
 

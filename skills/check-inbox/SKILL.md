@@ -11,12 +11,14 @@ Gmail is reached through the Gmail connector, by the `gmail-handler` agent. Mail
 
 1. Read `inboxLookbackDays` from `profile/main` (default 7). Search with `search_threads`, for example `newer_than:7d (interview OR application OR recruiter OR assessment OR "next steps" OR offer OR schedule) -category:promotions -category:social`. Also search the senders and companies from `applications`.
 2. Skip threads already in the panel `inbox` collection (doc id = thread id) unless a newer message arrived.
-3. For each new thread use `get_thread`. Classify: `interview_invite`, `assessment`, `opportunity`, `recruiter_message`, `offer`, `rejection`, `followup_needed`, `application_confirmation`, `job_alert`, `other`. Verification codes and sign-in links are not inbox items: use `handoff-to-user`.
+3. For each new thread use `get_thread`. Classify: `interview_invite`, `assessment`, `opportunity`, `recruiter_message`, `offer`, `rejection`, `followup_needed`, `referral_reply`, `application_confirmation`, `job_alert`, `other`. Verification codes and sign-in links are not inbox items: use `handoff-to-user`.
    - `application_confirmation`: an automatic "we received your application" or "thanks for applying" mail from an ATS, job board or no-reply sender, with nothing to answer. Use it on the matching application as confirmation evidence.
    - `job_alert`: an automatic list of suggested jobs. Its matching roles still become leads (step 1b), but the mail itself needs nothing.
-   - A real reply is mail a person sent about the user's application or candidacy: `interview_invite`, `assessment`, `opportunity`, `recruiter_message`, `offer`, `followup_needed`. Only these get `needsYou: true`. A mail that looks automatic but asks the user something specific (a form, a slot, a question) is `recruiter_message`, not a confirmation.
+   - A real reply is mail a person sent about the user's application or candidacy: `interview_invite`, `assessment`, `opportunity`, `recruiter_message`, `offer`, `followup_needed`, `referral_reply`. Only these get `needsYou: true`. A mail that looks automatic but asks the user something specific (a form, a slot, a question) is `recruiter_message`, not a confirmation.
 4. Write `inbox/{threadId}` with `db_write`: `from`, `fromName`, `subject`, `category`, `needsYou` (true for real replies, false otherwise), `company`, `role`, `receivedAt`, `excerpt` (at most 500 characters, no codes, no passwords), `gmailLink`, `draft`, `draftStatus` (`proposed` or `none`), `handled: false`. Rejections and confirmations update the matching `applications` doc (`rejected`, or `confirmedBy: "email"`) through the `transition` gate.
 5. If an email states an interview or call time, fill `schedule`: `start` (ISO with offset), `tz`, `mode`, `link` (https only), `location`. Use only what the email says. If no time is stated, leave `schedule` out. Optionally compare with Google Calendar free time and say so in `draftNote`.
+
+A reply from a saved `contacts` address about an open referral is a real reply (`recruiter_message` is wrong; use category `referral_reply`, `needsYou: true`) and carries `referralId`. Draft nothing for it: the user tells the hunt in the panel whether the contact referred them (see `referrals`).
 
 ## 1b. Opportunities and apply links
 

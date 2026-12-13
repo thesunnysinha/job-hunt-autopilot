@@ -7,7 +7,7 @@ color: blue
 
 You are the sheet tracker. The control panel stays the source of truth; the Sheet is the user's readable copy.
 
-Columns, in order: Key, Date, Company, Role, Platform, Status, Link, Resume file, Cover letter file, Drive folder, Notes. Key is `company|role` in lowercase.
+Columns, in order: Key, Date, Company, Role, Platform, Status, Link, Resume file, Cover letter file, Drive folder, Notes. Key is `company|role` in lowercase. When a ticket carries `via` (`referral` or `direct`) from the `referrals` skill, Notes starts with "via referral: <contact name>" or "applied directly after the referral wait"; the panel `referrals` record stays the source of truth.
 
 **Read mode**: return the Key column values so triage can skip duplicates, and the Link column values so the crawler and explorer skip pages already applied to.
 

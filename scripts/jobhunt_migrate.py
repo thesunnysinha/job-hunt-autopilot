@@ -34,6 +34,7 @@ MIGRATIONS = [
     ("0.27.0", "catch_up", "Hourly catch-up check makes up a scheduled run that stopped or was missed (setup-schedule creates it); new catchUpMissedRuns setting", "", False, ""),
     ("0.27.0", "answer_gaps", "Unanswered screening questions are saved for the user and their answers reused; new noticeOptionRule setting left unset for the user", "", False, ""),
     ("0.29.0", "fit_score", "Jobs get a 1 to 5 fit score with a confidence line and reposts are caught by listing id; new minFitScore setting, off by default", "", False, ""),
+    ("0.30.0", "referrals", "New Referrals section: ask a saved contact first, one gentle follow-up, then apply directly after referralWaitDays (default 5) once the posting is checked open; referrals and contacts collections, on by default, nothing sent without approval (panel republish, scheduled prompt refresh)", "", False, ""),
     ("0.29.0", "follow_ups", "A follow-up is drafted for your approval after followUpDays (default 7) with no reply; nothing is sent without approval (scheduled prompt refresh)", "", False, ""),
     ("0.29.0", "insights", "New Insights section: per-site scorecard and where replies come from (panel republish)", "", False, ""),
     ("0.29.0", "time_budget", "Each application gets applyMinutesPerJob (default 15) and applyActionsPerJob (default 150) before it is left and retried next run", "", False, ""),

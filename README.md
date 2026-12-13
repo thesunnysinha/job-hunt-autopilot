@@ -44,6 +44,7 @@ The [latest release](https://github.com/thesunnysinha/job-hunt-autopilot/release
 - **setup-drive-tracker**: creates a Drive folder and a Google Sheet tracker; saves tailored resumes and cover letters under Company/Role.
 - Job matching: each job gets a 1 to 5 fit score with a confidence line, and reposts of openings you already applied to are caught by listing id.
 - Follow-ups: after 7 days with no reply, a short follow-up is drafted in the recruiter's thread for you to approve in the panel Inbox. Nothing is sent without your approval.
+- Referrals: save the people who can refer you, and a job at their company gets a short referral ask drafted for your approval first. One gentle follow-up after 3 days; with no referral in 5 days, the hunt checks the job is still open and applies directly. A posting older than 21 days is applied to at once. Nothing is sent without your approval.
 - Time budget: one application gets 15 minutes and 150 browser actions by default, so a stuck form cannot use up a run. It is left before the submit and tried again next run.
 - **job-gates**: Pydantic-typed checks for fit, answers, safety and status changes. Fails closed, with tests.
 - **browser-fallback**: switches to Playwright or Chrome DevTools MCP when the main browser cannot upload, open tabs or explain a failing form. Never used to bypass CAPTCHAs or blocks.

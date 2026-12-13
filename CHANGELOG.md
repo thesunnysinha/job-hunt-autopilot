@@ -4,6 +4,16 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-13
+
+### Added
+
+- Referrals. Save the people who can refer you in the panel's new Referrals section. When a job comes up at one of their companies, the hunt drafts a short referral ask for you to approve instead of applying straight away. After `referralNudgeDays` (default 3) it drafts one gentle follow-up. If no referral comes within `referralWaitDays` (default 5), it checks the posting is still open and applies directly, and can draft a short note telling your contact you applied. A posting older than `referralMaxPostingAgeDays` (default 21) is applied to at once so it does not close while you wait. Turn it off with `referralMode: off`.
+- Referral state lives in the panel database (`referrals` and `contacts`); the tracker sheet only mirrors it in Notes. Every move goes through the new `referral` gate, and approved email asks go out only through the new `referral_send` gate: the exact approved text, to the contact's saved address, once per kind, no cc. LinkedIn, WhatsApp and other channels are drafts you send yourself, then tell the hunt with "I sent the message myself".
+- Panel buttons to tell the hunt what happened: they referred me (with an optional referral link), they submitted my application, they can't refer, apply now, skip this job. A reply from your contact is shown, but only you mark a referral given or declined.
+- The guard stops Claude from approving a referral draft or writing what a contact said or did.
+- Existing panels pick this up on the next run with no setup: the upgrade republishes the panel and the defaults apply until you change them.
+
 ## [0.29.1] - 2026-12-13
 
 ### Fixed

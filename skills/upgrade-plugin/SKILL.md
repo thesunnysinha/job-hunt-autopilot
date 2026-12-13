@@ -10,7 +10,7 @@ The user's data lives in the panel database and `job-hunt-config.md`, not in the
 ## Steps
 
 1. Find the panel: read the slug from `job-hunt-config.md`. If there is none, there is nothing to upgrade: run `setup-dashboard` and `setup-job-profile` instead.
-2. Read `meta/main` (`pluginVersion`, `upgradedAt`) and list which collections exist (`queue`, `inbox`, `memory`, `schedule`, `accounts`, `handoffs`, `runs`). Missing `meta/main` means an older install: use `none`.
+2. Read `meta/main` (`pluginVersion`, `upgradedAt`) and list which collections exist (`queue`, `inbox`, `memory`, `schedule`, `accounts`, `handoffs`, `runs`, `referrals`, `contacts`). Missing `meta/main` means an older install: use `none`.
 3. Run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_migrate.py plan --from <pluginVersion or none> --have <comma list>`.
 4. Do each step silently, in order. They are all additive:
    - `dashboard`: `get_artifact`, then publish `skills/setup-dashboard/references/dashboard.html` as `index.html` to the same slug with that `base_version`. Re-declare capabilities if the page needs new ones. The link and the data stay.
