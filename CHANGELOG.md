@@ -4,6 +4,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-13
+
 ### Added
 - `run-checker` agent and `check-run` skill: the last step of every run checks it independently (run length and status, a lane with times for every enabled platform, sync freshness, mail read, approved replies sent, applied jobs verified, tracker rows, crawler ran, parallel or sequential matches real lane times, scheduled task alive) and records pass, warn or fail on the run. A failed check turns a `done` run into `needs_attention`.
 - `scripts/jobhunt_runcheck.py`: the check rules, standard library only, exit 3 on fail.
