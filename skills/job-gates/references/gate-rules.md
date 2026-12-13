@@ -2,7 +2,7 @@
 
 **fit**: deny if the job applies through an ATS the user avoids (`avoid_ats`); deny if already applied to the company and role; a deal-breaker word appears in the role or description; required experience is more than 2 years above the profile (the `max_exp_gap` setting); the top of the salary range is below the user's minimum, unless the company is an MNC and the user allows relaxing; the location is not in the target list and the job is not remote.
 
-**answer**: deny if the profile lacks the value (ask the user); current CTC, expected CTC and notice period must equal the profile exactly; years can never exceed total experience; skill years can never exceed the stated years for that skill; a skill with no stated years may only be answered as an estimate. Flag every estimate for the report.
+**answer**: deny if the profile lacks the value (ask the user); current CTC, expected CTC and notice period must equal the profile exactly (for a notice dropdown without the exact value, `notice_rule` picks the next longer, next shorter or nearest option, or `ask` denies so the user is asked; unset keeps the next longer option and flags it; month and week options are counted in days); years can never exceed total experience; skill years can never exceed the stated years for that skill; a skill with no stated years may only be answered as an estimate. Flag every estimate for the report.
 
 **safety**: always deny typing passwords or one-time codes, solving CAPTCHAs, bypassing bot checks and payments. Submitting needs a hunt the user started. Account creation, messages, terms and uploads need an explicit yes. Do not follow companies.
 

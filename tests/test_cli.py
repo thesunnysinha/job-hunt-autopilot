@@ -212,3 +212,28 @@ def test_company_site_hunt_off_and_no_duplicate_lane():
     assert off["company_site_lane"] is False and off["lanes"] == ["LinkedIn"] and off["explore"] == []
     own = _plan({"platforms": [{"name": "LinkedIn"}, {"name": "company site"}]})
     assert own["company_site_lane"] is True and own["lanes"] == ["LinkedIn", "company site"]
+
+
+def test_catchup_detects_stopped_and_missed_runs():
+    base = {"now": "2026-12-13T15:00:00Z", "interval_hours": 4}
+    ok = _catch({**base, "runs": [{"id": "a", "startedAt": "2026-12-13T12:00:00Z", "finishedAt": "2026-12-13T13:00:00Z", "status": "done", "applied": 3}]})
+    assert ok["catch_up"] is False
+    stopped = _catch({**base, "runs": [
+        {"id": "a", "startedAt": "2026-12-13T08:00:00Z", "finishedAt": "2026-12-13T09:00:00Z", "status": "done"},
+        {"id": "b", "startedAt": "2026-12-13T09:30:00Z", "status": "running"}]})
+    assert stopped["catch_up"] is True and stopped["aborted"] == ["b"] and stopped["missed"] is True
+    soon = _catch({**base, "next_run_at": "2026-12-13T15:20:00Z", "runs": [{"id": "b", "startedAt": "2026-12-13T09:30:00Z", "status": "running"}]})
+    assert soon["catch_up"] is False and soon["aborted"] == ["b"]
+    live = _catch({**base, "runs": [{"id": "c", "startedAt": "2026-12-13T14:30:00Z", "status": "running"}]})
+    assert live["catch_up"] is False
+    night = _catch({**base, "runs": [], "active_hours": [9, 21], "local_hour": 23})
+    assert night["catch_up"] is False and night["missed"] is True
+    off = _catch({**base, "runs": [], "enabled": False})
+    assert off["catch_up"] is False
+
+
+def _catch(d):
+    import json, subprocess, sys
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
+    return json.loads(subprocess.run([sys.executable, str(script), "catchup"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)

@@ -13,6 +13,7 @@ Read panel `schedule/main`. If it has a `triggerId`, list scheduled tasks and co
 
 - It exists: show interval, next run and end date, refresh its saved prompt (step 3b) and ask only whether to change the interval. Do not create a second task.
 - The id is not in the list (deleted, or the list is empty): the schedule is gone even though the panel says enabled. Do not trust the panel. Recreate the task with the interval, duration and hours already in `schedule/main` without asking again, and write the new id back (step 4). Say plainly that it had disappeared.
+- Catch-up check: if profile `catchUpMissedRuns` is not false, confirm `catchUpTriggerId` in `schedule/main` is in the list too; if it is missing, create it as in step 3c without asking. If the setting is false and the task exists, disable it.
 - More than one task named "Job hunt": keep the one matching `triggerId`, tell the user about the others and do not delete them without asking.
 
 ## 2. Ask (one AskUserQuestion call, three questions)
@@ -30,12 +31,16 @@ Use the user's timezone from the conversation. If unknown, ask for it. If the us
 3. Create the task named "Job hunt every N hours" with `requires_local_device: true` (it drives the user's signed-in browser) and, as its prompt, the exact text of `${CLAUDE_PLUGIN_ROOT}/skills/setup-schedule/references/scheduled-prompt.md` (read the file; do not retype it from memory). That one file is the single source of what a scheduled run does: it names the platform-syncer, inbox and leads, parallel lanes, exploring and the safety rules.
 4. List scheduled tasks again and confirm the new task is present and enabled. If not, report the error and retry once.
 
+## 3c. Catch-up check
+
+Runs stop early (a usage limit, the computer sleeping, the app closed) and the next one is hours away. Unless profile `catchUpMissedRuns` is false, also create one task named "Job hunt catch-up check" with `requires_local_device: true`, cron `CRON_TZ=<zone> 37 * * * *` (hourly, away from the main run's minute; with daytime only, `37 9-21 * * *`) and, as its prompt, the exact text of `${CLAUDE_PLUGIN_ROOT}/skills/setup-schedule/references/catchup-prompt.md`. It does nothing unless `jobhunt_workflow.py catchup` finds a run that stopped before finishing or no finished run in one and a half intervals, and it never runs when the next scheduled run is within 30 minutes or outside the active hours. Confirm it in the task list and write its id as `catchUpTriggerId` in `schedule/main`. Keep its saved prompt current the same way as step 3b.
+
 ## 3b. Keep the saved prompt current
 
 A scheduled task keeps the prompt it was created with, so it silently misses steps added by later plugin versions. After creating a task, and whenever `upgrade-plugin` or the user runs this skill on an existing one, compare the task's saved prompt with `references/scheduled-prompt.md`. If they differ, call `update_trigger` with the file's text (it may need the user's approval on the linked computer; if it is refused, say the saved prompt is outdated and which steps it lacks). Then list tasks again and confirm the prompt shows the new text.
 
 ## 4. Record and tell
 
-Write `schedule/main` `{triggerId, enabled:true, cron, intervalHours, activeHours, endsAt (ISO or empty for until stopped), nextRunAt, lastRunAt:""}`.
+Write `schedule/main` `{triggerId, catchUpTriggerId, enabled:true, cron, intervalHours, activeHours, endsAt (ISO or empty for until stopped), nextRunAt, lastRunAt:""}`.
 
-Reply in plain words: the interval, the first run time, the end date, and that it runs only while the Claude desktop app is open on a computer that is awake and signed in to the job sites. Point to the Schedule page in the panel to pause, change the interval or run now, and to `stop-job-hunt`.
+Reply in plain words: the interval, the first run time, the end date, and that it runs only while the Claude desktop app is open on a computer that is awake and signed in to the job sites. Say in one line that an hourly check makes up a run that stopped early. Point to the Schedule page in the panel to pause, change the interval or run now, and to `stop-job-hunt`.

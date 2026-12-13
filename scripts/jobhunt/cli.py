@@ -40,15 +40,18 @@ def workflow_main(argv: list[str]) -> int:
         return 2
     from pydantic import ValidationError
 
-    from .workflow import Evidence, PlanInput, Ticket, advance, plan
+    from .workflow import CatchUpInput, Evidence, PlanInput, Ticket, advance, catch_up, plan
 
-    if len(argv) != 2 or argv[1] not in ("advance", "plan"):
-        print("usage: jobhunt_workflow.py advance|plan < input.json", file=sys.stderr)
+    if len(argv) != 2 or argv[1] not in ("advance", "plan", "catchup"):
+        print("usage: jobhunt_workflow.py advance|plan|catchup < input.json", file=sys.stderr)
         return 2
     try:
         data = json.load(sys.stdin)
         if argv[1] == "plan":
             print(plan(PlanInput(**data)).model_dump_json())
+            return 0
+        if argv[1] == "catchup":
+            print(catch_up(CatchUpInput(**data)).model_dump_json())
             return 0
         res = advance(Ticket(**data["ticket"]), Evidence(**data["evidence"]))
     except (ValidationError, KeyError, json.JSONDecodeError) as exc:

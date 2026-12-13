@@ -50,7 +50,7 @@ def answer_gate(i: AnswerInput) -> Decision:
     if a.topic == "notice":
         if p.notice_days is None:
             return deny("notice period is unknown: ask the user")
-        return _match(a, float(p.notice_days), "notice period", flags)
+        return _match(a, float(p.notice_days), "notice period", flags, rule=p.notice_rule, days=True)
     if a.kind == "years" and a.options and a.topic == "total_exp":
         return _match(a, p.total_exp, "total experience", flags)
     if a.kind == "choice" and a.options and str(a.value).strip() not in a.options:
@@ -86,46 +86,76 @@ _RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:-|to)\s*(\d+(?:\.\d+)?)")
 _ONE = re.compile(r"\d+(?:\.\d+)?")
 
 
-def _span(option: str) -> tuple[float, float] | None:
-    """'21 - 24 LPA' -> (21, 24); '60 Days' -> (60, 60); 'Immediate' -> (0, 0); 'More than 150' -> (150, inf)."""
+def _unit(o: str) -> float:
+    """Days per unit for a notice option: '2 Months' is 60 days, '3 weeks' is 21."""
+    if "month" in o:
+        return 30.0
+    if "week" in o:
+        return 7.0
+    return 1.0
+
+
+def _span(option: str, days: bool = False) -> tuple[float, float] | None:
+    """'21 - 24 LPA' -> (21, 24); '60 Days' -> (60, 60); 'Immediate' -> (0, 0); 'More than 150' -> (150, inf).
+
+    With days=True, month and week options are converted to days ('1 Month' -> (30, 30))."""
     o = option.lower()
     if "immediate" in o:
         return (0.0, 0.0)
+    f = _unit(o) if days else 1.0
     m = _RANGE.search(o)
     if m:
-        return (float(m.group(1)), float(m.group(2)))
+        return (float(m.group(1)) * f, float(m.group(2)) * f)
     n = _ONE.search(o)
     if not n:
         return None
-    x = float(n.group())
-    if "less than" in o or "below" in o or "under" in o:
+    x = float(n.group()) * f
+    if "less than" in o or "below" in o or "under" in o or "or less" in o:
         return (0.0, x)
-    if "more than" in o or "above" in o or "+" in o:
+    if "more than" in o or "above" in o or "+" in o or "or more" in o:
         return (x, math.inf)
     return (x, x)
 
 
-def _pick(options: list[str], expected: float) -> tuple[str, bool] | None:
-    """The option that contains the stated value; else the smallest option above it (never understate)."""
-    spans = [(o, _span(o)) for o in options]
+def _pick(options: list[str], expected: float, rule: str | None = None, days: bool = False) -> tuple[str, bool, str] | None:
+    """The option that contains the stated value; otherwise follow the rule.
+
+    rule None or 'longer': the smallest option above (never understate); 'shorter': the largest option below;
+    'nearest': the closest option, the longer one on a tie; 'ask': no pick."""
+    spans = [(o, _span(o, days)) for o in options]
     spans = [(o, sp) for o, sp in spans if sp is not None]
     inside = [o for o, (lo, hi) in spans if lo <= expected <= hi]
     if inside:
-        return inside[0], True
+        return inside[0], True, "exact"
     above = sorted(((lo, o) for o, (lo, hi) in spans if lo >= expected))
-    return (above[0][1], False) if above else None
+    below = sorted(((hi, o) for o, (lo, hi) in spans if hi <= expected), reverse=True)
+    if rule == "ask":
+        return None
+    if rule == "shorter":
+        return (below[0][1], False, "the next option down") if below else None
+    if rule == "nearest":
+        cands = [(lo - expected, 0, o) for lo, o in above[:1]] + [(expected - hi, 1, o) for hi, o in below[:1]]
+        if not cands:
+            return None
+        _, side, o = min(cands)
+        return o, False, "the nearest option"
+    return (above[0][1], False, "the next option up") if above else None
 
 
-def _match(a: AnswerProposal, expected: float, label: str, flags: list[str]) -> Decision:
+def _match(a: AnswerProposal, expected: float, label: str, flags: list[str], rule: str | None = None, days: bool = False) -> Decision:
     if a.options:
-        best = _pick(a.options, expected)
+        best = _pick(a.options, expected, rule, days)
         if best is None:
+            if rule == "ask":
+                return deny(f"{label} {expected} is not offered and the rule says ask: ask the user and save the answer")
             return deny(f"no option fits {label} {expected}: ask the user")
-        choice, exact = best
+        choice, exact, how = best
         if str(a.value).strip() != choice:
             return deny(f"{label} {expected} must be answered as '{choice}'")
         if not exact:
-            flags = flags + [f"{label} {expected} not offered; chose the next option up, '{choice}'"]
+            flags = flags + [f"{label} {expected} not offered; chose {how}, '{choice}'"]
+            if days and rule is None:
+                flags.append("no notice option rule set: the panel setting noticeOptionRule decides this")
         return Decision(allow=True, reasons=[f"option matches profile {label}"], flags=flags)
     n = _num(a.value)
     if n is None or abs(n - expected) > 1e-9:

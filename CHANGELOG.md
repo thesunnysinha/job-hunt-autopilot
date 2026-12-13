@@ -4,6 +4,21 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-13
+
+### Added
+
+- Recruiter questions: new `answer-recruiter-questions` skill. Each platform lane first clears pending recruiter questions and questionnaires on existing applications (Cutshort, Naukri, and any platform that has them), answering only from the profile and saved answers through `answer-preparer` and the answer gate, submitting through the safety gate, and leaving anything else as a pending answer or a hand-off. Runs record `questionnaires: {found, answered, waitingOnYou}`. New setting `answerRecruiterQuestions`, on by default.
+- Reply sorting: the inbox now tells real recruiter replies apart from automatic mail with new categories `application_confirmation` and `job_alert` and a `needsYou` flag. The panel Inbox, `gmail-handler`, `reporter` and the run report list real replies first; confirmations, rejections and alerts become one count line.
+- Chrome when signed out: a platform signed out in the run's browser is rechecked in a new tab of the user's own Chrome (Claude in Chrome) when it is connected, and the lane carries on there if the user is signed in. `login_needed` is reported only when it is signed out in both. New setting `useChromeWhenSignedOut`, on by default.
+- Catch-up runs: `jobhunt_workflow.py catchup` finds a scheduled run that stopped before finishing (for example at a usage limit) or a missed run, and `setup-schedule` creates an hourly "Job hunt catch-up check" task that makes it up at the next chance, never close to the next scheduled run or outside active hours. Stopped runs are marked `aborted`. `stop-job-hunt` stops both tasks. New setting `catchUpMissedRuns`, on by default.
+- Answer gaps: new `record-answers` skill. Questions nothing could answer are saved once as pending answers (listed first in the panel Answers tab and in the report), and the user's answers, from the panel or chat, are reused on every later run.
+- Notice period option rule: new setting `noticeOptionRule` (`longer`, `shorter`, `nearest`, `ask`) decides which dropdown option to pick when the form lacks the exact notice period. It is left unset for the user to choose; while unset the gate keeps the next longer option and flags it.
+
+### Fixed
+
+- The answer gate read month and week notice options as days ("1 Month" counted as 1 day). Options are now converted to days, and "or less" and "or more" options are understood.
+
 ## [0.26.0] - 2026-12-13
 
 ### Added

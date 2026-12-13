@@ -1,0 +1,30 @@
+---
+name: record-answers
+description: Saves new screening facts so the same question is answered next time. Writes questions the hunt could not answer as pending answers for the user, and saves what the user tells you as stated answers. Use when an answer gate denies for a missing fact, when a form or recruiter asks something new, or when the user says "remember this answer", "my answer is", or replies to a question the hunt asked.
+---
+
+# Answer gaps
+
+Forms keep asking the same things. A question the profile cannot answer is asked once, and the user's answer is kept for every later run.
+
+## When the hunt hits a gap
+
+1. A question the `answer` gate denies for a missing fact, or that `answer-preparer` returns as `unanswered`, becomes one `answers/{id}` doc: `question` (the form's wording, short), `answer: ""`, `pending: true`, `source: "stated"`, `kind` (`years`, `money`, `notice`, `choice`, `text`), `options` when the form showed choices, `askedAt`, and `jobs` (the `company|role` keys that asked it). Id: a slug of the question so the same question is one doc.
+2. Before writing, search existing `answers` for the same or a near-identical question. If one is pending, add the job key to its `jobs`; if one is answered, use it and do not ask again.
+3. The job is left as `blocked` with "needs your answer: <question>" (via `report-blocker`) and is retried on the next run once the answer exists.
+4. The run report lists pending questions once each, with how many jobs wait on it. The panel Answers tab shows them first as "Waiting for your answer".
+
+## When the user answers
+
+The user may answer in the panel (the Answers tab sets `pending: false`) or in chat.
+
+1. In chat, save exactly what the user said: set `answer` to their words or value, `pending: false`, `source: "stated"`, `updated`. For a number (years, CTC, notice days) save the number. Never widen it: "45 days notice" is not "can join in 30".
+2. If the answer is a profile field (`noticeDays`, CTC fields, `totalExp`, locations), tell the user which field it matches and update `profile/main` only if they say so.
+3. Read the doc back after writing. Say in one line what was saved.
+4. Jobs waiting on that answer go back to the next run: set their applications `blocked` reason to "answer saved, retry" so `report-blocker` picks them up.
+
+## Rules
+
+- Never write an answer the user did not give. An estimate stays `source: "estimate"` and is flagged.
+- Never save passwords, codes, ID numbers or bank details as answers.
+- Notice period dropdowns without the exact value follow profile `noticeOptionRule` (`longer`, `shorter`, `nearest`, `ask`), which only the user sets. While it is `unset`, the gate keeps the next longer option and the report says the rule is not set.

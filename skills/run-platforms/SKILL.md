@@ -36,7 +36,8 @@ Never invent queue items, and never write `pending` yourself. Only the user adds
 
 1. Open `searchUrl` with `{keywords}` and `{location}` filled from the profile (one pass per keyword and location). If `searchUrl` is empty, open the site's job search page and search by hand.
 2. Detect a login wall (login form, "Sign in" gate, redirect to a login URL, 401). If found:
-   - set `loginStatus` to `login_required`, `lastChecked` to now, `lastError` to a short reason
+   - first follow "Signed out in the run's browser" in `browser-fallback`: with `useChromeWhenSignedOut` not false and Claude in Chrome connected, open a new tab of your own there; if the user is signed in, continue this platform in that tab and skip the rest of this step
+   - otherwise set `loginStatus` to `login_required`, `lastChecked` to now, `lastError` to a short reason
    - do not try passwords, do not create accounts, skip to the next platform
 3. If a step fails because of a tool limit (upload, popup, silent form failure), follow `browser-fallback` before giving up. If an unexpected error repeats three times (page will not load, site blocks the browser, buttons missing), set `loginStatus` to `failed` with the error text and move on.
 4. If the page works, set `loginStatus` to `ok` and update `lastChecked`.

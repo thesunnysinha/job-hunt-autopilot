@@ -15,6 +15,10 @@ class Profile(Strict):
     ctc_expected: float | None = Field(default=None, ge=0)
     ctc_min: float | None = Field(default=None, ge=0)
     notice_days: int | None = Field(default=None, ge=0, le=365)
+    notice_rule: Literal["longer", "shorter", "nearest", "ask"] | None = Field(
+        default=None,
+        description="profile noticeOptionRule: which option to pick when a form does not offer the exact notice period; unset keeps the next longer option and flags it",
+    )
     locations: list[str] = Field(default_factory=list)
     deal_breakers: list[str] = Field(default_factory=list)
     mnc_relax: bool = False

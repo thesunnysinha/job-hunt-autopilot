@@ -48,3 +48,28 @@ def test_stated_text_needs_a_fact():
     assert not g.answer_gate(g.AnswerInput(profile=P, proposal=prop)).allow
     pf = {**P, "facts": {"linkedin": "x"}}
     assert g.answer_gate(g.AnswerInput(profile=pf, proposal={**prop, "fact_key": "linkedin"})).allow
+
+
+MONTHS = ["15 days or less", "1 Month", "2 Months", "3 Months"]
+
+
+def rule(r, value, options):
+    prof = {**P, "notice_rule": r} if r else P
+    prop = dict(question="q", kind="notice", topic="notice", value=value, source="stated", options=options)
+    return g.answer_gate(g.AnswerInput(profile=prof, proposal=prop))
+
+
+def test_notice_months_count_as_days_and_unset_rule_keeps_longer():
+    r = rule(None, "2 Months", MONTHS)
+    assert r.allow and any("noticeOptionRule" in f for f in r.flags)
+    assert not rule(None, "1 Month", MONTHS).allow
+
+
+def test_notice_rule_shorter_nearest_and_ask():
+    assert rule("shorter", "1 Month", MONTHS).allow and not rule("shorter", "2 Months", MONTHS).allow
+    assert rule("nearest", "2 Months", MONTHS).allow  # 45 days: 15 below, 15 above, tie goes longer
+    assert rule("nearest", "30 Days", ["Immediate", "30 Days", "90 Days"]).allow
+    r = rule("ask", "2 Months", MONTHS)
+    assert not r.allow and "ask" in r.reasons[0]
+    assert rule("ask", "45 days", ["30 days", "45 days"]).allow
+    assert rule("shorter", "15 Days", ["Immediate", "15 Days"]).allow

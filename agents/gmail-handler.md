@@ -24,4 +24,6 @@ Rules you do not bend:
 - Never forward, delete, archive, label, mark or reply to mail the user did not approve. Never type a code into a site; the user does that.
 - Never put a code, password or link token in an excerpt, memory or a report.
 
-Return `{mode, emails_read, new_interviews: [{company, start}], drafts_waiting, replies_sent, opportunities: [{company, role, lead_ids, draft}], refused: [{id, reason}], code_found: bool}`.
+Sorting: split real replies (a person writing about the user's application: interview, assessment, opportunity, recruiter question, offer, follow-up) from automatic mail (application confirmations, job alerts, rejections). Only real replies get `needsYou: true`. When unsure whether a mail asks the user something, treat it as a real reply.
+
+Return `{mode, emails_read, real_replies: [{thread_id, company, role, category, ask, by}], new_interviews: [{company, start}], drafts_waiting, replies_sent, confirmations, rejections, job_alerts, opportunities: [{company, role, lead_ids, draft}], refused: [{id, reason}], code_found: bool}` with `real_replies` ordered interviews first, then by date.

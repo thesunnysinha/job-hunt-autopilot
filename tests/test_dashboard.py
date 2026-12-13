@@ -192,3 +192,44 @@ def test_company_site_hunt_wired():
     prompt = (root / "skills/setup-schedule/references/scheduled-prompt.md").read_text()
     assert "company-site hunt on every run" in prompt and "companySiteHunt" in prompt
     assert "Company sites (every run)" in (root / "skills/run-platforms/SKILL.md").read_text()
+
+
+def test_five_extras_wired():
+    root = Path(__file__).resolve().parent.parent
+    read = lambda p: (root / p).read_text()
+    html = read("skills/setup-dashboard/references/dashboard.html")
+    for n in ('["answerRecruiterQuestions"', '["useChromeWhenSignedOut"', '["catchUpMissedRuns"', '["noticeOptionRule"',
+              "application_confirmation", "needsYou", "Waiting for your answer"):
+        assert n in html, n
+    # the select's first option is written on save, so it must be the neutral "unset"
+    assert '"unset","longer","shorter","nearest","ask"' in html
+    # recruiter questions
+    rq = read("skills/answer-recruiter-questions/SKILL.md")
+    for n in ("Cutshort", "Naukri", "answer-preparer", "submit_application", "record-answers", "answerRecruiterQuestions"):
+        assert n in rq, n
+    assert "answer-recruiter-questions" in read("agents/platform-runner.md")
+    # reply sorting
+    inbox = read("skills/check-inbox/SKILL.md")
+    for n in ("application_confirmation", "job_alert", "needsYou", "Real replies first"):
+        assert n in inbox, n
+    assert "real_replies" in read("agents/gmail-handler.md")
+    assert "real recruiter replies" in read("agents/reporter.md")
+    # Chrome when signed out
+    fb = read("skills/browser-fallback/SKILL.md")
+    for n in ("## Signed out in the run's browser", "useChromeWhenSignedOut", "tabs_create_mcp", "never solve a CAPTCHA"):
+        assert n in fb, n
+    for p in ("agents/platform-runner.md", "agents/platform-syncer.md", "skills/run-platforms/SKILL.md", "skills/run-pipeline/SKILL.md"):
+        assert "Signed out in the run's browser" in read(p), p
+    # catch-up
+    sched = read("skills/setup-schedule/SKILL.md")
+    for n in ("## 3c. Catch-up check", "catchup-prompt.md", "catchUpTriggerId", "catchUpMissedRuns"):
+        assert n in sched, n
+    assert "jobhunt_workflow.py catchup" in read("skills/setup-schedule/references/catchup-prompt.md")
+    assert "catch-up check" in read("skills/stop-job-hunt/SKILL.md")
+    assert "aborted" in read("skills/run-pipeline/SKILL.md")
+    # answer gaps
+    ra = read("skills/record-answers/SKILL.md")
+    for n in ("pending: true", "pending: false", "noticeOptionRule", "Never write an answer the user did not give"):
+        assert n in ra, n
+    assert "record-answers" in read("agents/answer-preparer.md")
+    assert "notice_rule" in read("skills/job-gates/SKILL.md")

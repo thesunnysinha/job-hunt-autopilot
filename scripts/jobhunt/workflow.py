@@ -6,9 +6,10 @@ skipped. The CLI lives in cli.py.
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from .common import Strict
 
@@ -196,3 +197,67 @@ def plan(i: PlanInput) -> Plan:
         notes.append(f"time budget {i.budget_minutes} min: {apply_m} applying, {explore_m} exploring; stop starting new jobs when a share is used")
     return Plan(serial_browser_lane=browser, explore=explore, apply_minutes=apply_m, explore_minutes=explore_m, parallel_lane=other, skipped=skipped, notes=notes, lanes=lanes,
                 max_parallel=i.max_parallel, waves=waves, company_site_lane=company_lane)
+
+
+class RunRecord(Strict):
+    """One panel runs doc; other fields of the doc are ignored."""
+
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    id: str
+    startedAt: datetime
+    finishedAt: datetime | None = None
+    status: str = "running"
+    trigger: str | None = Field(None, description="scheduled, manual or catch_up")
+
+
+class CatchUpInput(Strict):
+    now: datetime
+    interval_hours: float = Field(..., gt=0, le=168, description="schedule interval; 24 for once a day")
+    runs: list[RunRecord] = Field(default_factory=list, description="recent runs docs, any order")
+    next_run_at: datetime | None = Field(None, description="next scheduled start, if known")
+    budget_minutes: int = Field(0, ge=0, le=720, description="profile runBudgetMinutes; 0 means no limit")
+    enabled: bool = True
+    active_hours: tuple[int, int] | None = Field(None, description="local start and end hour when runs may happen, e.g. (9, 21)")
+    local_hour: int | None = Field(None, ge=0, le=23, description="the user's local hour now, needed with active_hours")
+
+
+class CatchUp(Strict):
+    catch_up: bool
+    aborted: list[str] = Field(default_factory=list, description="runs still marked running that cannot be alive; mark them aborted")
+    missed: bool = False
+    reasons: list[str] = Field(default_factory=list)
+
+
+def _utc(d: datetime) -> datetime:
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def catch_up(i: CatchUpInput) -> CatchUp:
+    """Decide whether a missed or stopped scheduled run should be made up now."""
+    now = _utc(i.now)
+    if not i.enabled:
+        return CatchUp(catch_up=False, reasons=["schedule is off"])
+    limit = timedelta(minutes=max(i.budget_minutes, 180) + 30)
+    runs = sorted(i.runs, key=lambda r: _utc(r.startedAt))
+    aborted = [r.id for r in runs if r.status == "running" and r.finishedAt is None and now - _utc(r.startedAt) > limit]
+    live = [r for r in runs if r.status == "running" and r.finishedAt is None and r.id not in aborted]
+    reasons: list[str] = []
+    if aborted:
+        reasons.append(f"{len(aborted)} run(s) stopped before finishing (usage limit, app closed or computer asleep)")
+    if live:
+        return CatchUp(catch_up=False, aborted=aborted, reasons=reasons + ["a run is in progress"])
+    done = [r for r in runs if r.status == "done"]
+    last = _utc(done[-1].startedAt) if done else None
+    missed = last is None or now - last > timedelta(hours=i.interval_hours * 1.5)
+    if missed:
+        reasons.append("no finished run in the last " + (f"{i.interval_hours * 1.5:g} hours" if last else "records"))
+    if not (aborted or missed):
+        return CatchUp(catch_up=False, reasons=["last scheduled run finished on time"])
+    if i.next_run_at and _utc(i.next_run_at) - now <= timedelta(minutes=30):
+        return CatchUp(catch_up=False, aborted=aborted, missed=missed, reasons=reasons + ["the next scheduled run starts within 30 minutes"])
+    if i.active_hours and i.local_hour is not None:
+        lo, hi = i.active_hours
+        if not lo <= i.local_hour < hi:
+            return CatchUp(catch_up=False, aborted=aborted, missed=missed, reasons=reasons + ["outside the hours the user allowed"])
+    return CatchUp(catch_up=True, aborted=aborted, missed=missed, reasons=reasons)

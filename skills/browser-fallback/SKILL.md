@@ -16,7 +16,17 @@ Default order: the user's preferred browser first. Switch only when the current 
 | New tab or popup blocked | Playwright MCP, which handles tabs |
 | Form or button silently does nothing | Chrome DevTools MCP: read console messages and network requests to find the error, then fix the input |
 | Page content not readable or selectors unclear | Chrome DevTools MCP snapshot or Playwright snapshot |
+| Signed out in the run's browser, signed in in the user's Chrome | Claude in Chrome, in a new tab of its own (see below) |
 | Site refuses one browser (403, blank page) | Another available browser, as long as the site did not show a CAPTCHA or a bot check |
+
+## Signed out in the run's browser
+
+A scheduled run often uses a browser where the user is not signed in, while their own Chrome (Claude in Chrome) is. When a platform shows a login wall in the run's browser:
+
+1. If profile `useChromeWhenSignedOut` is not false (unset means on) and Claude in Chrome is connected (its tools load and `tabs_context_mcp` answers), open a new tab of your own there with `tabs_create_mcp` and load the same page. Never use or close a tab you did not create.
+2. If the user is signed in there, carry on in that tab for this platform or lane, say so in one line ("Naukri: signed out in the run browser, switched to your Chrome"), and record `browser: "chrome"` and `browserSwitchReason: "signed_out"` on the lane result and the platform doc. Keep `loginStatus: "ok"`.
+3. If Chrome is not connected, or the user is signed out there too, report `login_needed` (`loginStatus: "login_required"`) as before, and say which browsers were checked.
+4. The switch changes only the browser. Every gate, the claim rule and the safety rules still apply. Never type a password or code, never solve a CAPTCHA, and never sign in for the user in either browser.
 
 ## Sign-ins
 
