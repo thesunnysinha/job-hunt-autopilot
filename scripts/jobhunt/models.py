@@ -39,6 +39,7 @@ class Job(Strict):
     is_mnc: bool = False
     text: str = ""
     ats: str | None = Field(default=None, description="applicant tracking system behind the apply flow, if known")
+    listing_id: str | None = Field(default=None, description="ats:board:postingId or platform:id from jobhunt_match.py identity; null when the link has none")
     apply_mode: Literal["quick", "easy", "one_click", "external", "manual"] | None = Field(
         default=None,
         description="how the job is applied to: quick, easy and one_click stay on the platform; external leaves it (company site, ATS, recruiter page); manual needs the user; null when the page does not say",
