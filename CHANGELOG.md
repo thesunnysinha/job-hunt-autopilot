@@ -4,6 +4,11 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.42.2] - 2026-12-13
+
+### Fixed
+- Company career sites no longer stop a scheduled run with a permission prompt for each new site. The `Company site` lane and its resume uploads now work in the run's own browser (Playwright MCP) and open the user's Chrome only when Playwright does not start or a step needs their sign-in. Claude in Chrome asks the user before acting on each new site, which an unattended hunt cannot answer. The `handover` step takes `own_browser_upload` and marks upload items `browser: "own"`. Every safety stop is unchanged: sign-ups, sign-ins, passwords, codes, CAPTCHAs, terms and links that fail the link check still stop.
+
 ## [0.42.1] - 2026-12-13
 
 ### Changed

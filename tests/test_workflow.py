@@ -127,6 +127,9 @@ def test_board_redirects_and_upload_blocks_go_to_the_company_site_lane_once():
     assert [s["why"] for s in out.skipped] == ["already queued", "already applied", "not an https link"]
     no_chrome = handover(HandoverInput(now="2026-12-13T20:00:00Z", jobs=jobs[2:3]))
     assert no_chrome.queue_writes == [] and "Chrome is not connected" in no_chrome.skipped[0]["why"]
+    # The run's own browser takes the upload, so the user's Chrome is never opened on the career site.
+    own = handover(HandoverInput(now="2026-12-13T20:00:00Z", jobs=jobs[2:3], own_browser_upload=True, chrome_connected=True))
+    assert own.queue_writes[0]["doc"]["browser"] == "own"
     quick = handover(HandoverInput(now="2026-12-13T20:00:00Z", jobs=jobs[:1], quick_apply_only=True))
     assert quick.queue_writes == [] and quick.extra_company_lane is False
 

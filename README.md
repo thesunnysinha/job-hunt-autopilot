@@ -136,8 +136,9 @@ The 18 agents behind them are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE
 
 - Claude Desktop with a connected folder, or Codex Desktop with a local checkout and a private Site.
 - You signed in to each job site in the browser the run uses.
-- Resume uploads: keep your resume uploaded on each site, or connect Claude in Chrome so uploads can come from your
-  computer. Uploads without asking happen only for the resume version you allowed on the panel.
+- Resume uploads: keep your resume uploaded on each site. Company career sites get the resume from the plugin's own
+  browser (Playwright, needs Node.js), so your Chrome is not opened on each new site; Claude in Chrome is the fallback.
+  Uploads without asking happen only for the resume version you allowed on the panel.
 - Python 3.10+. pydantic installs itself on session start (hook); without it the gates fall back to a manual checklist.
 - Optional: Node.js, so the bundled Playwright and Chrome DevTools MCP servers can start. They use their own browser
   profile, so sign in there once.
