@@ -7,6 +7,7 @@ skipped. The CLI lives in cli.py.
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Literal
@@ -128,6 +129,15 @@ def advance(t: Ticket, e: Evidence) -> Result:
 
 COMPANY_SITE_LANE = "Company site"
 COMPANY_SITE_SOURCES = ("web_crawler", "google_jobs", "company_sites")
+# Job boards a queue link can point at. A link to one of these is never treated as a company site:
+# when the board is not a saved, enabled platform the link waits with a reason instead.
+JOB_BOARDS = {
+    "linkedin.com": "LinkedIn", "naukri.com": "Naukri", "indeed.com": "Indeed", "glassdoor.com": "Glassdoor",
+    "glassdoor.co.in": "Glassdoor", "foundit.in": "Foundit", "monster.com": "Monster", "monsterindia.com": "Monster",
+    "instahyre.com": "Instahyre", "hirist.tech": "Hirist", "hirist.com": "Hirist", "iimjobs.com": "iimjobs",
+    "wellfound.com": "Wellfound", "angel.co": "Wellfound", "cutshort.io": "Cutshort", "ziprecruiter.com": "ZipRecruiter",
+    "dice.com": "Dice", "shine.com": "Shine", "timesjobs.com": "TimesJobs", "apna.co": "apna", "internshala.com": "Internshala",
+}
 
 
 class Platform(Strict):
@@ -150,7 +160,7 @@ class QueueItem(Strict):
 class QueueMiss(Strict):
     id: str
     url: str
-    reason: str = Field(..., description="signed_out (its platform has no lane this run) or not_a_link")
+    reason: str = Field(..., description="signed_out (its platform has no lane this run), disabled (its saved platform is turned off), board_not_saved (a job board that is not a saved platform) or not_a_link")
     platform: str | None = None
 
 
@@ -165,6 +175,7 @@ class PlanInput(Strict):
     budget_minutes: int = Field(0, ge=0, le=720, description="total minutes for one run; 0 means no limit")
     explore_percent: int = Field(30, ge=0, le=100, description="share of the budget spent exploring when exploring is on")
     queue: list[QueueItem] = Field(default_factory=list, description="pending panel queue docs (user-added links); routed to lanes and started first")
+    other_platforms: list[Platform] = Field(default_factory=list, description="saved platforms that are turned off, with their hosts, so a queue link to one waits with a reason instead of going to the Company site lane")
 
 
 class Plan(Strict):
@@ -179,14 +190,33 @@ class Plan(Strict):
     apply_minutes: int = Field(0, description="minutes for the platform lanes; 0 means no limit")
     explore_minutes: int = Field(0, description="minutes for exploration; 0 means no limit")
     company_site_lane: bool = Field(False, description="a Company site lane applies on company career sites and ATS forms this run")
+    company_site_discover: bool = Field(False, description="give the Company site lane the triaged crawler and explorer jobs; false when the lane runs only for queue links (hunt off or quick apply only)")
     queue_lanes: dict[str, list[str]] = Field(default_factory=dict, description="lane name to the queue ids it applies first, oldest first")
     queue_unrouted: list[QueueMiss] = Field(default_factory=list, description="queue links no lane can take this run; leave them pending and record why")
 
 
 def _host(url: str) -> str:
-    m = re.match(r"^\s*https?://([^/?#:@\s]+)", url or "", re.I)
-    h = m.group(1).lower().rstrip(".") if m else ""
+    """The real host of an http(s) link, or "" when it is not one. A link with user info (user@host) is refused,
+    because the part before @ can look like a trusted site while the browser opens the part after it."""
+    text = (url or "").strip()
+    if not re.match(r"^https?://", text, re.I) or re.search(r"\s", text):
+        return ""
+    try:
+        parts = urlsplit(text)
+        h = parts.hostname or ""
+    except ValueError:
+        return ""
+    if "@" in parts.netloc or not h:
+        return ""
+    h = h.rstrip(".")
     return h[4:] if h.startswith("www.") else h
+
+
+def _board(host: str) -> str | None:
+    for h, name in JOB_BOARDS.items():
+        if host == h or host.endswith("." + h):
+            return name
+    return None
 
 
 def _owner(host: str, platforms: list[Platform]) -> Platform | None:
@@ -213,7 +243,14 @@ def _route_queue(i: PlanInput, lanes: list[str]) -> tuple[dict[str, list[QueueIt
             continue
         owner = _owner(host, i.platforms)
         if owner is None:
-            routed.setdefault(COMPANY_SITE_LANE, []).append(q)
+            off = _owner(host, i.other_platforms)
+            board = _board(host)
+            if off is not None:
+                misses.append(QueueMiss(id=q.id, url=q.url, reason="disabled", platform=off.name))
+            elif board is not None:
+                misses.append(QueueMiss(id=q.id, url=q.url, reason="board_not_saved", platform=board))
+            else:
+                routed.setdefault(COMPANY_SITE_LANE, []).append(q)
         elif owner.name in lanes:
             routed.setdefault(owner.name, []).append(q)
         else:
@@ -238,7 +275,7 @@ def plan(i: PlanInput) -> Plan:
         notes.append(f"up to {i.max_parallel} lanes at once; a platform never has two lanes, so one account is never driven twice")
     allowed = {"google_jobs", "new_platforms", "company_sites", "web_search", "web_crawler"}
     explore = [x for x in i.explore_sources if x in allowed] if i.keep_exploring else []
-    company_lane = False
+    company_lane = discover = False
     if i.company_site_hunt:
         explore += [x for x in COMPANY_SITE_SOURCES if x not in explore]
         if i.quick_apply_only:
@@ -246,23 +283,28 @@ def plan(i: PlanInput) -> Plan:
         else:
             if not any(n.lower() == COMPANY_SITE_LANE.lower() for n in lanes):
                 lanes.append(COMPANY_SITE_LANE)
-            company_lane = True
+            company_lane = discover = True
             notes.append("company-site hunt: every run searches the web, Google Jobs and company career pages, and the Company site lane applies on the company's own site or ATS")
     if i.quick_apply_only and "company_sites" in explore:
         explore = [x for x in explore if x != "company_sites"]
         notes.append("quick apply only: company career pages are not explored")
     routed, misses = _route_queue(i, lanes)
-    if COMPANY_SITE_LANE in routed and COMPANY_SITE_LANE not in lanes:
-        lanes.append(COMPANY_SITE_LANE)
+    if COMPANY_SITE_LANE in routed:
+        cs = next((n for n in lanes if n.lower() == COMPANY_SITE_LANE.lower()), None)
+        if cs is None:
+            lanes.append(COMPANY_SITE_LANE)
+            cs = COMPANY_SITE_LANE
+            notes.append("the queue has company-site links, so a Company site lane runs for them only (no discovered jobs) even though the company-site hunt is off or quick apply only is on (user links are exempt)")
+        if cs != COMPANY_SITE_LANE:
+            routed[cs] = routed.pop(COMPANY_SITE_LANE)
         company_lane = True
-        notes.append("the queue has company-site links, so a Company site lane runs for them even though the company-site hunt is off or quick apply only is on (user links are exempt)")
     if routed:
         far = datetime.max.replace(tzinfo=timezone.utc)
         oldest = {k: (_utc(v[0].addedAt) if v[0].addedAt else far) for k, v in routed.items()}
         lanes = sorted((x for x in lanes if x in routed), key=lambda x: (oldest[x], lanes.index(x))) + [x for x in lanes if x not in routed]
         notes.append(f"queue first: {sum(len(v) for v in routed.values())} user link(s) routed; their lanes start in the first waves and apply them before any search")
     if misses:
-        notes.append(f"{len(misses)} queue link(s) cannot run this run (platform signed out or not a link): leave them pending, write result and lastRunId, and report them")
+        notes.append(f"{len(misses)} queue link(s) cannot run this run (platform signed out or turned off, a board that is not saved, or not a link): never claim them; leave them pending, merge result and lastRunId, and report them")
     waves = [lanes[k:k + i.max_parallel] for k in range(0, len(lanes), i.max_parallel)]
     if explore:
         notes.append("exploring is on: sources are read-only until the user approves a new platform or account")
@@ -272,7 +314,7 @@ def plan(i: PlanInput) -> Plan:
         apply_m = i.budget_minutes - explore_m
         notes.append(f"time budget {i.budget_minutes} min: {apply_m} applying, {explore_m} exploring; stop starting new jobs when a share is used")
     return Plan(serial_browser_lane=browser, explore=explore, apply_minutes=apply_m, explore_minutes=explore_m, parallel_lane=other, skipped=skipped, notes=notes, lanes=lanes,
-                max_parallel=i.max_parallel, waves=waves, company_site_lane=company_lane,
+                max_parallel=i.max_parallel, waves=waves, company_site_lane=company_lane, company_site_discover=discover,
                 queue_lanes={k: [q.id for q in v] for k, v in routed.items()}, queue_unrouted=misses)
 
 

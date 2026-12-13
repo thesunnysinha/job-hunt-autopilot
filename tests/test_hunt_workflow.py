@@ -63,3 +63,50 @@ def test_script_parses_and_runs_with_fake_agents(tmp_path):
     res = json.loads(p.stdout.strip().splitlines()[-1])
     assert res["out"] == "report"
     assert res["calls"] == ["pre-work", "job-crawler", "triage", "LinkedIn", "Naukri", "Company site", "record and report"]
+
+
+def _run_with(tmp_path, prework):
+    body = source().replace("export const meta", "const meta", 1)
+    harness = tmp_path / "q.mjs"
+    harness.write_text(
+        "const calls = []; const inputs = {};\n"
+        "globalThis.phase = () => {}; globalThis.log = () => {};\n"
+        "globalThis.args = { trigger: 'scheduled' };\n"
+        "globalThis.agent = async (prompt, opts) => {\n"
+        "  calls.push(opts.label);\n"
+        "  const m = prompt.match(/Input \\(JSON\\): (\\{.*\\})$/m); if (m) inputs[opts.label] = JSON.parse(m[1]);\n"
+        f"  if (opts.label === 'pre-work') return {json.dumps(prework)};\n"
+        "  if (opts.label === 'triage') return { companySite: [{ link: 'https://jobs.example.com/1' }], byPlatform: { Naukri: [{ link: 'n' }] } };\n"
+        "  if (opts.label === 'record and report') return 'report';\n"
+        "  return { ok: true };\n"
+        "};\n"
+        "const run = async () => {\n" + body + "\n};\n"
+        "const out = await run();\n"
+        "console.log(JSON.stringify({ out, calls, inputs }));\n"
+    )
+    p = subprocess.run(["node", str(harness)], capture_output=True, text=True, timeout=30)
+    assert p.returncode == 0, p.stderr
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+BASE = {"stop": False, "runId": "r1", "discover": True, "explore": ["web_crawler"],
+        "waves": [["Naukri", "Company site"]],
+        "lanes": [{"platform": "Naukri", "input": {"queue": ["q1"]}}, {"platform": "Company site", "input": {"queue": ["q2"]}}]}
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_queue_lanes_start_before_discovery_and_are_not_taken_twice(tmp_path):
+    res = _run_with(tmp_path, {**BASE, "queueLanes": ["Naukri", "Company site"], "companySiteDiscover": True})
+    c = res["calls"]
+    assert c.index("Naukri queue") < c.index("job-crawler") and c.index("Company site queue") < c.index("job-crawler")
+    assert res["inputs"]["Naukri queue"]["queueOnly"] is True and res["inputs"]["Naukri queue"]["discoveredJobs"] == []
+    assert res["inputs"]["Naukri"]["queueDone"] is True and res["inputs"]["Naukri"]["discoveredJobs"] == [{"link": "n"}]
+    assert res["inputs"]["Company site"]["queueDone"] is True and len(res["inputs"]["Company site"]["discoveredJobs"]) == 1
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_company_site_lane_for_queue_only_gets_no_discovered_jobs(tmp_path):
+    res = _run_with(tmp_path, {**BASE, "queueLanes": ["Company site"], "companySiteDiscover": False})
+    assert "Company site queue" in res["calls"] and "Company site" not in res["calls"]
+    res = _run_with(tmp_path, {**BASE, "discover": False, "queueLanes": ["Company site"]})
+    assert res["inputs"]["Company site"]["discoveredJobs"] == [] and "queueDone" not in res["inputs"]["Company site"]

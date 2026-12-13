@@ -9,7 +9,11 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 ### Fixed
 - Job queue links are now routed by code, not left to judgment. `jobhunt_workflow.py plan` takes the pending queue and returns `queue_lanes` (each link to the lane its host belongs to, oldest first) and `queue_unrouted`. Lanes that hold your links start in the first waves, so a scheduled run that stops early or runs out of time still does your links first.
 - A queued link on a site that is not a saved platform no longer waits forever when the company-site hunt is off or quick apply only is on: the plan adds a Company site lane for it.
-- A queued link whose platform is signed out stays pending with a reason ("Sign in to ...") instead of being silently skipped, and the end-of-run check fails a run that leaves an older link pending with no reason (`queue_first`) and warns on links left in progress.
+- A queued link whose platform is signed out, turned off, or a job board you have not saved stays pending with a reason ("Sign in to ...", "... is turned off", "... is not one of your platforms") and is never claimed, so it cannot get stuck in progress. The end-of-run check fails a done run that leaves an older link pending with no reason (`queue_first`), warns on a failed run, and warns on links left in progress.
+- A Company site lane started only for your queued links takes only those links: it no longer applies to every job the crawler found when quick apply only is on or the company-site hunt is off (`company_site_discover`).
+- Links are read by their real host. A link with user info (`user@host`) is treated as not a job link, so a look-alike such as a link that shows a trusted site before the @ cannot skip the link check.
+- In the background workflow, lanes holding your queued links start before discovery and take only those links, so slow discovery can no longer use up the run before your links are applied.
+- A lane that stops early (signed out, time budget used, stopped) writes a reason on each queue link it did not reach.
 
 ## [0.42.1] - 2026-12-13
 

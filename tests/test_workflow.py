@@ -213,3 +213,32 @@ def test_queue_signed_out_platform_and_bad_link_are_reported_not_dropped():
 def test_plan_without_queue_keeps_order():
     p = plan(PlanInput(platforms=[Platform(name="a"), Platform(name="b")]))
     assert p.lanes == ["a", "b", "Company site"] and p.queue_lanes == {}
+
+
+def test_queue_link_with_user_info_is_not_a_link():
+    p = plan(PlanInput(platforms=[Platform(name="linkedin", hosts=["linkedin.com"])],
+                       queue=[_q("q1", "https://linkedin.com@example.com/apply", 10), _q("q2", "https://user:pw" + "@" + "www.linkedin.com/jobs/view/2", 11)]))
+    assert [(m.id, m.reason) for m in p.queue_unrouted] == [("q1", "not_a_link"), ("q2", "not_a_link")] and p.queue_lanes == {}
+
+
+def test_queue_disabled_platform_and_unsaved_board_wait_with_a_reason():
+    p = plan(PlanInput(platforms=[Platform(name="linkedin")], company_site_hunt=False,
+                       other_platforms=[Platform(name="indeed", hosts=["indeed.com"])],
+                       queue=[_q("q1", "https://in.indeed.com/viewjob?jk=1", 10), _q("q2", "https://www.glassdoor.co.in/job/2", 11),
+                              _q("q3", "https://boards.greenhouse.io/acme/jobs/3", 12)]))
+    assert [(m.id, m.reason, m.platform) for m in p.queue_unrouted] == [("q1", "disabled", "indeed"), ("q2", "board_not_saved", "Glassdoor")]
+    assert p.queue_lanes == {"Company site": ["q3"]}
+
+
+def test_company_site_lane_for_queue_only_does_not_take_discovered_jobs():
+    for kw in ({"company_site_hunt": False}, {"quick_apply_only": True}):
+        p = plan(PlanInput(platforms=[Platform(name="linkedin")], queue=[_q("q1", "https://jobs.lever.co/acme/1", 10)], **kw))
+        assert p.company_site_lane and not p.company_site_discover
+    full = plan(PlanInput(platforms=[Platform(name="linkedin")], queue=[_q("q1", "https://jobs.lever.co/acme/1", 10)]))
+    assert full.company_site_lane and full.company_site_discover
+
+
+def test_saved_company_site_platform_in_other_case_is_one_lane():
+    p = plan(PlanInput(platforms=[Platform(name="linkedin"), Platform(name="company site")], company_site_hunt=False,
+                       queue=[_q("q1", "https://jobs.lever.co/acme/1", 10)]))
+    assert [x for x in p.lanes if x.lower() == "company site"] == ["company site"] and p.queue_lanes == {"company site": ["q1"]}

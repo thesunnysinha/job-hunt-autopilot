@@ -43,6 +43,8 @@ const planSchema = {
       items: { type: 'object', required: ['platform', 'input'], properties: { platform: { type: 'string' }, input: anyObject } },
     },
     notes: { type: 'array', items: { type: 'string' } },
+    companySiteDiscover: { type: 'boolean' },
+    queueLanes: { type: 'array', items: { type: 'string' } },
   },
 }
 
@@ -52,11 +54,31 @@ const plan = await agent([
   'You are the orchestrator for the pre-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do, in its order: the Setup section; steps 1 to 4 of "Every run, in this order" (upgrade, schedule check, stale runs, memory, the runs doc, platform-syncer and gmail-handler, mail leads, blocker replies); and steps 1 to 3 of "Parallel lanes" (plan the lanes with the pending queue, so each lane gets its queue_lanes items first).',
   `Write the runs doc with trigger "${trigger}" and runner "workflow".`,
   'Do not start any platform-runner, job-crawler or explorer: this workflow starts them. Do not apply to anything.',
-  'Return JSON: stop (true when the run must not go on, for example the schedule period ended), stopReason, runId (the runs doc id), lanes (one per planned lane: platform and the full lane input the skill describes, including its queue items), waves (lane platform names per wave, from the plan), discover (true when the plan\'s explore list is not empty), explore (the plan\'s explore list), knownUrls (links from applications, queue, leads and the tracker, so discovery skips them) and notes (anything the report must say, such as platforms skipped as signed out).',
+  'Return JSON: stop (true when the run must not go on, for example the schedule period ended), stopReason, runId (the runs doc id), lanes (one per planned lane: platform and the full lane input the skill describes, including its queue items), waves (lane platform names per wave, from the plan), discover (true when the plan\'s explore list is not empty), explore (the plan\'s explore list), knownUrls (links from applications, queue, leads and the tracker, so discovery skips them), companySiteDiscover (the plan\'s company_site_discover), queueLanes (the lane names that have items in the plan\'s queue_lanes) and notes (anything the report must say, such as platforms skipped as signed out).',
 ].join('\n\n'), { schema: planSchema, label: 'pre-work', stallMs: 1800000 })
 
 if (!plan) return 'The hunt stopped before planning. Relaunch the workflow to try again.'
 if (plan.stop) return `The hunt did not run: ${plan.stopReason || 'the pre-work said to stop'}.`
+
+const laneOf = Object.fromEntries((plan.lanes || []).map(l => [l.platform, l]))
+const isCompanySite = p => String(p).toLowerCase() === 'company site'
+const waveSize = Math.max(1, ...(plan.waves || []).map(w => w.length))
+const runLane = (platform, extra, flags, label) => agent(
+  asAgent('platform-runner', `Run the whole hunt for the ${platform} lane, in its own browser tab, as the agent file says. Return the lane result.`,
+    { ...laneOf[platform].input, ...flags, discoveredJobs: extra, runId: plan.runId }),
+  { label, stallMs: 3600000 },
+).then(r => ({ platform, result: r }))
+
+// Queue first: lanes holding the user's own links start before discovery and take only those links,
+// so a run that discovery slows down or stops early has still applied them.
+const queueLanes = plan.discover ? (plan.queueLanes || []).filter(p => laneOf[p]) : []
+const earlyResults = []
+const queuePass = (async () => {
+  for (let k = 0; k < queueLanes.length; k += waveSize) {
+    const wave = queueLanes.slice(k, k + waveSize)
+    earlyResults.push(...(await Promise.all(wave.map(p => runLane(p, [], { queueOnly: true }, `${p} queue`)))))
+  }
+})()
 
 let discovered = { companySite: [], byPlatform: {}, review: 0, searched: 0, found: 0 }
 if (plan.discover) {
@@ -94,25 +116,25 @@ if (plan.discover) {
   if (triaged) discovered = { ...discovered, ...triaged }
 }
 
+await queuePass
 phase('Apply')
-const laneOf = Object.fromEntries((plan.lanes || []).map(l => [l.platform, l]))
-const results = []
+const results = [...earlyResults]
+const doneEarly = new Set(earlyResults.map(r => r.platform))
 for (const wave of plan.waves || []) {
   const runs = wave.filter(p => laneOf[p]).map(platform => {
-    const extra = platform === 'Company site' ? discovered.companySite || [] : (discovered.byPlatform || {})[platform] || []
-    const laneInput = { ...laneOf[platform].input, discoveredJobs: extra, runId: plan.runId }
-    return agent(
-      asAgent('platform-runner', `Run the whole hunt for the ${platform} lane, in its own browser tab, as the agent file says. Return the lane result.`, laneInput),
-      { label: platform, stallMs: 3600000 },
-    ).then(r => ({ platform, result: r }))
-  })
+    const extra = isCompanySite(platform)
+      ? (plan.companySiteDiscover ? discovered.companySite || [] : [])
+      : (discovered.byPlatform || {})[platform] || []
+    if (doneEarly.has(platform) && !extra.length && isCompanySite(platform)) return null
+    return runLane(platform, extra, doneEarly.has(platform) ? { queueDone: true } : {}, platform)
+  }).filter(Boolean)
   results.push(...(await Promise.all(runs)))
 }
 
 phase('Record')
 const report = await agent([
   RULES,
-  'You are the orchestrator for the post-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do step 6 and 6b of "Parallel lanes" and steps 7 and 8 of "Every run" with the lane results below: drive-organizer once, sheet-tracker once, sign-up codes through gmail-handler, the runs doc (mode from the lanes\' real start and finish times, runner "workflow", companySites from the discovery counts), and lessons through the memory gate. A lane whose result is null stopped or failed: record it as failed with "lane stopped" and do not rerun it.',
+  'You are the orchestrator for the post-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do step 6 and 6b of "Parallel lanes" and steps 7 and 8 of "Every run" with the lane results below: drive-organizer once, sheet-tracker once, sign-up codes through gmail-handler, the runs doc (mode from the lanes\' real start and finish times, runner "workflow", companySites from the discovery counts), and lessons through the memory gate. A lane whose result is null stopped or failed: record it as failed with "lane stopped" and do not rerun it. Then do step 6c (untaken queue links get result and lastRunId).',
   `runId: ${plan.runId}`,
   `Lane results (JSON): ${JSON.stringify(results)}`,
   `Discovery counts (JSON): ${JSON.stringify({ searched: discovered.searched || 0, found: discovered.found || 0, review: discovered.review || 0 })}`,

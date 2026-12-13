@@ -142,10 +142,12 @@ Each enabled platform gets its own `platform-runner`, in its own browser tab, up
 at once. A lane never touches Gmail, memory or the run log; the orchestrator does that once.
 
 Your queued links are routed by the plan, not by judgment: `jobhunt_workflow.py plan` takes the pending queue,
-gives each link to the lane its host belongs to (any site that is not a saved platform goes to the Company site
-lane, which runs for them even when the company-site hunt is off), and puts the lanes that hold links in the first
-waves. A link whose platform is signed out stays pending with its reason, and `check-run` fails a run that leaves an
-older link pending with no reason.
+gives each link to the lane its real host belongs to (a company site or ATS goes to the Company site lane, which
+runs for your links even when the company-site hunt is off, and then takes only your links), and puts the lanes that
+hold links in the first waves. The background workflow starts those lanes before discovery. A link whose platform is
+signed out or turned off, a job board you have not saved, or a link with user info in it is never claimed: it stays
+pending with its reason. A lane that stops early writes a reason on the links it did not reach, and `check-run`
+fails a run that leaves an older link pending with no reason.
 
 ```mermaid
 flowchart TD

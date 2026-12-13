@@ -406,3 +406,13 @@ def test_runcheck_queue_link_waiting_with_reason_or_added_later_passes():
          {"id": "q2", "url": "https://x.example.com/j", "status": "pending", "addedAt": "2026-12-13T04:30:00Z"}]
     code, out = _check(_snap(queue=q))
     assert code == 0 and out["status"] == "pass" and any("Sign in to Naukri" in a for a in out["user_actions"]), out
+
+
+def test_runcheck_queue_on_a_failed_run_warns_not_fails():
+    s = json.loads(_snap())
+    s["run"]["status"] = "failed"
+    s["queue"] = [{"id": "q1", "url": "https://jobs.lever.co/acme/1", "status": "pending", "addedAt": "2026-12-12T10:00:00Z"},
+                  {"id": "q2", "url": "https://jobs.lever.co/acme/2", "status": "in_progress", "addedAt": "2026-12-12T10:00:00Z"}]
+    code, out = _check(json.dumps(s))
+    sev = {f["id"]: f["severity"] for f in out["findings"]}
+    assert sev.get("queue_first") == "warn" and sev.get("queue_closed") == "warn"
