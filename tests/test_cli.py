@@ -256,6 +256,12 @@ def test_catchup_uses_heartbeats_to_find_a_dead_run_early():
     # a run from before heartbeats keeps the old 3.5 hour rule, even when its lanes beat
     old = _catch({**base, "runs": [{**run, "startedAt": "2026-12-13T12:00:00Z"}], "lanes": [{"runId": "r", "heartbeatAt": "2026-12-13T12:10:00Z"}]})
     assert old["aborted"] == [] and old["catch_up"] is False
+    # a beat from the future (written in local time, not UTC) is not trusted: the old rule applies
+    future = _catch({**base, "runs": [{**run, "startedAt": "2026-12-13T09:00:00Z", "heartbeatAt": "2026-12-13T20:30:00Z"}]})
+    assert future["aborted"] == ["r"]
+    # a run marked aborted too early that beats again is still going, so nothing else starts
+    back = _catch({**base, "runs": [{**run, "status": "aborted", "heartbeatAt": "2026-12-13T14:58:00Z"}]})
+    assert back["catch_up"] is False
 
 
 def test_recover_leaves_a_live_run_open():
@@ -266,6 +272,27 @@ def test_recover_leaves_a_live_run_open():
             {"id": "old", "startedAt": "2026-12-13T14:00:00Z", "status": "running"}]
     out = recover(RecoverInput(now=now, current_run_id="me", runs=runs))
     assert [c["id"] for c in out.close_runs] == ["dead"]
+
+
+def test_recover_leaves_a_revived_run_and_its_lanes_alone():
+    from jobhunt.workflow import RecoverInput, recover
+    now = "2026-12-13T16:10:00Z"
+    # A waited out a usage limit, was marked aborted by the catch-up check, and beats again
+    runs = [{"id": "A", "startedAt": "2026-12-13T13:00:00Z", "heartbeatAt": "2026-12-13T16:08:00Z", "status": "aborted"},
+            {"id": "B", "startedAt": "2026-12-13T15:40:00Z", "heartbeatAt": "2026-12-13T16:09:00Z", "status": "running"}]
+    lanes = [  # A's lane quiet for 25 minutes while filling a long form: its own run looks after it
+        {"id": "A_li", "runId": "A", "laneId": "linkedin", "platform": "LinkedIn", "status": "running",
+         "startedAt": "2026-12-13T15:30:00Z", "heartbeatAt": "2026-12-13T15:45:00Z", "currentJob": {"key": "k1", "queueId": "q1", "stage": "apply"}},
+        # B's own lane silent for 25 minutes: crashed and restarted by B
+        {"id": "B_nk", "runId": "B", "laneId": "naukri", "platform": "Naukri", "status": "running",
+         "startedAt": "2026-12-13T15:41:00Z", "heartbeatAt": "2026-12-13T15:45:00Z"}]
+    claims = [{"id": "A_k1", "runId": "A", "laneId": "linkedin"}]
+    queue = [{"id": "q1", "status": "in_progress", "laneId": "linkedin", "startedAt": "2026-12-13T15:50:00Z"}]
+    out = recover(RecoverInput(now=now, current_run_id="B", runs=runs, lanes=lanes, claims=claims, queue=queue))
+    assert out.close_runs == []
+    assert out.crashed_lanes == ["B_nk"]
+    assert out.release_claims == [] and out.queue_updates == []
+    assert [r["laneId"] for r in out.restart] == ["naukri"]
 
 
 def _catch(d):

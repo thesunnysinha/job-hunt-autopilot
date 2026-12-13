@@ -255,11 +255,19 @@ def _run_stopped(r: RunRecord, lanes: list, budget_minutes: int, stale_minutes: 
     """Whether a run still marked running has stopped. A run whose orchestrator beats (runs heartbeatAt) is
     stopped after stale_minutes with no beat from it or its lanes, and in any case after its budget (at least
     3 hours, 12 with no budget) plus an hour, counted from the start so a stuck run that keeps beating still
-    ends. A run from before heartbeats keeps the old rule: its budget, at least 3 hours, plus 30 minutes."""
+    ends. A run from before heartbeats keeps the old rule: its budget, at least 3 hours, plus 30 minutes.
+    A run marked aborted that beats again counts the same way, so a run the catch-up check closed too early
+    and that came back (for example after waiting out a usage limit) is seen as alive."""
     started = _utc(r.startedAt)
+    old_rule = now - started > timedelta(minutes=max(budget_minutes, 180) + 30)
     if r.heartbeatAt is None:
-        return now - started > timedelta(minutes=max(budget_minutes, 180) + 30)
-    beats = [_utc(r.heartbeatAt)] + [_utc(b) for b in (x.heartbeatAt or x.startedAt for x in lanes if x.runId == r.id) if b]
+        return old_rule
+    # A beat more than 10 minutes ahead of now was written with the wrong time zone: it cannot be trusted
+    # either way, so it is left out, and with no trustworthy beat at all the old rule applies.
+    raw = [r.heartbeatAt] + [x.heartbeatAt or x.startedAt for x in lanes if x.runId == r.id]
+    beats = [_utc(b) for b in raw if b and _utc(b) <= now + timedelta(minutes=10)]
+    if not beats:
+        return old_rule
     if now - max(beats) > timedelta(minutes=stale_minutes):
         return True
     return now - started > timedelta(minutes=max(budget_minutes or 720, 180) + 60)
@@ -272,7 +280,10 @@ def catch_up(i: CatchUpInput) -> CatchUp:
         return CatchUp(catch_up=False, reasons=["schedule is off"])
     runs = sorted(i.runs, key=lambda r: _utc(r.startedAt))
     aborted = [r.id for r in runs if r.status == "running" and r.finishedAt is None and _run_stopped(r, i.lanes, i.budget_minutes, i.stale_minutes, now)]
-    live = [r for r in runs if r.status == "running" and r.finishedAt is None and r.id not in aborted]
+    # A run marked aborted too early that beats again (it waited out a usage limit) is still going.
+    live = [r for r in runs if r.finishedAt is None and r.id not in aborted and (
+        r.status == "running" or (r.status == "aborted" and r.heartbeatAt is not None
+                                  and not _run_stopped(r, i.lanes, i.budget_minutes, i.stale_minutes, now)))]
     reasons: list[str] = []
     if aborted:
         reasons.append(f"{len(aborted)} run(s) stopped before finishing (usage limit, app closed or computer asleep)")
@@ -445,7 +456,15 @@ def recover(i: RecoverInput) -> Recovery:
     """Free what a stopped lane left behind, so a crash never blocks a job or a queue item for good."""
     now = _utc(i.now)
     stale = timedelta(minutes=i.stale_minutes)
-    running_runs = {r.id for r in i.runs if r.status == "running" and r.finishedAt is None}
+    # Runs still going: the current one, a run marked running that has not stopped, and a run marked aborted
+    # that beats again. Lanes of any other run have stopped with it.
+    running_runs = {r.id for r in i.runs if r.finishedAt is None and (
+        r.id == i.current_run_id
+        or (r.status == "running" and not _run_stopped(r, i.lanes, i.budget_minutes, i.run_stale_minutes, now))
+        or (r.status == "aborted" and r.heartbeatAt is not None and not _run_stopped(r, i.lanes, i.budget_minutes, i.run_stale_minutes, now)))}
+    # Another session's live run looks after its own lanes, so only a lane silent as long as a stopped run is
+    # taken from it, and it is never restarted from here.
+    other_stale = timedelta(minutes=max(i.stale_minutes, i.run_stale_minutes))
     out = Recovery()
     crashed: dict[tuple[str, str], LaneRecord] = {}
     live_lanes: set[str] = set()
@@ -453,7 +472,8 @@ def recover(i: RecoverInput) -> Recovery:
         if lane.status != "running":
             continue
         last = _utc(lane.heartbeatAt or lane.startedAt)
-        if now - last > stale or lane.runId not in running_runs:
+        mine = not i.current_run_id or lane.runId == i.current_run_id
+        if now - last > (stale if mine else other_stale) or lane.runId not in running_runs:
             crashed[(lane.runId, lane.laneId)] = lane
             out.crashed_lanes.append(lane.id)
         else:
@@ -465,7 +485,7 @@ def recover(i: RecoverInput) -> Recovery:
             out.verify.append({"lane": lane.id, "platform": lane.platform, "key": job.key, "queueId": job.queueId})
             if job.queueId:
                 post_submit_queue.add(job.queueId)
-        if lane.runId in running_runs and lane.restarts < 1:
+        if lane.runId in running_runs and lane.restarts < 1 and (not i.current_run_id or lane.runId == i.current_run_id):
             out.restart.append({"platform": lane.platform, "runId": lane.runId, "laneId": lane.laneId, "restarts": lane.restarts + 1})
     for c in i.claims:
         lane = crashed.get((c.runId, c.laneId))
@@ -497,8 +517,8 @@ def recover(i: RecoverInput) -> Recovery:
         for r in i.runs:
             if r.id == i.current_run_id or r.finishedAt is not None or r.status not in ("running", "aborted"):
                 continue
-            if r.status == "running" and not _run_stopped(r, i.lanes, i.budget_minutes, i.run_stale_minutes, now):
-                continue  # still alive elsewhere: leave it running
+            if r.id in running_runs:
+                continue  # still alive elsewhere (or beating again after an early abort): leave it open
             mine = [a for a in i.applications if a.runId == r.id]
             if not mine and r.status == "aborted":
                 continue
