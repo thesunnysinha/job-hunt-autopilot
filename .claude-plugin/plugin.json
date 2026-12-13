@@ -1,6 +1,6 @@
 {
   "name": "job-hunt-autopilot",
-  "version": "0.32.0",
+  "version": "0.33.0",
   "description": "Applies to jobs for you on LinkedIn, Naukri, Foundit, Hirist and Instahyre, with a live control panel for platforms, logins, applications and answers, and reports every answer afterwards.",
   "author": {
     "name": "Sunny Kumar Sinha"
@@ -36,5 +36,67 @@
     ]
   },
   "homepage": "https://github.com/thesunnysinha/job-hunt-autopilot",
-  "repository": "https://github.com/thesunnysinha/job-hunt-autopilot"
+  "repository": "https://github.com/thesunnysinha/job-hunt-autopilot",
+  "userConfig": {
+    "target_roles": {
+      "type": "string",
+      "title": "Target roles",
+      "description": "Job titles to search for, comma separated, for example: AI Engineer, ML Engineer. Used on the first run; the panel Profile wins once it is set.",
+      "required": false
+    },
+    "locations": {
+      "type": "string",
+      "title": "Locations",
+      "description": "Cities to search in, comma separated; add Remote to include remote jobs. First run only; the panel Profile wins.",
+      "required": false
+    },
+    "total_experience_years": {
+      "type": "number",
+      "title": "Total experience (years)",
+      "description": "Your total work experience in years, as you would write it on a form. First run only; the panel Profile wins.",
+      "required": false,
+      "min": 0,
+      "max": 50
+    },
+    "notice_days": {
+      "type": "number",
+      "title": "Notice period (days)",
+      "description": "Your notice period in days. First run only; the panel Profile wins.",
+      "required": false,
+      "min": 0,
+      "max": 180
+    },
+    "quick_apply_only": {
+      "type": "boolean",
+      "title": "Quick apply only",
+      "description": "Apply only with each job site's own quick or easy apply, never on company sites.",
+      "default": false,
+      "required": false
+    },
+    "parallel_platforms": {
+      "type": "number",
+      "title": "Job sites at the same time",
+      "description": "How many job sites one run works on at the same time, 1 to 6.",
+      "default": 3,
+      "min": 1,
+      "max": 6,
+      "required": false
+    },
+    "run_budget_minutes": {
+      "type": "number",
+      "title": "Minutes per run",
+      "description": "The most minutes one run may take; 0 means no limit.",
+      "default": 0,
+      "min": 0,
+      "max": 720,
+      "required": false
+    },
+    "referral_mode": {
+      "type": "string",
+      "title": "Referrals",
+      "description": "contacts asks your saved contacts for referrals before applying (every message waits for your approval); off turns referrals off.",
+      "default": "contacts",
+      "required": false
+    }
+  }
 }

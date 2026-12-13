@@ -17,7 +17,7 @@ COMMON = (
 HOSTS = {
     "claude": (
         ".claude-plugin", ".mcp.json", "hooks", "scripts/ensure-deps.sh",
-        "scripts/guard.py", "scripts/jobhunt_migrate.py", "workflows",
+        "scripts/guard.py", "scripts/jobhunt_migrate.py", "scripts/jobhunt_userconfig.py", "workflows",
     ),
     "codex": (
         ".agents/plugins/marketplace.json", ".codex-plugin", ".codex/agents", "codex-hooks", "codex-site",

@@ -12,6 +12,8 @@ Install through the GitHub marketplace. Use the tag on [the latest release page]
 
 In Claude Desktop, open **Settings**, select **Plugins**, then choose **Add Marketplace** from **Add**. Add `https://github.com/thesunnysinha/job-hunt-autopilot`, select **Sync**, and install **Job Hunt Autopilot**. Open Cowork with a local folder connected.
 
+Claude Code asks for a few optional first-run settings when you install (target roles, locations, experience, notice period, quick apply only, job sites at the same time, minutes per run, referrals). Setup uses them so it asks you less; you can change them later with `claude plugin configure job-hunt-autopilot` or in the panel Profile, which always wins.
+
 To install a specific release in Claude Code, run:
 
 ```sh

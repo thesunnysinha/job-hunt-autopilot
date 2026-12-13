@@ -10,6 +10,7 @@ Save the interview result to the Job Hunt Control Panel database as `profile/mai
 ## Steps
 
 1. Read `profile/main` from the dashboard. If it has data, show a short summary and ask what to change. Do not overwrite silently. After a plugin update, ask only about fields the profile lacks that a new feature needs; never repeat answered questions.
+1b. First-run settings: if the session notes list Job Hunt Autopilot first-run settings from the plugin options, run `echo '{"profile": <profile/main or {}>}' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_userconfig.py seed`. Write its `set` fields into `profile/main` (read first, `ifVersion`), skip the interview questions they answer, and say in one line which answers came from the plugin options. Fields under `kept` already have a panel value, which wins. Tell the user about any `invalid` option in one line. Without the notes (other hosts, or no options set), ask as usual.
 2. If no folder is connected, ask the user to connect one (Add folder in the Claude desktop app), then continue.
 3. Interview in at most two rounds using AskUserQuestion, then free text for numbers. Collect:
    - Name, email, phone, current city, LinkedIn URL, portfolio/GitHub
