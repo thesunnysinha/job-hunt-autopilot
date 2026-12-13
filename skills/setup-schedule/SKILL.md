@@ -44,3 +44,5 @@ A scheduled task keeps the prompt it was created with, so it silently misses ste
 Write `schedule/main` `{triggerId, catchUpTriggerId, enabled:true, cron, intervalHours, activeHours, endsAt (ISO or empty for until stopped), nextRunAt, lastRunAt:""}`.
 
 Reply in plain words: the interval, the first run time, the end date, and that it runs only while the Claude desktop app is open on a computer that is awake and signed in to the job sites. Say in one line that an hourly check makes up a run that stopped early. Point to the Schedule page in the panel to pause, change the interval or run now, and to `stop-job-hunt`.
+
+Scheduled runs use `run-pipeline`. If the user asks for scheduled runs to use the `hunt` workflow instead, say that a scheduled session can start a workflow only with an allow rule for `Workflow` in their Claude Code settings, which they add themselves (never edit their settings), and that a scheduled workflow run does not wait at a usage limit, so the catch-up check stays on.

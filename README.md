@@ -40,6 +40,7 @@ The [latest release](https://github.com/thesunnysinha/job-hunt-autopilot/release
 - **apply-linkedin**, **apply-job-boards**: playbooks for Easy Apply and for Naukri-style boards with company-site redirects.
 - Writing quality: cover letters, tailored summaries and free-text answers pass through the bundled `humanize-text` skill and a deterministic `lint` gate. Nothing extra to install.
 - **run-pipeline**: multi-agent staged workflow: scout, triage, prepare, apply, verify, report, with a typed ticket state machine.
+- **`/job-hunt-autopilot:hunt`** (Claude Code): the same run as a dynamic workflow in the background, with progress in `/workflows`.
 - **setup-drive-tracker**: creates a Drive folder and a Google Sheet tracker; saves tailored resumes and cover letters under Company/Role.
 - **job-gates**: Pydantic-typed checks for fit, answers, safety and status changes. Fails closed, with tests.
 - **browser-fallback**: switches to Playwright or Chrome DevTools MCP when the main browser cannot upload, open tabs or explain a failing form. Never used to bypass CAPTCHAs or blocks.

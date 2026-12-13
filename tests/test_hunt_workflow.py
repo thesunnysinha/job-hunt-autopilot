@@ -1,0 +1,65 @@
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "workflows" / "hunt.js"
+
+
+def source():
+    return SCRIPT.read_text()
+
+
+def test_meta_is_first_plain_literal():
+    src = source()
+    first = re.sub(r"^\s+", "", src)
+    assert first.startswith("export const meta = {")
+    block = src[src.index("{"):src.index("\n}\n") + 2]
+    assert "name: 'hunt'" in block and "description:" in block
+    assert not re.search(r"\.\.\.|\$\{|\(", block.split("description:")[0]), "meta must be literal values only"
+
+
+def test_no_banned_calls():
+    src = source()
+    for banned in ("Date.now(", "Math.random(", "new Date()", "import(", "require("):
+        assert banned not in src, banned
+
+
+def test_agents_it_names_exist():
+    names = set(re.findall(r"asAgent\('([a-z-]+)'", source()))
+    assert names == {"job-crawler", "explorer", "platform-runner"}
+    for n in names | {"reporter", "fit-triager", "link-validator"}:
+        assert (ROOT / "agents" / f"{n}.md").exists(), n
+    assert "job-hunt-autopilot:run-pipeline" in source()
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_script_parses_and_runs_with_fake_agents(tmp_path):
+    body = source().replace("export const meta", "const meta", 1)
+    harness = tmp_path / "h.mjs"
+    harness.write_text(
+        "const calls = [];\n"
+        "globalThis.phase = () => {}; globalThis.log = () => {};\n"
+        "globalThis.args = { trigger: 'scheduled' };\n"
+        "globalThis.agent = async (prompt, opts) => {\n"
+        "  calls.push(opts.label);\n"
+        "  if (opts.label === 'pre-work') return { stop: false, runId: 'r1', discover: true, explore: ['web_crawler'],\n"
+        "    waves: [['LinkedIn', 'Naukri'], ['Company site']],\n"
+        "    lanes: [{ platform: 'LinkedIn', input: {} }, { platform: 'Naukri', input: {} }, { platform: 'Company site', input: {} }] };\n"
+        "  if (opts.label === 'triage') return { companySite: [{ link: 'https://jobs.example.com/1' }], byPlatform: {} };\n"
+        "  if (opts.label === 'record and report') return 'report';\n"
+        "  return { ok: true };\n"
+        "};\n"
+        "const run = async () => {\n" + body + "\n};\n"
+        "const out = await run();\n"
+        "console.log(JSON.stringify({ out, calls }));\n"
+    )
+    p = subprocess.run(["node", str(harness)], capture_output=True, text=True, timeout=30)
+    assert p.returncode == 0, p.stderr
+    res = json.loads(p.stdout.strip().splitlines()[-1])
+    assert res["out"] == "report"
+    assert res["calls"] == ["pre-work", "job-crawler", "triage", "LinkedIn", "Naukri", "Company site", "record and report"]

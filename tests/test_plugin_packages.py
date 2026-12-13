@@ -22,6 +22,7 @@ def test_packages_include_their_install_and_runtime_files(tmp_path):
         "claude": {
             ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", ".mcp.json",
             "scripts/guard.py", "hooks/hooks.json", "agents/gmail-handler.md",
+            "workflows/hunt.js", "scripts/jobhunt_answers.py", "THIRD_PARTY_NOTICES.md",
         },
         "codex": {
             ".codex-plugin/plugin.json", ".agents/plugins/marketplace.json",

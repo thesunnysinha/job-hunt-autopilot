@@ -40,6 +40,15 @@ When the Agent tool is available, run one `platform-runner` per platform at the 
 6b. Record how the platforms ran so it can be checked afterwards: in the `runs` doc set `mode` to `parallel` or `sequential`, `fallbackReason` when it is sequential (for example "subagents unavailable in this session", "parallelPlatforms is 1", "one platform enabled"), and per lane `startedAt`, `finishedAt` and `seconds`. Parallel means lanes overlapped in time, so a run whose lanes have non-overlapping times is `sequential` whatever was intended. In the final report say in one line which mode was used and why.
 7. Safety does not change: every apply still passes the `safety` gate, a duplicate claim blocks double applying, and a block is never retried by another lane.
 
+## As a workflow (Claude Code)
+
+The same run is also packaged as a dynamic workflow, `/job-hunt-autopilot:hunt` (`workflows/hunt.js`), for Claude Code versions that have dynamic workflows. It runs the pre-work, discovery, the lanes in the plan's waves and the post-work as background agents, keeps the plan and lane results in the script instead of the conversation, shows progress in `/workflows`, and can be relaunched without rerunning lanes that finished. Each step starts the same plugin agent and follows this skill, so the stages, gates and rules do not change; only who holds the plan does. It takes `{trigger}` as args and writes `runner: "workflow"` on the runs doc.
+
+- Use it when the user asks for the workflow (`/job-hunt-autopilot:hunt`, "run the hunt as a workflow"). This skill stays the default, including for scheduled runs.
+- A workflow cannot ask the user anything mid-run, so every hand-off and pending answer goes to the panel as usual.
+- In an interactive session a run that hits the usage limit waits for the reset and continues. Scheduled tasks, `claude -p` and background sessions do not wait (the agent fails), so the catch-up task still matters there. To start the workflow from a scheduled task the session needs an allow rule for `Workflow`; `setup-schedule` never adds one by itself.
+- Where workflows are off or missing (other hosts, older Claude Code, `disableWorkflows`), run this skill as written.
+
 ## Company-site hunt (every run)
 
 Every run, scheduled or manual, also looks for matching jobs on the open web and applies on the company's own careers site or ATS. It does not depend on `keepExploring`; only `companySiteHunt: false` turns it off, and `quickApplyOnly: true` limits it to finding jobs.
