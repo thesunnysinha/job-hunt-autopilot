@@ -77,8 +77,9 @@ flowchart LR
 
 A run starts from chat ("run the hunt"), from the schedule (`setup-schedule`), or from the hourly catch-up that
 makes up a missed run. A run writes its `runs` doc first and refreshes its `heartbeatAt` as it goes, and each lane
-beats in its `lanes` doc; the catch-up treats a run silent for 30 minutes as stopped (and any run past its budget
-plus 30 minutes, even one that still beats), so a run cut off by a usage limit is made up within the hour. `skills/run-pipeline/SKILL.md` is the exact order; this is its shape.
+beats in its `lanes` doc; the catch-up treats a run silent for 45 minutes as stopped (and any run past its budget, at
+least 3 hours, plus an hour, even one that still beats), so a run cut off by a usage limit is made up within the
+hour. `recover` closes only runs that stopped this way, so a run still going in another session is left alone. `skills/run-pipeline/SKILL.md` is the exact order; this is its shape.
 
 ```mermaid
 flowchart TD

@@ -7,7 +7,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 ## [0.42.2] - 2026-12-13
 
 ### Fixed
-- A run that dies partway (a usage limit, the app closed, the computer asleep) is now noticed within about 30 minutes, not after 3.5 to 5 hours. Each run writes its runs doc first and refreshes a heartbeat as it goes, and the catch-up check reads that heartbeat and the lanes' own. A run that keeps beating still ends after its budget plus 30 minutes. Runs from before this change keep the old rule. The catch-up check's saved prompt is refreshed on upgrade so it passes the heartbeats.
+- A run that dies partway (a usage limit, the app closed, the computer asleep) is now noticed within about 45 minutes, not after 3.5 to 5 hours. Each run writes its runs doc early and refreshes a heartbeat as it goes (so do the workflow's agents and every lane), and the catch-up check reads those beats. A run that keeps beating still ends after its budget, at least 3 hours, plus an hour. Runs from before this change keep the old rule. The saved prompts of the scheduled run and the catch-up check are refreshed on upgrade.
+- `recover` no longer closes a run that is still going in another session: it closes only runs that stopped by the rule above.
 
 ## [0.42.1] - 2026-12-13
 

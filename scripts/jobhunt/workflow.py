@@ -201,6 +201,9 @@ def plan(i: PlanInput) -> Plan:
                 max_parallel=i.max_parallel, waves=waves, company_site_lane=company_lane)
 
 
+RUN_STALE_MINUTES = 45  # a run that beats and shows no beat for this long has stopped
+
+
 class RunRecord(Strict):
     """One panel runs doc; other fields of the doc are ignored."""
 
@@ -234,7 +237,7 @@ class CatchUpInput(Strict):
     active_hours: tuple[int, int] | None = Field(None, description="local start and end hour when runs may happen, e.g. (9, 21)")
     local_hour: int | None = Field(None, ge=0, le=23, description="the user's local hour now, needed with active_hours")
     lanes: list[RunBeat] = Field(default_factory=list, description="lanes docs of running runs: their heartbeats show the run is alive")
-    stale_minutes: int = Field(30, ge=10, le=240, description="a run with heartbeats that shows none for this long has stopped")
+    stale_minutes: int = Field(RUN_STALE_MINUTES, ge=10, le=240, description="a run with heartbeats that shows none for this long has stopped")
 
 
 class CatchUp(Strict):
@@ -248,17 +251,18 @@ def _utc(d: datetime) -> datetime:
     return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
-def _run_stopped(r: RunRecord, i: CatchUpInput, now: datetime) -> bool:
-    """A run that beats is dead after stale_minutes of silence, and in any case after its budget plus 30 minutes.
-    A run from before heartbeats keeps the old rule: its budget (at least 3 hours) plus 30 minutes."""
+def _run_stopped(r: RunRecord, lanes: list, budget_minutes: int, stale_minutes: int, now: datetime) -> bool:
+    """Whether a run still marked running has stopped. A run whose orchestrator beats (runs heartbeatAt) is
+    stopped after stale_minutes with no beat from it or its lanes, and in any case after its budget (at least
+    3 hours, 12 with no budget) plus an hour, counted from the start so a stuck run that keeps beating still
+    ends. A run from before heartbeats keeps the old rule: its budget, at least 3 hours, plus 30 minutes."""
     started = _utc(r.startedAt)
-    beats = [_utc(b) for b in [r.heartbeatAt] + [x.heartbeatAt or x.startedAt for x in i.lanes if x.runId == r.id] if b]
-    if not beats:
-        return now - started > timedelta(minutes=max(i.budget_minutes, 180) + 30)
-    if now - max(beats) > timedelta(minutes=i.stale_minutes):
+    if r.heartbeatAt is None:
+        return now - started > timedelta(minutes=max(budget_minutes, 180) + 30)
+    beats = [_utc(r.heartbeatAt)] + [_utc(b) for b in (x.heartbeatAt or x.startedAt for x in lanes if x.runId == r.id) if b]
+    if now - max(beats) > timedelta(minutes=stale_minutes):
         return True
-    ceiling = (i.budget_minutes or 720) + 30  # counted from the start, so a run that keeps beating still ends
-    return now - started > timedelta(minutes=ceiling)
+    return now - started > timedelta(minutes=max(budget_minutes or 720, 180) + 60)
 
 
 def catch_up(i: CatchUpInput) -> CatchUp:
@@ -267,7 +271,7 @@ def catch_up(i: CatchUpInput) -> CatchUp:
     if not i.enabled:
         return CatchUp(catch_up=False, reasons=["schedule is off"])
     runs = sorted(i.runs, key=lambda r: _utc(r.startedAt))
-    aborted = [r.id for r in runs if r.status == "running" and r.finishedAt is None and _run_stopped(r, i, now)]
+    aborted = [r.id for r in runs if r.status == "running" and r.finishedAt is None and _run_stopped(r, i.lanes, i.budget_minutes, i.stale_minutes, now)]
     live = [r for r in runs if r.status == "running" and r.finishedAt is None and r.id not in aborted]
     reasons: list[str] = []
     if aborted:
@@ -409,7 +413,9 @@ class AppRecord(Strict):
 
 class RecoverInput(Strict):
     now: datetime
-    current_run_id: str | None = Field(None, description="this run's id: every other run with no finish time stopped before its report")
+    current_run_id: str | None = Field(None, description="this run's id: other runs that stopped before their report are closed")
+    budget_minutes: int = Field(0, ge=0, le=720, description="profile runBudgetMinutes, to judge runs from before heartbeats")
+    run_stale_minutes: int = Field(RUN_STALE_MINUTES, ge=10, le=240, description="a run that beats and shows no beat for this long has stopped")
     applications: list[AppRecord] = Field(default_factory=list, description="applications with runId, status and platform, to total a stopped run")
     stale_minutes: int = Field(20, ge=5, le=240, description="a lane with no heartbeat for this long has stopped")
     max_retries: int = Field(3, ge=1, le=10)
@@ -491,6 +497,8 @@ def recover(i: RecoverInput) -> Recovery:
         for r in i.runs:
             if r.id == i.current_run_id or r.finishedAt is not None or r.status not in ("running", "aborted"):
                 continue
+            if r.status == "running" and not _run_stopped(r, i.lanes, i.budget_minutes, i.run_stale_minutes, now):
+                continue  # still alive elsewhere: leave it running
             mine = [a for a in i.applications if a.runId == r.id]
             if not mine and r.status == "aborted":
                 continue
