@@ -4,6 +4,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-13
+
 ### Fixed
 
 - Approved replies are no longer held because the resume Drive link is private: the run attaches your resume PDF and sends the exact approved text. New drafts say the resume is attached.
