@@ -333,3 +333,11 @@ def test_upload_approval_wired():
     runner = (root / "agents/platform-runner.md").read_text()
     assert "lanes/{runId}_{laneId}" in runner and "heartbeatAt" in runner
     assert "jobhunt_workflow.py recover" in (root / "skills/run-pipeline/SKILL.md").read_text()
+
+
+def test_interview_prep_wired():
+    root = Path(__file__).resolve().parent.parent
+    for n in ('listen(db,"preps","preps")', "function prepDrawer", '"Prep pack"', "S.preps=[{"):
+        assert n in HTML, n
+    assert "jobhunt_prep.py plan" in (root / "skills/run-pipeline/SKILL.md").read_text()
+    assert "`preps/{threadId}`" in (root / "skills/setup-dashboard/SKILL.md").read_text()
