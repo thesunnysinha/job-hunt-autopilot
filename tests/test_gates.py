@@ -277,3 +277,9 @@ def test_whole_number_needs_a_rounding_rule():
     assert not _years(4, "down").allow and not _years(3, "up").allow
     assert _years(4, "up", topic="skill", skill="python", skills={"python": 3.8}).allow
     assert not _years(5, "up").allow
+
+
+def test_failed_without_a_page_is_allowed_but_blocked_still_needs_one():
+    assert _blk(new="failed", kind="other", url="", reason="Browser crashed before the form loaded", next_step="Claude retries on the next run").allow
+    assert not _blk(new="failed", kind="other", url="http://x", reason="Browser crashed before the form loaded").allow
+    assert not _blk(url="").allow
