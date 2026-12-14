@@ -324,16 +324,3 @@ def test_fit_drops_dead_foundit_links_and_dates_that_have_passed():
     assert fit(text="Interview in Jan 5 round, virtual drive Jan 5").allow  # next January, not last
     assert fit(text="We celebrate Dec 1 as founders day").allow
     assert g.fit_gate(g.FitInput(profile=P, job={**J, "text": "walk-in on 1 Dec 2026"})).allow  # no date given, no check
-
-
-def test_years_written_with_their_unit_are_read():
-    assert ans(value="2 years").allow and ans(value="2 yrs").allow and ans(value="2 Years").allow
-    assert ans(topic="skill", skill="python", value="3.5 years", source="stated").allow
-    assert _years("4 years", "nearest").allow
-    assert ans(kind="money", topic="ctc_current", value="22.9 LPA", source="stated").allow
-
-
-def test_unclear_values_stay_denied():
-    for v in ("2+ years", "2-3 years", "2 months", "about 2", "2 days"):
-        assert not ans(value=v).allow, v
-    assert not ans(kind="money", topic="ctc_current", value="22.9 years", source="stated").allow

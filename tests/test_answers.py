@@ -246,3 +246,18 @@ def test_years_value_reads_one_number_only():
     assert A.years_value("4 years") == 4.0 and A.years_value("3.5 yrs") == 3.5 and A.years_value(2) == 2.0
     for v in ("4+", "2-3 years", "6 months", "", None, True):
         assert A.years_value(v) is None, v
+
+
+def test_found_option_label_does_not_replace_the_resume_number():
+    saved = [{"id": "src-skill-years-python", "skill": "python", "kind": "years", "answer": "4 Years", "foundIn": "resume"}]
+    profile = {**PROFILE, "skill_years": {}, "source_facts": {"resume": {"skill_years": {"python": 3.6}}}}
+    assert A.skill_years_known(profile, saved)["python"] == (3.6, "resume")
+
+
+def test_unreadable_years_answer_is_asked_again_and_not_retried():
+    saved = [{"id": "years-rust", "skill": "rust", "kind": "years", "answer": "4+"}]
+    gaps = A.gaps({"answers": saved, "now": "2026-12-14T10:00:00Z",
+                   "jobs": [{"key": "j1", "denied": [{"question": "Years of Rust", "reason": "no stated years for this skill", "skill": "rust"}]}]})
+    assert gaps["reuse"] == [] and gaps["waiting"] == {"j1": ["years-rust"]}
+    out = A.ready({"answers": saved, "applications": [{"id": "j1", "status": "blocked", "waitingOn": ["years-rust"]}]})
+    assert out["retry"] == []

@@ -123,7 +123,7 @@ def _source_facts(profile: dict):
             yield src, f
 
 
-_YEARS = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(?:years?|yrs?\.?)?\s*$", re.I)
+_YEARS = re.compile(r"^\s*\+?((?:\d+(?:\.\d*)?|\.\d+))\s*(?:years?|yrs?\.?)?\s*$", re.I)
 
 
 def years_value(v) -> float | None:
@@ -135,6 +135,13 @@ def years_value(v) -> float | None:
     return float(m.group(1)) if m else None
 
 
+def answered(a: dict | None) -> bool:
+    """An answer the hunt can use: given, not pending, and for a skill's years a number it can read."""
+    if not a or a.get("pending") is True or not str(a.get("answer", "")).strip():
+        return False
+    return not a.get("skill") or years_value(a.get("answer")) is not None
+
+
 def skill_years_known(profile: dict, answers: list[dict]) -> dict:
     """Per-skill years the user stated: profile first, then answered bank entries, then years written in the
     resume or LinkedIn as a number for that skill. Nothing is worked out from job dates."""
@@ -144,6 +151,10 @@ def skill_years_known(profile: dict, answers: list[dict]) -> dict:
             if (n := years_value(v)) is not None:
                 out[canon_skill(k)] = (n, src)
     for a in answers:
+        # An answer found in the resume or LinkedIn holds the form option that was picked ("4 Years" for 3.6), so the
+        # page's own number above stays the source; only answers the user gave are read here.
+        if a.get("foundIn") in SOURCES:
+            continue
         if a.get("skill") and a.get("pending") is not True and (n := years_value(a.get("answer"))) is not None:
             out[canon_skill(a["skill"])] = (n, "answer:" + str(a.get("id", "")))
     for k, v in (profile.get("skill_years") or {}).items():
@@ -439,7 +450,7 @@ def gaps(d: dict) -> dict:
 
     def want(job: str, aid: str, base: dict, label: str):
         cur = answers.get(aid)
-        if cur and cur.get("pending") is not True and str(cur.get("answer", "")).strip():
+        if answered(cur):
             reuse.append({"jobKey": job, "id": aid})
             return
         doc = writes.get(aid) or {**base, **{k: v for k, v in (cur or {}).items() if k != "id"}}
@@ -489,7 +500,7 @@ def gaps(d: dict) -> dict:
 def ready(d: dict) -> dict:
     """Blocked applications whose waitingOn answers are now all answered, and profile fields those answers set."""
     answers = {a["id"]: a for a in d.get("answers", []) if isinstance(a, dict) and a.get("id")}
-    done = {k for k, a in answers.items() if a.get("pending") is not True and str(a.get("answer", "")).strip()}
+    done = {k for k, a in answers.items() if answered(a)}
     retry = [a.get("id") for a in d.get("applications", []) if isinstance(a, dict) and a.get("status") == "blocked"
              and a.get("waitingOn") and all(w in done for w in a["waitingOn"])]
     patch = {}
