@@ -44,36 +44,44 @@ for agent in sorted((root / "agents").glob("*.md")) if (root / "agents").is_dir(
         errors.append(f"agents/{agent.name}: frontmatter name must match file name")
 
 # The skill and agent counts named in the docs stay in step with the folders, and the Codex
-# package carries every shared skill and agent.
-try:
-    skill_names = {d.name for d in (root / "skills").iterdir() if (d / "SKILL.md").is_file()}
-    agent_names = {p.stem for p in (root / "agents").glob("*.md")}
-    count_claims = [
-        ("docs/CODEX.md", r"all\s+(\d+)\s+shared\s+skills", len(skill_names), "shared skills"),
-        ("docs/CODEX.md", r"all\s+(\d+)\s+corresponding\s+project\s+agents", len(agent_names), "project agents"),
-        ("README.md", r"The\s+(\d+)\s+agents\s+behind\s+them", len(agent_names), "agents"),
-    ]
-    for doc, pattern, actual, what in count_claims:
+# package carries exactly the shared skills and agents (plus its own helper skills).
+CODEX_ONLY_SKILLS = {"job-hunt-pilot", "job-hunt-run", "job-hunt-schedule", "job-hunt-setup"}
+skill_names = {d.name for d in (root / "skills").iterdir() if (d / "SKILL.md").is_file()}
+agent_names = {p.stem for p in (root / "agents").glob("*.md")} if (root / "agents").is_dir() else set()
+count_claims = [
+    ("docs/CODEX.md", r"all\s+(\d+)\s+shared\s+skills", len(skill_names), "shared skills"),
+    ("docs/CODEX.md", r"all\s+(\d+)\s+corresponding\s+project\s+agents", len(agent_names), "project agents"),
+    ("README.md", r"The\s+(\d+)\s+agents\s+behind\s+them", len(agent_names), "agents"),
+]
+for doc, pattern, actual, what in count_claims:
+    try:
         said = re.findall(pattern, (root / doc).read_text())
-        if not said:
-            errors.append(f"{doc}: the sentence giving the number of {what} is missing or reworded (validate.py looks for it)")
-        for n in said:
-            if int(n) != actual:
-                errors.append(f"{doc}: says {n} {what}, the folder has {actual}")
-    codex_agents = root / ".codex" / "agents"
-    if not codex_agents.is_dir():
-        errors.append(".codex/agents is missing")
-    else:
-        codex_agent_names = {p.stem for p in codex_agents.glob("*.toml")}
-        for name in sorted(agent_names - codex_agent_names):
-            errors.append(f".codex/agents: no {name}.toml for agents/{name}.md")
-        for name in sorted(codex_agent_names - agent_names):
-            errors.append(f".codex/agents/{name}.toml has no agents/{name}.md")
-    for name in sorted(skill_names):
-        if not (root / "codex-skills" / name / "SKILL.md").is_file():
-            errors.append(f"codex-skills: shared skill {name} is missing")
-except Exception as e:
-    errors.append(f"skill and agent counts unreadable: {e}")
+    except OSError as e:
+        errors.append(f"{doc} unreadable: {e}")
+        continue
+    if not said:
+        errors.append(f"{doc}: the sentence giving the number of {what} is missing or reworded (validate.py looks for it)")
+    for n in said:
+        if int(n) != actual:
+            errors.append(f"{doc}: says {n} {what}, the folder has {actual}")
+codex_agents = root / ".codex" / "agents"
+if not codex_agents.is_dir():
+    errors.append(".codex/agents is missing")
+else:
+    codex_agent_names = {p.stem for p in codex_agents.glob("*.toml")}
+    for name in sorted(agent_names - codex_agent_names):
+        errors.append(f".codex/agents: no {name}.toml for agents/{name}.md")
+    for name in sorted(codex_agent_names - agent_names):
+        errors.append(f".codex/agents/{name}.toml has no agents/{name}.md")
+codex_skills = root / "codex-skills"
+if not codex_skills.is_dir():
+    errors.append("codex-skills is missing")
+else:
+    codex_skill_names = {d.name for d in codex_skills.iterdir() if (d / "SKILL.md").is_file()}
+    for name in sorted(skill_names - codex_skill_names):
+        errors.append(f"codex-skills: shared skill {name} is missing")
+    for name in sorted(codex_skill_names - skill_names - CODEX_ONLY_SKILLS):
+        errors.append(f"codex-skills/{name} is not a shared skill or a known Codex helper")
 
 # Version and changelog stay in step: plugin.json is the source of truth, CHANGELOG.md has one section per release.
 try:
