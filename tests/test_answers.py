@@ -232,3 +232,17 @@ def test_choice_questions_are_never_drafted():
                {"label": "Describe your notice", "options": ["Immediate", "30 days"], "required": True}], saved=[])
     assert [r["category"] for r in out["results"]] != ["open_ended", "open_ended"]
     assert out["results"][0]["needs"] == "answer"
+
+
+def test_years_answer_written_with_its_unit_is_used_and_passes_the_gate():
+    saved = SAVED + [{"id": "rust-years", "question": "Years of Rust", "skill": "rust", "answer": "2 years"}]
+    out = run([{"label": "Years of experience in Rust?"}], saved=saved)
+    r = out["results"][0]
+    assert r["category"] == "skill_years" and r["proposal"]["value"] == 2.0
+    assert out["skill_years"]["rust"] == 2.0 and gate(r, out).allow
+
+
+def test_years_value_reads_one_number_only():
+    assert A.years_value("4 years") == 4.0 and A.years_value("3.5 yrs") == 3.5 and A.years_value(2) == 2.0
+    for v in ("4+", "2-3 years", "6 months", "", None, True):
+        assert A.years_value(v) is None, v

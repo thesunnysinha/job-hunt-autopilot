@@ -30,11 +30,18 @@ class AnswerInput(Strict):
     proposal: AnswerProposal
 
 
-def _num(v: str | float) -> float | None:
-    try:
-        return float(str(v).lower().replace("lpa", "").strip())
-    except ValueError:
-        return None
+# One number with an optional unit that fits the answer's kind, as forms and agents write it: "4", "4 years",
+# "3.5 yrs", "22.9 LPA", "30 days". A range, "4+", two numbers or a unit of another kind ("4 months" for years) is
+# not one value, so it stays unreadable and the gate denies it.
+_UNITS = {"years": r"years?|yrs?\.?", "money": r"lpa|lakhs?", "notice": r"days?"}
+
+
+def _num(v: str | float, kind: str = "") -> float | None:
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v)
+    unit = _UNITS.get(kind)
+    m = re.match(rf"^\s*(\d+(?:\.\d+)?)\s*(?:{unit})?\s*$" if unit else r"^\s*(\d+(?:\.\d+)?)\s*$", str(v), re.I)
+    return float(m.group(1)) if m else None
 
 
 def _round(x: float, how: str) -> float | None:
@@ -53,7 +60,7 @@ def answer_gate(i: AnswerInput) -> Decision:
         want = _round(base, p.year_rounding)
         if want is None:
             return deny(f"form needs a whole number but {base} has decimals and no rounding rule is saved: ask the user once (nearest, up or down) and save yearRounding")
-        n = _num(a.value)
+        n = _num(a.value, a.kind)
         if n is None or n != want:
             return deny(f"whole-number answer must be {want:g} under the saved rounding rule '{p.year_rounding}'")
         if want > math.ceil(p.total_exp) and a.topic == "total_exp":
@@ -85,7 +92,7 @@ def answer_gate(i: AnswerInput) -> Decision:
         if a.kind == "choice" and str(a.value).strip().lower() != p.facts[a.fact_key].strip().lower():
             return deny(f"stated fact '{a.fact_key}' is '{p.facts[a.fact_key]}', not '{a.value}'")
     if a.kind == "years":
-        n = _num(a.value)
+        n = _num(a.value, a.kind)
         if n is None:
             return deny("years answer must be a number")
         if a.topic == "total_exp" and n != p.total_exp:
@@ -181,7 +188,7 @@ def _match(a: AnswerProposal, expected: float, label: str, flags: list[str], rul
             if days and rule is None:
                 flags.append("no notice option rule set: the panel setting noticeOptionRule decides this")
         return Decision(allow=True, reasons=[f"option matches profile {label}"], flags=flags)
-    n = _num(a.value)
+    n = _num(a.value, a.kind)
     if n is None or abs(n - expected) > 1e-9:
         return deny(f"{label} must be {expected}")
     return Decision(allow=True, reasons=[f"matches profile {label}"], flags=flags)

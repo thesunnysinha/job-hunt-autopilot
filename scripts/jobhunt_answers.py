@@ -123,24 +123,32 @@ def _source_facts(profile: dict):
             yield src, f
 
 
+_YEARS = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(?:years?|yrs?\.?)?\s*$", re.I)
+
+
+def years_value(v) -> float | None:
+    """A number of years as the user or a page wrote it ("4", "4 years", "3.5 yrs"), or None for anything else
+    ("4+", "2-3", "6 months"), so a saved answer is never lost over its unit and never guessed from a range."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v)
+    m = _YEARS.match(str(v or ""))
+    return float(m.group(1)) if m else None
+
+
 def skill_years_known(profile: dict, answers: list[dict]) -> dict:
     """Per-skill years the user stated: profile first, then answered bank entries, then years written in the
     resume or LinkedIn as a number for that skill. Nothing is worked out from job dates."""
     out = {}
     for src, f in reversed(list(_source_facts(profile))):
         for k, v in (f.get("skill_years") or {}).items():
-            try:
-                out[canon_skill(k)] = (float(v), src)
-            except (TypeError, ValueError):
-                pass
+            if (n := years_value(v)) is not None:
+                out[canon_skill(k)] = (n, src)
     for a in answers:
-        if a.get("skill") and a.get("pending") is not True and str(a.get("answer", "")).strip():
-            try:
-                out[canon_skill(a["skill"])] = (float(str(a["answer"]).strip()), "answer:" + str(a.get("id", "")))
-            except ValueError:
-                pass
+        if a.get("skill") and a.get("pending") is not True and (n := years_value(a.get("answer"))) is not None:
+            out[canon_skill(a["skill"])] = (n, "answer:" + str(a.get("id", "")))
     for k, v in (profile.get("skill_years") or {}).items():
-        out[canon_skill(k)] = (float(v), "profile")
+        if (n := years_value(v)) is not None:
+            out[canon_skill(k)] = (n, "profile")
     return out
 
 
