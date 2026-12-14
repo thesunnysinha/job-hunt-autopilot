@@ -211,9 +211,10 @@ def _reply_from(a: dict, inbox: list[dict]) -> dict | None:
 
 
 class Planner:
-    def __init__(self, s: dict, left: dict, outreach_connects: set[str] | None = None):
+    def __init__(self, s: dict, left: dict, outreach_connects: set[str] | None = None, outreach_recent: set[str] | None = None):
         self.s, self.left = s, dict(left)
         self.outreach_connects = outreach_connects or set()  # profiles recruiter outreach already sent a request to
+        self.outreach_recent = outreach_recent or set()  # profiles and addresses recruiter outreach wrote to in the last 3 days
         self.actions: list[dict] = []
         self.drafts = 0
 
@@ -291,16 +292,30 @@ def _after_apply(p: Planner, base: dict, asks: list[dict]) -> None:
         p.draft(base, a, "after_apply", "let them know you applied directly, and thank them")
 
 
+_PROFILE_IN = re.compile(r"linkedin\.com/in/([^/?#\s\"'<>()\[\]{},;]+)", re.I)
+_MAIL_IN = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def _person_keys(doc: dict) -> set[str]:
+    """li:<slug> and mail:<address> keys for a referral ask or an outreach record (same rule as jobhunt_outreach)."""
+    text = " ".join(str(doc.get(f) or "") for f in ("linkedinUrl", "address", "recruiterProfile"))
+    keys = {"li:" + unquote(m).rstrip(".:!?").lower() for m in _PROFILE_IN.findall(text)}
+    return keys | {"mail:" + m.lower() for m in _MAIL_IN.findall(text)}
+
+
 def _outreach(p: Planner, base: dict, a: dict, s: dict, now: datetime, hours_left: int) -> None:
     if a.get("state") in ("declined", "given", "closed", "thanked"):
         return
     if a.get("draftKind") in OUTREACH and p.send(base, a):
         return
     kinds = _kinds(a)
+    if not kinds and _person_keys(a) & p.outreach_recent:
+        p.add(base, "wait", "recruiter outreach wrote to this person in the last 3 days: the referral ask waits so they do not get two cold messages", a,
+              hours_left=hours_left)
+        return
     if "ask" not in kinds:
         if a.get("channel") == "linkedin" and a.get("connection") != "connected":
-            slug = (re.search(r"linkedin\.com/in/([^/?#\s]+)", str(a.get("linkedinUrl") or a.get("address") or ""), re.I) or [None, ""])[1]
-            if "connect" in kinds or a.get("connection") == "pending" or unquote(slug).lower() in p.outreach_connects - {""}:
+            if "connect" in kinds or a.get("connection") == "pending" or _person_keys(a) & p.outreach_connects:
                 p.add(base, "check_connection", "connection request sent: check on their profile whether they accepted", a,
                       to=a.get("linkedinUrl"))
             else:
@@ -327,9 +342,12 @@ def plan(d: dict) -> dict:
     outreach_sent = [{"channel": "linkedin", "sent": [{**e, "at": e.get("at") if _when(e.get("at")) else _iso(now)}
                                                       for e in _sent(o) if e["kind"] in ("connect", "message")]}
                      for o in d.get("outreach") or [] if isinstance(o, dict)]
-    outreach_connects = {unquote(m.group(1)).lower() for o in d.get("outreach") or [] if isinstance(o, dict)
-                         and "connect" in _kinds(o) for m in [re.search(r"linkedin\.com/in/([^/?#\s]+)", str(o.get("recruiterProfile") or ""), re.I)] if m}
-    p = Planner(s, linkedin_left(all_asks + outreach_sent, s, now), outreach_connects)
+    outreach_docs = [o for o in d.get("outreach") or [] if isinstance(o, dict)]
+    outreach_connects = {k for o in outreach_docs if "connect" in _kinds(o) for k in _person_keys(o) if k.startswith("li:")}
+    outreach_recent = {k for o in outreach_docs
+                       if any(not _when(e.get("at")) or now - _when(e.get("at")) <= timedelta(days=3) for e in _sent(o))
+                       for k in _person_keys(o)}
+    p = Planner(s, linkedin_left(all_asks + outreach_sent, s, now), outreach_connects, outreach_recent)
     for r in d.get("referrals") or []:
         if not isinstance(r, dict) or r.get("state") in ("closed", "skipped"):
             continue

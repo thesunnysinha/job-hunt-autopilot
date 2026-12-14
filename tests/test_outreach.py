@@ -167,7 +167,7 @@ LI = {"kind": "connect", "draft_status": "approved", "approved_body": "Hi Asha, 
 MAILTO = "asha" + AT + "acme.example.com"
 MAIL = {"kind": "email", "draft_status": "approved", "approved_body": "Hi Asha, I'd like to apply.", "send_body": "Hi Asha, I'd like to apply.",
         "to": MAILTO, "saved_address": MAILTO, "address_source": "post", "source_text": f"Send CVs to {MAILTO} today", "daily_cap": 10,
-        "sent_today": 0, "sent_kinds": [], "already_contacted": False}
+        "sent_today": 0, "sent_kinds": [], "already_contacted": False, "mailbox_used": False}
 
 
 def test_gate_registered():
@@ -311,7 +311,7 @@ def test_shared_profile_mailbox_falls_back_to_linkedin():
 
 
 def test_member_id_links_skipped_and_profile_case_kept():
-    out = run_pick(posts=[post(1, author_profile="https://www.linkedin.com/in/ACoAABcDeFg")])
+    out = run_pick(posts=[post(1, author_profile="https://www.linkedin.com/in/ACoAABcDeFgHiJkLmNoPqRsTuVwXyZ0123456789")])
     assert out["drafts"] == [] and "member id" in out["skipped"][0]["why"]
     d = run_pick(posts=[post(2, author_profile="https://www.linkedin.com/in/Jane-Doe-42/")])["drafts"][0]
     assert d["recruiterProfile"] == "https://www.linkedin.com/in/Jane-Doe-42"
@@ -323,17 +323,24 @@ def test_referral_plan_does_not_send_a_second_request_to_an_outreach_recruiter()
            "createdAt": "2026-12-13T10:00:00Z"}
     ask = {"id": "acme-ml--c1", "referralId": "acme-ml", "contactId": "c1", "channel": "linkedin", "state": "queued", "wave": 1,
            "linkedinUrl": "https://www.linkedin.com/in/Jane-Doe", "connection": "none"}
-    od = {"id": "li-j", "recruiterProfile": "https://www.linkedin.com/in/jane-doe", "sent": [{"kind": "connect", "at": NOW}]}
+    od = {"id": "li-j", "recruiterProfile": "https://www.linkedin.com/in/jane-doe", "sent": [{"kind": "connect", "at": "2026-12-08T00:00:00Z"}]}
     acts = [a["action"] for a in R.plan({"now": NOW, "referrals": [ref], "asks": [ask], "outreach": [od]})["actions"]]
     assert "draft_connect" not in acts and "check_connection" in acts
+    recent = {**od, "sent": [{"kind": "connect", "at": NOW}]}
+    acts = [a["action"] for a in R.plan({"now": NOW, "referrals": [ref], "asks": [ask], "outreach": [recent]})["actions"]]
+    assert acts == ["wait"]
     acts = [a["action"] for a in R.plan({"now": NOW, "referrals": [ref], "asks": [ask]})["actions"]]
     assert "draft_connect" in acts
 
 
 def test_pending_connects_get_a_connection_check():
-    doc = {"id": "li-1", "recruiterProfile": "https://www.linkedin.com/in/a", "connection": "none",
+    doc = {"id": "li-1", "recruiterProfile": "https://www.linkedin.com/in/a", "connection": "pending",
            "sent": [{"kind": "connect", "at": "2026-12-10T00:00:00Z"}]}
     assert O.pick({"now": NOW, "settings": ON, "outreach": [doc]})["next"][0]["kind"] == "check_connection"
+    for stale in ({**doc, "connection": "none"}, {**doc, "sent": [{"kind": "connect", "at": "2026-10-01T00:00:00Z"}]}):
+        assert O.pick({"now": NOW, "settings": ON, "outreach": [stale]})["next"] == []
+    many = [{**doc, "id": f"li-{i}"} for i in range(25)]
+    assert len(O.pick({"now": NOW, "settings": ON, "outreach": many})["next"]) == O.CHECKS_PER_RUN
 
 
 def test_more_no_reply_forms_and_garbled_ages():
@@ -343,3 +350,29 @@ def test_more_no_reply_forms_and_garbled_ages():
         assert not outreach_send_gate(OutreachSendInput(**{**MAIL, "to": m, "saved_address": m, "source_text": m})).allow, local
     assert run_pick(posts=[post(1, posted_at="1" + "0" * 12 + "y")])["drafts"] == []
     assert O.settings_of({"settings": {"linkedinConnectsPerDay": "20.0"}})["connects_per_day"] == 20
+
+
+# ---------- review round 4 ----------
+
+def test_ages_with_trailing_text_and_huge_numbers():
+    assert run_pick(posts=[post(1, posted_at="3d • Edited •")])["drafts"]
+    assert run_pick(posts=[post(1, posted_at="9" * 400 + "h")])["drafts"] == []
+    assert run_pick(posts=[post(1, posted_at="2mo")])["drafts"] == []
+
+
+def test_contacted_links_with_trailing_punctuation():
+    for saved in ("[Jane](https://www.linkedin.com/in/jane-doe)", "see linkedin.com/in/jane-doe.", "linkedin.com/in/jane-doe, thanks"):
+        assert run_pick(posts=[post(1, author_profile="https://www.linkedin.com/in/jane-doe")], contacted=[saved])["drafts"] == [], saved
+
+
+def test_vanity_slug_starting_with_acoa_is_fine():
+    assert run_pick(posts=[post(1, author_profile="https://www.linkedin.com/in/acoates")])["drafts"]
+
+
+def test_gate_one_mail_per_mailbox_fails_closed():
+    assert not outreach_send_gate(OutreachSendInput(**{**MAIL, "mailbox_used": True})).allow
+    assert not outreach_send_gate(OutreachSendInput(**{k: v for k, v in MAIL.items() if k != "mailbox_used"})).allow
+
+
+def test_plan_survives_huge_cooldown():
+    assert O.plan({"now": NOW, "roles": ["ML Engineer"], "cooldown_days": 10 ** 10})["queries"]

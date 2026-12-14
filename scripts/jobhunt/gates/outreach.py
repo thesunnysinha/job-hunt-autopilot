@@ -47,6 +47,7 @@ class OutreachSendInput(Strict):
     source_text: str = Field(default="", description="email only: the post text, or the profile's contact info, the address was read from")
     sent_kinds: list[Kind] = Field(description="kinds already sent to this person, one entry per send (an empty list when none)")
     already_contacted: bool = Field(description="the user wrote to this person before, outside this record")
+    mailbox_used: bool = Field(default=True, description="email only: another outreach record already sent to this address (false only when none has)")
     connection: Literal["connected", "pending", "none", "unknown"] = Field(default="unknown", description="as the profile shows it right now")
     sent_today: int = Field(ge=0, description="sends of this type in the last 24 hours (LinkedIn connects, LinkedIn messages, or outreach emails), counting referral messages too")
     daily_cap: int = Field(ge=0, description="linkedinConnectsPerDay, linkedinMessagesPerDay or outreachEmailsPerDay")
@@ -73,6 +74,8 @@ def outreach_send_gate(i: OutreachSendInput) -> Decision:
             return deny("an outreach email needs an address the post or the recruiter's profile gives; never a guessed one")
         if addr not in {m.lower() for m in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", i.source_text)}:
             return deny(f"the address does not appear in the {i.address_source or 'post'} text: never a guessed one")
+        if i.mailbox_used:
+            return deny("outreach already wrote to this address: one mail per mailbox")
         if NO_REPLY.match(addr):
             return deny("a no-reply address is not a way to reach a recruiter")
         if i.sent_kinds:

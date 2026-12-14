@@ -43,8 +43,10 @@ LIMITS = {"per_run": (0, 15), "per_day": (0, 30), "max_post_age_days": (1, 60), 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 URL = re.compile(r"https?://[^\s<>\"')\]]+", re.I)
 POST_PATH = re.compile(r"^/(posts/[^/]+|feed/update/urn:li:(activity|share|ugcPost):\d+)/?$", re.I)
-LOOSE_PROFILE = re.compile(r"linkedin\.com/in/([^/?#\s\"'<>]+)", re.I)
-AGE = re.compile(r"^(\d+)\s*(m|min|mins|h|hr|hrs|d|w|mo|y|yr)s?$", re.I)
+LOOSE_PROFILE = re.compile(r"linkedin\.com/in/([^/?#\s\"'<>()\[\]{},;]+)", re.I)
+AGE = re.compile(r"^(\d{1,4})\s*(mins|min|mo|m|hrs|hr|h|d|w|yr|y)s?\b", re.I)  # "3d", "1w • Edited"
+CHECK_DAYS = 30  # a connection request unanswered this long is left alone
+CHECKS_PER_RUN = 10
 AGE_UNIT = {"m": 1 / 1440, "min": 1 / 1440, "mins": 1 / 1440, "h": 1 / 24, "hr": 1 / 24, "hrs": 1 / 24, "d": 1, "w": 7, "mo": 30, "y": 365, "yr": 365}
 NO_REPLY = re.compile(r"^(no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer-daemon|notifications?)\b", re.I)
 
@@ -106,7 +108,7 @@ def posted_when(v, now: datetime) -> datetime | None:
     t = _when(v)
     if t:
         return t
-    m = AGE.match(str(v or "").strip().rstrip("•").strip())
+    m = AGE.match(str(v or "").strip())
     if not m:
         return None
     days = int(m.group(1)) * AGE_UNIT[m.group(2).lower()]
@@ -157,9 +159,9 @@ def build_queries(d: dict) -> list[dict]:
 def plan(d: dict) -> dict:
     now = _when(d.get("now")) or datetime.now(timezone.utc)
     try:
-        cool = timedelta(days=max(0, int(d.get("cooldown_days", 2))))
+        cool = timedelta(days=max(0, min(int(d.get("cooldown_days", 2)), 365)))
         limit = max(1, min(int(d.get("max_queries", 4)), 20))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         cool, limit = timedelta(days=2), 4
     seen = d.get("seen") if isinstance(d.get("seen"), dict) else {}
     qs = build_queries(d)
@@ -213,7 +215,7 @@ def _used_today(outreach: list[dict], referral_asks: list[dict], now: datetime) 
 def _keys_in(text) -> set[str]:
     """Every LinkedIn profile and email address written anywhere in a saved value, however it was written."""
     text = str(text or "")
-    keys = {"li:" + unquote(m).lower() for m in LOOSE_PROFILE.findall(text)}
+    keys = {"li:" + unquote(m).rstrip(".:!?").lower() for m in LOOSE_PROFILE.findall(text)}
     return keys | {"mail:" + m.lower() for m in EMAIL.findall(text)}
 
 
@@ -267,6 +269,7 @@ def pick(d: dict) -> dict:
                 "reasons": ["recruiter outreach is off (outreachMode)"]}
 
     # a connection request that was accepted gets one message, drafted for approval, within the message cap
+    checks = 0
     for doc in outreach:
         kinds = [e["kind"] for e in _sent(doc)]
         if ("connect" in kinds and "message" not in kinds and doc.get("connection") == "connected"
@@ -277,9 +280,13 @@ def pick(d: dict) -> dict:
                 continue
             left["messages"] -= 1
             nxt.append({"id": doc.get("id"), "kind": "message", "recruiterProfile": doc.get("recruiterProfile", "")})
-        elif ("connect" in kinds and "message" not in kinds and doc.get("connection") != "connected"
-                and doc.get("state") not in ("skipped", "closed")):
-            # the lane opens the profile and records `connection` (Message: connected, Pending: pending, Connect: none)
+        elif ("connect" in kinds and "message" not in kinds and doc.get("connection") in ("pending", "unknown", None)
+                and doc.get("state") not in ("skipped", "closed") and checks < CHECKS_PER_RUN
+                and any(_when(e.get("at")) and now - _when(e.get("at")) <= timedelta(days=CHECK_DAYS)
+                        for e in _sent(doc) if e["kind"] == "connect")):
+            # the lane opens the profile and records `connection` (Message: connected, Pending: pending, Connect: none);
+            # none means declined or withdrawn, and the record is left alone from then on
+            checks += 1
             nxt.append({"id": doc.get("id"), "kind": "check_connection", "recruiterProfile": doc.get("recruiterProfile", "")})
 
     known_ids = {str(o.get("id")) for o in outreach if o.get("id")}
@@ -300,7 +307,7 @@ def pick(d: dict) -> dict:
         if not slug:
             skipped.append({"url": url, "why": "the post is not by a person with a linkedin.com/in/ profile"})
             continue
-        if slug.startswith("acoa"):
+        if _segment(p.get("author_profile")).startswith("ACoA") and len(slug) >= 30:
             skipped.append({"url": url, "why": "the author link is a member id, not their public profile link: open the profile and pass that link"})
             continue
         pid = person_id(slug)
