@@ -35,8 +35,32 @@ def test_own_lock_is_refreshed_not_restarted():
 
 
 def test_ended_holder_gives_up_the_lock():
-    out = _lock(_held(holder={"status": "done", "finishedAt": "2026-12-14T09:55:00Z"}))[1]
+    d = _held(holder={"status": "done", "finishedAt": "2026-12-14T09:40:00Z"})
+    d["lock"]["heartbeatAt"] = "2026-12-14T09:40:00Z"
+    out = _lock(d)[1]
     assert out["take"] is True and out["stale"] is True and out["abort_run"] is None
+
+
+def test_ended_holder_still_beating_keeps_the_lock_for_its_post_work():
+    out = _lock(_held(holder={"status": "done", "finishedAt": "2026-12-14T09:55:00Z"}))[1]
+    assert out["take"] is False
+
+
+def test_badly_written_times_count_as_no_beat():
+    d = _held(holder={"status": None, "finishedAt": "", "extra": 1}, lane_beats=["14 Dec 2026 10:00 IST", None])
+    d["lock"]["heartbeatAt"] = "yesterday"
+    d["lock"]["acquiredAt"] = "2026-12-14T08:00:00Z"
+    code, out = _lock(d)
+    assert code == 0 and out["take"] is True and out["abort_run"] == "r1"
+    d["lane_beats"].append("2026-12-14T09:58:00Z")
+    assert _lock(d)[1]["take"] is False
+
+
+def test_lock_without_run_id_is_taken():
+    d = _held()
+    d["lock"] = {"acquiredAt": "2026-12-14T09:59:00Z"}
+    out = _lock(d)[1]
+    assert out["take"] is True and out["abort_run"] is None
 
 
 def test_silent_holder_is_stale_and_aborted():

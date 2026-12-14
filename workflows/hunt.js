@@ -19,7 +19,7 @@ const RULES = [
 
 // Discovery writes no lanes docs, so its agents keep the run lock alive themselves; a run silent for 75 minutes
 // may be taken over by the next run.
-const beat = runId => `While you work, keep the run lock alive as the run-pipeline skill's step 1 says: at least every 15 minutes and before you return, read lock/run on the panel (slug in job-hunt-config.md) and, when its runId is ${runId} and it has no releasedAt, merge heartbeatAt (now) with the version you read as ifVersion. If it holds another run, stop and return what you have.`
+const beat = runId => `While you work, keep the run lock alive as the run-pipeline skill's step 1 says: at least every 15 minutes and before you return, read lock/run on the panel (slug in job-hunt-config.md) and, when its runId is ${runId} and it has no releasedAt, merge heartbeatAt (now) with the version you read as ifVersion. A refused write means another agent of this run beat first: read again and retry once. If lock/run is missing, holds another run or has releasedAt, this run no longer holds it: stop and return what you have.`
 
 function asAgent(name, task, data) {
   return [
@@ -53,7 +53,7 @@ const planSchema = {
 phase('Prepare')
 const plan = await agent([
   RULES,
-  'You are the orchestrator for the pre-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do, in its order: step 1 of "Every run, in this order" as far as the run lock (schedule check, run lock); the Setup section; the rest of step 1 and steps 2 to 4 (upgrade, stale runs, memory, the runs doc, platform-syncer and gmail-handler, mail leads, blocker replies); and steps 1 to 3 of "Parallel lanes" (plan the lanes and group the queue). If another run holds the run lock, return stop true with that as stopReason.',
+  'You are the orchestrator for the pre-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do, in its order: step 1 of "Every run, in this order" as far as the run lock (schedule check, run lock); the Setup section; the rest of step 1 and steps 2 to 4 (upgrade, stale runs, memory, the runs doc, platform-syncer and gmail-handler, mail leads, blocker replies); and steps 1 to 3 of "Parallel lanes" (plan the lanes and group the queue). If another run holds the run lock, return stop true with that as stopReason. If you stop for any other reason after taking the lock, release it first as the skill\'s last step says.',
   `Write the runs doc with trigger "${trigger}" and runner "workflow".`,
   'Do not start any platform-runner, job-crawler or explorer: this workflow starts them. Do not apply to anything.',
   'Return JSON: stop (true when the run must not go on, for example the schedule period ended), stopReason, runId (the runs doc id), lanes (one per planned lane: platform and the full lane input the skill describes, including its queue items), waves (lane platform names per wave, from the plan), discover (true when the plan\'s explore list is not empty), explore (the plan\'s explore list), knownUrls (links from applications, queue, leads and the tracker, so discovery skips them) and notes (anything the report must say, such as platforms skipped as signed out).',
@@ -105,7 +105,7 @@ const results = []
 let lost = false
 for (const wave of plan.waves || []) {
   // Check the run lock before each wave, so a run that another run took over starts no new lane.
-  const check = () => agent([RULES, `${beat(plan.runId)} Do that once now and nothing else. Return held: false only when lock/run names another run or has releasedAt.`].join('\n\n'),
+  const check = () => agent([RULES, `${beat(plan.runId)} Do that once now and nothing else. Return held: false when lock/run is missing, names another run or has releasedAt.`].join('\n\n'),
     { label: 'lock', stallMs: 600000, schema: { type: 'object', required: ['held'], properties: { held: { type: 'boolean' } } } })
   // A check that stopped is tried once more; a second stop is treated as lost, since a lane started without the lock
   // could run beside another run.
