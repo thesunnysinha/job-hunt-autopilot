@@ -198,3 +198,60 @@ def test_guard_stops_claude_approving_outreach_or_writing_user_fields():
     assert guardlib.check_tool(w, {"ops": [{"path": "outreach/li-1", "data": {"draftStatus": "approved"}}]})
     assert guardlib.check_tool(w, {"ops": [{"path": "outreach/li-1", "data": {"userAction": "skip"}}]})
     assert guardlib.check_tool(w, {"ops": [{"path": "outreach/li-1", "data": {"draftStatus": "proposed"}}]}) is None
+
+
+# ---------- review round 1 ----------
+
+def test_referral_planner_counts_outreach_linkedin_sends():
+    import jobhunt_referrals as R
+    sent = [{"kind": "connect", "at": "2026-12-14T09:00:00Z"}] * 10 + [{"kind": "connect"}]
+    out = R.plan({"now": NOW, "outreach": [{"id": "li-1", "sent": sent + [{"kind": "email", "at": NOW}]}]})
+    assert out["linkedin"]["connects_left"] == R.DEFAULTS["connects_per_day"] - 11
+
+
+def test_contacted_matches_profile_links_however_written():
+    for saved in ("www.linkedin.com/in/Recruiter-1", "http://linkedin.com/in/recruiter-1/en", "https://in.linkedin.com/in/recruiter-1/details/x"):
+        assert run_pick(posts=[post(1)], referral_asks=[{"linkedinUrl": saved}])["drafts"] == [], saved
+        assert run_pick(posts=[post(1)], contacted=[saved])["drafts"] == [], saved
+
+
+def test_a_shared_mailbox_is_emailed_once():
+    box = "careers" + AT + "acme.example.com"
+    out = run_pick(posts=[post(1, text=f"CVs to {box}"), post(2, text=f"CVs to {box}")])
+    assert len(out["drafts"]) == 1
+    later = run_pick(posts=[post(3, text=f"CVs to {box}")], outreach=[{"id": "li-x", "address": box, "createdAt": "2026-12-01T00:00:00Z"}])
+    assert later["drafts"] == []
+
+
+def test_rejected_or_cancelled_message_is_not_offered_again():
+    doc = {"id": "li-1", "connection": "connected", "sent": [{"kind": "connect", "at": "2026-12-10T00:00:00Z"}]}
+    for st in ("rejected", "cancelled"):
+        assert O.pick({"now": NOW, "outreach": [{**doc, "draftStatus": st}]})["next"] == []
+
+
+def test_pending_request_blocks_the_email_path_too():
+    mail = "jobs" + AT + "acme.example.com"
+    out = run_pick(posts=[post(1, connection="pending", text=f"mail {mail}")])
+    assert out["drafts"] == [] and "pending" in out["skipped"][0]["why"]
+
+
+def test_caps_fail_closed_on_missing_times_and_unknown_post_date_is_skipped():
+    undated = [{"id": f"x{i}"} for i in range(10)]
+    assert run_pick(posts=[post(1)], outreach=undated)["drafts"] == []
+    sends = [{"id": "y", "createdAt": "2026-12-01T00:00:00Z", "sent": [{"kind": "connect"}] * 15}]
+    assert run_pick(posts=[post(1)], outreach=sends)["left"]["connects"] == 0
+    out = run_pick(posts=[post(2, posted_at="")])
+    assert out["drafts"] == [] and "date" in out["skipped"][0]["why"]
+
+
+def test_plan_and_pick_survive_odd_input():
+    assert O.plan({"now": NOW, "roles": "ML Engineer", "seen": [], "max_queries": "x"})["queries"]
+    q = O.plan({"now": NOW, "roles": ["ML Engineer"]})["queries"][0]["id"]
+    assert O.plan({"now": NOW, "roles": ["ML Engineer"], "seen": {q: {"found": "3 posts"}}})["queries"]
+    assert O.pick({"now": NOW, "settings": [], "posts": [post(1)]})["drafts"] == []
+
+
+def test_guard_catches_escaped_user_fields():
+    w = "mcp__claude-artifacts__db_str_replace"
+    assert guardlib.check_tool(w, {"path": "outreach/li-1", "new_str": '"userAction": "skip"'})
+    assert guardlib.check_tool(w, {"path": "applications/a1", "new_str": '"userNote": "x"'})

@@ -42,6 +42,7 @@ EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 URL = re.compile(r"https?://[^\s<>\"')\]]+", re.I)
 PROFILE = re.compile(r"^https://(?:[a-z]{2,3}\.|www\.)?linkedin\.com/in/([A-Za-z0-9_%-]+)/?$", re.I)
 POST_PATH = re.compile(r"^/(posts/[^/]+|feed/update/urn:li:(activity|share|ugcPost):\d+)/?$", re.I)
+LOOSE_PROFILE = re.compile(r"linkedin\.com/in/([A-Za-z0-9_%-]+)", re.I)
 NO_REPLY = re.compile(r"^(no-?reply|do-?not-?reply|noreply)\b", re.I)
 
 
@@ -62,7 +63,7 @@ def _h(s: str) -> str:
 
 
 def settings_of(d: dict) -> dict:
-    raw = d.get("settings") or {}
+    raw = d.get("settings") if isinstance(d.get("settings"), dict) else {}
     s = dict(DEFAULTS)
     for k, panel in PANEL_KEYS.items():
         v = raw.get(panel, raw.get(k))
@@ -102,10 +103,15 @@ def post_key(url) -> str:
 
 # ---------- plan ----------
 
+def _words(v) -> list[str]:
+    items = [v] if isinstance(v, str) else v if isinstance(v, list) else []
+    return [str(x).strip() for x in items if str(x).strip()]
+
+
 def build_queries(d: dict) -> list[dict]:
-    roles = [str(r).strip() for r in d.get("roles") or [] if str(r).strip()]
-    locs = [str(x).strip() for x in d.get("locations") or [] if str(x).strip()] or [""]
-    phrases = [str(p).strip() for p in d.get("phrases") or [] if str(p).strip()] or DEFAULT_PHRASES
+    roles = _words(d.get("roles"))
+    locs = _words(d.get("locations")) or [""]
+    phrases = _words(d.get("phrases")) or DEFAULT_PHRASES
     out, seen = [], set()
     for role in roles:
         for phrase in phrases:
@@ -128,7 +134,7 @@ def plan(d: dict) -> dict:
         limit = max(1, min(int(d.get("max_queries", 4)), 20))
     except (TypeError, ValueError):
         cool, limit = timedelta(days=2), 4
-    seen = d.get("seen") or {}
+    seen = d.get("seen") if isinstance(d.get("seen"), dict) else {}
     qs = build_queries(d)
     ready, cooling = [], 0
     for q in qs:
@@ -137,7 +143,11 @@ def plan(d: dict) -> dict:
         if last and now - last < cool:
             cooling += 1
             continue
-        ready.append({**q, "lastRunAt": _iso(last) if last else "", "found": int(s.get("found") or 0)})
+        try:
+            found = int(s.get("found") or 0)
+        except (TypeError, ValueError):
+            found = 0
+        ready.append({**q, "lastRunAt": _iso(last) if last else "", "found": found})
     ready.sort(key=lambda q: (bool(q["lastRunAt"]), q["lastRunAt"], -q["found"], q["id"]))
     return {"queries": ready[:limit], "total_combinations": len(qs), "cooling_down": cooling,
             "remaining": max(0, len(ready) - limit)}
@@ -149,43 +159,48 @@ def _sent(doc: dict) -> list[dict]:
     return [e for e in doc.get("sent") or [] if isinstance(e, dict) and e.get("kind")]
 
 
+def _today(ts, since: datetime) -> bool:
+    """A time in the last 24 hours; a missing or unreadable time counts as today, so the caps fail closed."""
+    t = _when(ts)
+    return t is None or t >= since
+
+
 def _used_today(outreach: list[dict], referral_asks: list[dict], now: datetime) -> dict:
     since = now - timedelta(hours=24)
     used = {"connects": 0, "messages": 0, "emails": 0, "drafts": 0}
     for doc in outreach:
-        made = _when(doc.get("createdAt"))
-        if made and made >= since:
+        if _today(doc.get("createdAt"), since):
             used["drafts"] += 1
         for e in _sent(doc):
-            t = _when(e.get("at"))
-            if not t or t < since:
+            if not _today(e.get("at"), since):
                 continue
             used["connects" if e["kind"] == "connect" else "emails" if e["kind"] == "email" else "messages"] += 1
     for a in referral_asks:
         for e in _sent(a):
-            t = _when(e.get("at"))
-            if (e.get("channel") or a.get("channel")) != "linkedin" or not t or t < since:
+            if (e.get("channel") or a.get("channel")) != "linkedin" or not _today(e.get("at"), since):
                 continue
             used["connects" if e["kind"] == "connect" else "messages"] += 1
     return used
 
 
-def _contacted(d: dict) -> set[str]:
+def _keys_in(text) -> set[str]:
+    """Every LinkedIn profile and email address written anywhere in a saved value, however it was written."""
+    text = str(text or "")
+    keys = {"li:" + m.lower() for m in LOOSE_PROFILE.findall(text)}
+    return keys | {"mail:" + m.lower() for m in EMAIL.findall(text)}
+
+
+def _contacted(d: dict, outreach: list[dict]) -> set[str]:
     keys: set[str] = set()
     for c in d.get("contacted") or []:
-        c = str(c or "").strip()
-        slug = profile_slug(c)
-        if slug:
-            keys.add("li:" + slug)
-        for m in EMAIL.findall(c):
-            keys.add("mail:" + m.lower())
+        keys |= _keys_in(c)
     for a in d.get("referral_asks") or []:
-        for f in ("address", "linkedinUrl"):
-            v = str(a.get(f) or "")
-            if profile_slug(v):
-                keys.add("li:" + profile_slug(v))
-            for m in EMAIL.findall(v):
-                keys.add("mail:" + m.lower())
+        if isinstance(a, dict):
+            for f in ("address", "linkedinUrl"):
+                keys |= _keys_in(a.get(f))
+    for o in outreach:
+        for f in ("recruiterProfile", "address"):
+            keys |= _keys_in(o.get(f))
     return keys
 
 
@@ -225,7 +240,8 @@ def pick(d: dict) -> dict:
     for doc in outreach:
         kinds = [e["kind"] for e in _sent(doc)]
         if ("connect" in kinds and "message" not in kinds and doc.get("connection") == "connected"
-                and doc.get("draftStatus") not in ("proposed", "approved") and doc.get("state") not in ("skipped", "closed")):
+                and doc.get("draftStatus") not in ("proposed", "approved", "rejected", "cancelled")
+                and doc.get("state") not in ("skipped", "closed")):
             nxt.append({"id": doc.get("id"), "kind": "message", "recruiterProfile": doc.get("recruiterProfile", "")})
 
     if s["mode"] != "on":
@@ -234,7 +250,7 @@ def pick(d: dict) -> dict:
 
     known_ids = {str(o.get("id")) for o in outreach if o.get("id")}
     known_posts = {post_key(o.get("postUrl")) for o in outreach if post_key(o.get("postUrl"))}
-    contacted = _contacted(d)
+    contacted = _contacted(d, outreach)
     max_age = timedelta(days=s["max_post_age_days"])
     seen_people: set[str] = set()
     for p in d.get("posts") or []:
@@ -257,7 +273,10 @@ def pick(d: dict) -> dict:
             skipped.append({"url": url, "why": "this post was already handled"})
             continue
         posted = _when(p.get("posted_at"))
-        if posted and now - posted > max_age:
+        if not posted:
+            skipped.append({"url": url, "why": "the post date could not be read"})
+            continue
+        if now - posted > max_age:
             skipped.append({"url": url, "why": f"the post is older than {s['max_post_age_days']} days"})
             continue
         text = str(p.get("text") or "")
@@ -267,14 +286,14 @@ def pick(d: dict) -> dict:
             skipped.append({"url": url, "why": "this person was already contacted or drafted"})
             continue
         connection = p.get("connection") if p.get("connection") in ("connected", "pending", "none") else "unknown"
+        if connection == "pending":
+            skipped.append({"url": url, "why": "a connection request to this person is already pending"})
+            continue
         if post_mails or profile_mails:
             address, source = (post_mails[0], "post") if post_mails else (profile_mails[0], "profile")
             channel, kind, cap = "email", "email", "emails"
         else:
             address, source, channel = "", "", "linkedin"
-            if connection == "pending":
-                skipped.append({"url": url, "why": "a connection request to this person is already pending"})
-                continue
             kind, cap = ("message", "messages") if connection == "connected" else ("connect", "connects")
         if left["run"] < 1 or left["day"] < 1:
             skipped.append({"url": url, "why": "today's outreach limit is reached: it waits for a later run"})
@@ -286,12 +305,14 @@ def pick(d: dict) -> dict:
         left["day"] -= 1
         left[cap] -= 1
         seen_people.add(pid)
+        contacted.add("li:" + slug)
+        contacted |= {"mail:" + m for m in post_mails + profile_mails}
         known_posts.add(key)
         drafts.append({
             "id": pid, "postUrl": key, "recruiterName": str(p.get("author_name") or "").strip(),
             "recruiterProfile": f"https://www.linkedin.com/in/{slug}", "recruiterHeadline": str(p.get("author_headline") or "").strip(),
             "company": str(p.get("company") or "").strip(), "role": str(p.get("role") or "").strip(),
-            "postedAt": _iso(posted) if posted else "", "channel": channel, "kind": kind,
+            "postedAt": _iso(posted), "channel": channel, "kind": kind,
             "address": address, "addressSource": source, "connection": connection, "links": _links(text),
             "state": "drafting", "createdAt": _iso(now),
         })

@@ -356,7 +356,8 @@ Everything below shows on the panel's **Your turn** list, with counts on the sid
 Gates fail closed: invalid input is a deny. They run when skills follow `job-gates`; they are not a sandbox. The
 guard hook is the backstop: before every MCP call it refuses typing into password or code fields, typing a CAPTCHA
 answer, mail that did not pass the `reply`, `referral_send` or `outreach_send` gate in the last 15 minutes, Claude writing fields
-only you write, and secrets in memory or account records.
+only you write, and secrets in memory or account records. The send window is keyed by the message text, not the
+recipient: the gate checks the address, and the skill sends to the address the gate allowed.
 
 ## Human checks (CAPTCHAs)
 

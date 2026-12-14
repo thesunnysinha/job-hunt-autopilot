@@ -25,7 +25,7 @@ Nobody is asked twice for the same job. Stdlib only; this script sends and write
 
 route  {now, settings, job: {id, company, role, url, listing_id, posted_at, origin}, contacts, referrals}
        -> {route: ask_referral|apply_now|already_waiting|already_done, reason, record?, asks?}
-plan   {now, settings, referrals, asks, contacts, inbox, live: {url: open|closed|unclear}}
+plan   {now, settings, referrals, asks, contacts, inbox, live: {url: open|closed|unclear}, outreach?}
        -> {actions: [...], counts, settings, linkedin: {connects_left, messages_left}}
 """
 from __future__ import annotations
@@ -320,7 +320,11 @@ def plan(d: dict) -> dict:
     inbox = [m for m in d.get("inbox") or [] if isinstance(m, dict)]
     all_asks = [a for a in d.get("asks") or [] if isinstance(a, dict)]
     contacts = d.get("contacts") or []
-    p = Planner(s, linkedin_left(all_asks, s, now))
+    # recruiter outreach (jobhunt_outreach.py) shares the same LinkedIn caps; an undated send counts as today
+    outreach_sent = [{"channel": "linkedin", "sent": [{**e, "at": e.get("at") if _when(e.get("at")) else _iso(now)}
+                                                      for e in _sent(o) if e["kind"] in ("connect", "message")]}
+                     for o in d.get("outreach") or [] if isinstance(o, dict)]
+    p = Planner(s, linkedin_left(all_asks + outreach_sent, s, now))
     for r in d.get("referrals") or []:
         if not isinstance(r, dict) or r.get("state") in ("closed", "skipped"):
             continue
