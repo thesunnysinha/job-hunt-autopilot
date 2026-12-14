@@ -124,6 +124,8 @@ if (plan.stop) {
     : finish(plan.runId, plan.slug, `the pre-work stopped (${plan.stopReason || 'no reason given'})`, why, true)
 }
 if (!plan.runId) return finish(null, '', 'the pre-work returned no run id', 'The hunt stopped: the pre-work returned no run id, so no lane was started. Relaunch the workflow to try again.', true)
+// Without the panel slug no lane could save its work or be checked, so stop before any lane starts.
+if (!plan.slug) return finish(plan.runId, '', 'the pre-work returned no panel slug', 'The hunt stopped: the pre-work returned no panel slug, so no lane was started. Relaunch the workflow to try again.', true)
 
 let discovered = { companySite: [], byPlatform: {}, review: 0, searched: 0, found: 0 }
 if (plan.discover) {

@@ -141,3 +141,11 @@ def test_no_slug_or_failed_early_stop_is_not_checked(tmp_path):
     assert res["out"].startswith("Run check: not run.\n- The pre-work did not return the panel slug, so run r9 could not be checked.")
     res = run_harness(tmp_path, "{ stop: true, deliberate: false, stopReason: 'sync failed', runId: 'r9', slug: '', waves: [], lanes: [], discover: false }")
     assert res["out"].startswith("Run check: fail.\n- fail: The run did not finish: the pre-work stopped (sync failed).")
+
+
+@needs_node
+def test_missing_slug_stops_before_lanes(tmp_path):
+    res = run_harness(tmp_path, FULL_PLAN.replace("slug: 'jh-panel'", "slug: ''"))
+    assert res["calls"] == ["pre-work"]
+    assert res["out"].startswith("Run check: fail.\n- fail: The run did not finish: the pre-work returned no panel slug.")
+    assert "no lane was started" in res["out"]

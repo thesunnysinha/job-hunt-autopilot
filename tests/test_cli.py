@@ -220,8 +220,6 @@ def test_catchup_detects_stopped_and_missed_runs():
     base = {"now": "2026-12-13T15:00:00Z", "interval_hours": 4}
     ok = _catch({**base, "runs": [{"id": "a", "startedAt": "2026-12-13T12:00:00Z", "finishedAt": "2026-12-13T13:00:00Z", "status": "done", "applied": 3}]})
     assert ok["catch_up"] is False
-    flagged = _catch({**base, "runs": [{"id": "a", "startedAt": "2026-12-13T12:00:00Z", "finishedAt": "2026-12-13T13:00:00Z", "status": "needs_attention"}]})
-    assert flagged["catch_up"] is False
     stopped = _catch({**base, "runs": [
         {"id": "a", "startedAt": "2026-12-13T08:00:00Z", "finishedAt": "2026-12-13T09:00:00Z", "status": "done"},
         {"id": "b", "startedAt": "2026-12-13T09:30:00Z", "status": "running"}]})
@@ -356,6 +354,27 @@ def test_runcheck_skipped_run_ignores_unfinished():
     s["run"] = {"id": "r2", "status": "skipped", "startedAt": "2026-12-13T04:37:50Z", "finishedAt": "2026-12-13T04:39:00Z", "note": "paused"}
     s["unfinished"] = "the pre-work stopped (paused)"
     assert _check(json.dumps(s))[1]["status"] == "pass"
+
+
+def test_runcheck_recheck_keeps_stored_unfinished_and_final():
+    s = json.loads(_snap())
+    s["run"]["status"] = "needs_attention"
+    s["run"]["check"] = {"status": "fail", "unfinished": "no report"}
+    rc = [x for x in _check(json.dumps(s))[1]["findings"] if x["id"] == "run_complete"]
+    assert rc and rc[0]["message"] == "The run did not finish: no report."
+    s = json.loads(_snap())
+    s["run"]["status"] = "running"
+    s["run"]["check"] = {"status": "fail", "final": True}
+    assert _check(json.dumps(s))[0] == 3
+
+
+def test_runcheck_aborted_and_stopped_only_while_open():
+    s = json.loads(_snap())
+    s["run"]["status"] = "aborted"
+    rc = [x for x in _check(json.dumps(s))[1]["findings"] if x["id"] == "run_complete"]
+    assert "closed as aborted" in rc[0]["message"] and rc[0]["fix"]
+    s["stopped"] = "paused"
+    assert _check(json.dumps(s))[0] == 3
 
 
 def test_runcheck_missing_lane_and_stale_sync_fail():

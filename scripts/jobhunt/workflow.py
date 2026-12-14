@@ -249,7 +249,7 @@ def catch_up(i: CatchUpInput) -> CatchUp:
         reasons.append(f"{len(aborted)} run(s) stopped before finishing (usage limit, app closed or computer asleep)")
     if live:
         return CatchUp(catch_up=False, aborted=aborted, reasons=reasons + ["a run is in progress"])
-    done = [r for r in runs if r.status in ("done", "needs_attention")]  # needs_attention: finished, but its check found a problem
+    done = [r for r in runs if r.status == "done"]
     last = _utc(done[-1].startedAt) if done else None
     missed = last is None or now - last > timedelta(hours=i.interval_hours * 1.5)
     if missed:

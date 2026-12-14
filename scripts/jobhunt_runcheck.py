@@ -48,16 +48,25 @@ def check(s: dict) -> dict:
     if not run.get("id") or not started:
         return {"status": "fail", "run_id": run.get("id"), "findings": [_f("run_recorded", "fail", "No run record with a start time. The run left no log.")], "user_actions": []}
 
+    # A stop the runner made on purpose is checked as skipped, but only while the doc is still running or skipped:
+    # a doc that ended any other way is checked as it is.
     stopped = s.get("stopped")
-    if isinstance(stopped, str) and stopped.strip():
+    if isinstance(stopped, str) and stopped.strip() and status in ("running", "skipped"):
         return _wrap(run, [_f("skipped", "info", f"Run was stopped on purpose: {stopped.strip().rstrip('.')}.")])
+
+    # final and unfinished are kept on the run's own check, so a recheck of a run that did not finish still fails.
+    prev = run.get("check") if isinstance(run.get("check"), dict) else {}
+    final = s.get("final") is True or prev.get("final") is True
+    unfinished = s.get("unfinished") if isinstance(s.get("unfinished"), str) and s["unfinished"].strip() else prev.get("unfinished")
 
     # run_complete
     if status == "running":
-        if s.get("final") is True:
+        if final:
             out.append(_f("run_complete", "fail", "The run was checked as its last step but is still marked running. It stopped before writing its end.", fix="Relaunch the run to finish it."))
         elif (now - started).total_seconds() > 3 * 3600:
             out.append(_f("run_complete", "fail", "Run is still marked running after 3 hours. It stalled or died before writing its end.", fix="Mark it failed and rerun."))
+    elif status == "aborted":
+        out.append(_f("run_complete", "fail", "The run stopped before finishing and was closed as aborted.", fix="Relaunch the run; what its lanes saved is kept."))
     elif status not in DONE:
         out.append(_f("run_complete", "fail", f"Run has status {status!r}, not done, needs_attention, failed or skipped."))
     elif not finished:
@@ -65,8 +74,8 @@ def check(s: dict) -> dict:
     elif status in ("done", "needs_attention") and (finished - started).total_seconds() < int(s.get("min_seconds", 120)):
         out.append(_f("run_complete", "fail", f"Run took {int((finished - started).total_seconds())} seconds. Too short to have synced, read mail and run lanes."))
 
-    if status != "skipped" and isinstance(s.get("unfinished"), str) and s["unfinished"].strip() and not any(f["id"] == "run_complete" for f in out):
-        out.append(_f("run_complete", "fail", f"The run did not finish: {s['unfinished'].strip().rstrip('.')}.", fix="Relaunch the run to finish it."))
+    if status != "skipped" and isinstance(unfinished, str) and unfinished.strip() and not any(f["id"] == "run_complete" for f in out):
+        out.append(_f("run_complete", "fail", f"The run did not finish: {unfinished.strip().rstrip('.')}.", fix="Relaunch the run to finish it."))
 
     if status == "skipped":
         return _wrap(run, out + [_f("skipped", "info", run.get("note") or "Run was skipped on purpose.")])
