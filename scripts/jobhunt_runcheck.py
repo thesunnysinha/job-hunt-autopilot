@@ -5,7 +5,9 @@ Pure standard library, no network. The run-checker agent reads the panel, the sc
 Drive link sharing, builds one snapshot, and this script decides pass, warn or fail per check. Exit 0 for
 pass or warn, 3 for fail, 2 for invalid input.
 
-Snapshot: {now, run, platforms[], inbox[], applications[], profile, schedule, crawl, min_seconds}
+Snapshot: {now, run, platforms[], inbox[], applications[], profile, schedule, crawl, min_seconds, final, unfinished}
+final: true only when the check is the run's own last step (a run still marked running then fails).
+unfinished: a reason the runner knows the run did not finish (for example no report), which fails run_complete.
 """
 from __future__ import annotations
 
@@ -47,7 +49,7 @@ def check(s: dict) -> dict:
 
     # run_complete
     if status == "running":
-        if s.get("final"):
+        if s.get("final") is True:
             out.append(_f("run_complete", "fail", "The run was checked as its last step but is still marked running. It stopped before writing its end.", fix="Relaunch the run to finish it."))
         elif (now - started).total_seconds() > 3 * 3600:
             out.append(_f("run_complete", "fail", "Run is still marked running after 3 hours. It stalled or died before writing its end.", fix="Mark it failed and rerun."))
@@ -57,6 +59,9 @@ def check(s: dict) -> dict:
         out.append(_f("run_complete", "fail", "Run has no finish time."))
     elif status == "done" and (finished - started).total_seconds() < int(s.get("min_seconds", 120)):
         out.append(_f("run_complete", "fail", f"Run took {int((finished - started).total_seconds())} seconds. Too short to have synced, read mail and run lanes."))
+
+    if isinstance(s.get("unfinished"), str) and s["unfinished"].strip() and not any(f["id"] == "run_complete" for f in out):
+        out.append(_f("run_complete", "fail", f"The run did not finish: {s['unfinished'].strip()}.", fix="Relaunch the run to finish it."))
 
     if status == "skipped":
         return _wrap(run, out + [_f("skipped", "info", run.get("note") or "Run was skipped on purpose.")])

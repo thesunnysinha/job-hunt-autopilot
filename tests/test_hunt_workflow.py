@@ -74,6 +74,7 @@ def test_script_parses_and_runs_with_fake_agents(tmp_path):
     assert out.startswith("Run check: warn.\n- For you: Turn on the schedule\n- fail: Task disabled. Fix: Turn it on.\n- warn: Lane slow.")
     assert "fine" not in out and out.endswith("\n\nreport")
     assert "Check only the run with id r1." in res["prompts"]["run check"]
+    assert '"final":true' in res["prompts"]["run check"] and "unfinished" not in res["prompts"]["run check"]
     assert "Do not start the run-checker" in res["prompts"]["record and report"]
 
 
@@ -83,6 +84,7 @@ def test_run_check_fails_when_recording_stops(tmp_path):
     assert res["calls"][-2:] == ["record and report", "run check"]
     assert "How the run ended: the lanes finished but recording stopped." in res["prompts"]["run check"]
     assert '"final":true' in res["prompts"]["run check"] and '"slug":"jh-panel"' in res["prompts"]["run check"]
+    assert '"unfinished":"the lanes finished but recording stopped"' in res["prompts"]["run check"]
     assert res["out"].startswith("Run check: fail.\n- fail: The run did not finish: the lanes finished but recording stopped. Fix: Relaunch the workflow to finish the run.")
     assert res["out"].count("did not finish") == 1
     dup = "{ status: 'warn', findings: [{ id: 'run_complete', severity: 'fail', message: 'Still running.' }] }"
@@ -111,4 +113,5 @@ def test_stop_checks_only_a_recorded_run(tmp_path):
     res = run_harness(tmp_path, "{ stop: true, stopReason: 'paused', runId: 'r9', waves: [], lanes: [], discover: false }", check_js="{ status: 'pass', findings: [] }")
     assert res["calls"] == ["pre-work", "run check"]
     assert res["out"] == "Run check: pass.\n\nThe hunt did not run: paused."
+    assert '"final":false' in res["prompts"]["run check"] and "unfinished" not in res["prompts"]["run check"]
     assert 'status "skipped"' in res["prompts"]["pre-work"] and "run-checker: this workflow starts them" in res["prompts"]["pre-work"]

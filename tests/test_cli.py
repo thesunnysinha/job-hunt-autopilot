@@ -306,6 +306,16 @@ def test_runcheck_running_run_fails_only_as_last_step():
     s["final"] = True
     code, out = _check(json.dumps(s))
     assert code == 3 and any(x["id"] == "run_complete" and x["severity"] == "fail" for x in out["findings"])
+    s["final"] = "true"
+    assert not any(x["id"] == "run_complete" for x in _check(json.dumps(s))[1]["findings"])
+
+
+def test_runcheck_unfinished_fails_a_done_run_once():
+    s = json.loads(_snap())
+    s["unfinished"] = "the report was not written"
+    code, out = _check(json.dumps(s))
+    rc = [x for x in out["findings"] if x["id"] == "run_complete"]
+    assert code == 3 and len(rc) == 1 and "the report was not written" in rc[0]["message"]
 
 
 def test_runcheck_missing_lane_and_stale_sync_fail():
