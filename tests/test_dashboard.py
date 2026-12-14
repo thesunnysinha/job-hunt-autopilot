@@ -407,7 +407,7 @@ t(c(2,"CRON_TZ=X 7 9 * * *","Daytime only (09:00 to 21:00 in the user's timezone
 t(c(2,"CRON_TZ=X 7 9 * * *","daytime only (08:00 to 20:00)"),"CRON_TZ=X 7 8-20/2 * * *");t(c(2,"CRON_TZ=X 7 9 * * *",{}),"CRON_TZ=X 7 */2 * * *");
 t(c(2,"CRON_TZ=X 7 9 * * *",["9 AM","9 PM"]),"CRON_TZ=X 7 9-21/2 * * *");t(c(2,"CRON_TZ=X 7 9 * * *","00:00-24:00"),"CRON_TZ=X 7 */2 * * *");
 t(c(24,"CRON_TZ=X 7 0-23/2 * * *"),"CRON_TZ=X 7 9 * * *");
-t(cronFor(24,"CRON_TZ=X 7 8-20/2 * * *").keep,{activeHours:[8,20]});t(cronFor(4,"CRON_TZ=X 7 8-20/2 * * *").keep,{});t(cronFor(24,"CRON_TZ=X 7 */2 * * *","daytime").keep,{activeHours:null});t(c(4,"CRON_TZ=X 7 9-24/2 * * *"),"ERR");t(hoursOf("7 */3 * * 1-5"),3);
+t(cronFor(24,"CRON_TZ=X 7 8-20/2 * * *").keep,{activeHours:[8,20]});t(cronFor(4,"CRON_TZ=X 7 8-20/2 * * *").keep,{});t(cronFor(24,"CRON_TZ=X 7 */2 * * *","daytime").keep,{activeHours:null});t(c(4,"CRON_TZ=X 7 9-24/2 * * *"),"ERR");t(hoursOf("7 */3 * * 1-5"),3);t(hoursOf("CRON_TZ=X 7 9-21/2 * * 1-5"),2);t(hoursOf("7 9 * * 1-5"),null);
 t(c(4,"7 3 * * 1-5"),"ERR");t(c(4,""),"ERR");t(c(4,"TZ=X 7 */2 * * *"),"ERR");
 t(hoursOf("CRON_TZ=X 7 9-21/3 * * *"),3);t(hoursOf("CRON_TZ=X 7 * * * *"),1);t(hoursOf("7 9 * * *"),24);t(hoursOf(""),null);
 t(zoneOf("7 9 * * *"),"UTC");t(zoneOf("CRON_TZ=Europe/Berlin 7 9 * * *"),"Europe/Berlin");
