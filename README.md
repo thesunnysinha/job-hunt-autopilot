@@ -138,14 +138,18 @@ The 18 agents behind them are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE
 - You signed in to each job site in the browser the run uses.
 - Resume uploads: keep your resume uploaded on each site, or connect Claude in Chrome so uploads can come from your
   computer. Uploads without asking happen only for the resume version you allowed on the panel.
-- Python 3.10+ with pip, started by the command `python3`. The safety guard and the gates run through `python3`; if that
-  command is missing, the guard does not run at all and the plugin cannot stop a blocked action for you. Check with
-  `python3 --version` in a terminal.
-- pydantic installs itself into the plugin's data folder on session start, using pip. If pip is missing or the install
-  fails, the gates fall back to a manual checklist. To install it yourself: `python3 -m pip install "pydantic>=2.6"`.
-- Windows: the session-start install is a bash script, so it needs Git Bash, and Python must answer to `python3` (the
-  Microsoft Store Python does; the python.org installer gives `python` and `py` only unless you add `python3`).
-  Without these the guard and the automatic install do not run.
+- Python 3.10+. The safety guard needs only Python; the typed gates also need pydantic.
+  - Claude Desktop runs the guard and the gates with the command `python3`. If that command is missing, the guard does
+    not run at all and cannot stop a blocked action for you. Check with `python3 --version` in a terminal.
+  - Codex Desktop runs them with the command `python`, so check `python --version` there. Codex has no session-start
+    install, so install pydantic yourself (see below).
+  - Windows with Claude Desktop: Python must answer to `python3`. The Microsoft Store Python does; the python.org
+    installer gives `python` and `py` only.
+- pydantic installs itself on Claude Desktop at session start, with pip, into the plugin's data folder. It skips the
+  install when pydantic is already importable or the data folder is not known. Without pydantic the gates fall back to
+  a manual checklist. To install it by hand into the same folder, which avoids the "externally managed environment"
+  error from Homebrew or Debian Python: `python3 -m pip install --target "$(ls -d ~/.claude/plugins/data/*job-hunt-autopilot* | head -1)/site" "pydantic>=2.6"`.
+  For Codex, install it into the Python that `python` runs, for example in a virtual environment.
 - Optional: Node.js, so the bundled Playwright and Chrome DevTools MCP servers can start. They use their own browser
   profile, so sign in there once.
 
