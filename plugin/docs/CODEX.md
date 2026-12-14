@@ -1,6 +1,6 @@
 # Job Hunt Autopilot in Codex desktop
 
-Install the plugin using the [Codex marketplace commands](https://github.com/thesunnysinha/job-hunt-autopilot#codex). To give the runner a local project, clone the same release tag you installed and open the checkout's `plugin` folder in a Local Codex chat (releases before 0.43 have no `plugin` folder: open the checkout itself). Every path below is relative to that folder.
+Install the plugin using the [Codex marketplace commands](https://github.com/thesunnysinha/job-hunt-autopilot#codex). To give the runner a local project, clone the same release tag you installed and open the checkout's `plugin` folder in a Local Codex chat (releases up to v0.42.1 have no `plugin` folder: open the checkout itself). Every path below is relative to that folder.
 
 ```sh
 git clone --depth 1 --branch v0.42.1 https://github.com/thesunnysinha/job-hunt-autopilot.git
@@ -10,7 +10,7 @@ Enable **Job Hunt Autopilot** in Codex and review its PreToolUse hook. Codex set
 
 ## Deploy the Codex panel
 
-Run `node codex-site/build.mjs` from the checkout. The build embeds the existing dashboard template and the Codex adapter in the Worker. For a Sites deployment, use a dedicated Site source checkout with `.openai/hosting.json` at its root. Use the generated `dist/server/index.js` as Worker source and copy `codex-site/drizzle` to the Site source root. Set the Site's project ID in the hosting manifest, keep the D1 binding named `DB`, and publish with owner-only access. The Sites packager includes migrations from `drizzle/`. Keep the project ID and DB binding when updating an existing Site.
+Run `node codex-site/build.mjs` from the plugin folder. The build embeds the existing dashboard template and the Codex adapter in the Worker. For a Sites deployment, use a dedicated Site source checkout with `.openai/hosting.json` at its root. Use the generated `dist/server/index.js` as Worker source and copy `codex-site/drizzle` to the Site source root. Set the Site's project ID in the hosting manifest, keep the D1 binding named `DB`, and publish with owner-only access. The Sites packager includes migrations from `drizzle/`. Keep the project ID and DB binding when updating an existing Site.
 
 In the Site's environment settings, set `JOBHUNT_OWNER_EMAIL` to your ChatGPT sign-in address and `JOBHUNT_RUNNER_KEY` to a randomly generated secret. The Site also checks that the browser visitor has a Sites-authenticated identity. Do not change its audience. For CLI access generate a Site service access token. In the local environment used to launch Codex, set:
 

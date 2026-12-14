@@ -23,7 +23,7 @@ REPO_FILES = ("README.md",)
 # Paths inside the plugin folder.
 COMMON = (
     "CHANGELOG.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "agents", "assets", "docs", "requirements-runtime.txt",
-    "scripts/guardlib.py", "scripts/jobhunt", "scripts/jobhunt_crawl.py", "scripts/jobhunt_runcheck.py", "scripts/jobhunt_feeds.py", "scripts/jobhunt_followups.py", "scripts/jobhunt_formscan.py", "scripts/jobhunt_gates.py", "scripts/jobhunt_insights.py", "scripts/jobhunt_answers.py", "scripts/jobhunt_live.py", "scripts/jobhunt_match.py", "scripts/jobhunt_posting.py", "scripts/jobhunt_prep.py", "scripts/jobhunt_recipes.py", "scripts/jobhunt_referrals.py",
+    "scripts/guardlib.py", "scripts/jobhunt", "scripts/jobhunt_crawl.py", "scripts/jobhunt_runcheck.py", "scripts/jobhunt_feeds.py", "scripts/jobhunt_followups.py", "scripts/jobhunt_formscan.py", "scripts/jobhunt_gates.py", "scripts/jobhunt_insights.py", "scripts/jobhunt_answers.py", "scripts/jobhunt_live.py", "scripts/jobhunt_match.py", "scripts/jobhunt_posting.py", "scripts/jobhunt_prep.py", "scripts/jobhunt_recipes.py", "scripts/jobhunt_referrals.py", "scripts/jobhunt_robots.py",
     "scripts/jobhunt_workflow.py", "scripts/shotprep.py", "skills",
 )
 HOSTS = {
@@ -60,10 +60,16 @@ def plugin_relative(text: bytes) -> bytes:
     return text.replace(b"](plugin/", b"](").replace(b"`plugin/", b"`").replace(b'"plugin/', b'"')
 
 
-def entry(name: str, when: tuple[int, ...]) -> zipfile.ZipInfo:
+def entry(name: str, when: tuple[int, ...], executable: bool = False) -> zipfile.ZipInfo:
+    """A ZIP entry with Unix modes set explicitly; git writes mode 0, which unzip reads as no access."""
     info = zipfile.ZipInfo(name, date_time=when)  # type: ignore[arg-type]
-    info.compress_type = zipfile.ZIP_DEFLATED
-    info.external_attr = 0o644 << 16
+    info.create_system = 3
+    if name.endswith("/"):
+        info.external_attr = (0o40755 << 16) | 0x10
+        info.compress_type = zipfile.ZIP_STORED
+    else:
+        info.external_attr = (0o100755 if executable else 0o100644) << 16
+        info.compress_type = zipfile.ZIP_DEFLATED
     return info
 
 
@@ -75,9 +81,8 @@ def archive(host: str, paths: tuple[str, ...]) -> bytes:
     with zipfile.ZipFile(io.BytesIO(payload)) as src, zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         # git stamps entries in the builder's local time; restamp every entry with the commit time in UTC.
         for info in src.infolist():
-            fixed = entry(info.filename, when)
-            fixed.external_attr = info.external_attr
-            z.writestr(fixed, src.read(info))
+            git_mode = info.external_attr >> 16
+            z.writestr(entry(info.filename, when, executable=bool(git_mode & 0o111)), src.read(info))
         for name in REPO_FILES:
             z.writestr(entry(prefix + name, when), plugin_relative(git("show", f"HEAD:{name}")))
         z.writestr(entry(prefix + MARKETPLACE[host], when), local_marketplace(host))

@@ -92,3 +92,40 @@ def test_package_bytes_depend_only_on_the_commit(tmp_path, monkeypatch):
     assert build(second).returncode == 0
     for zipname in ("job-hunt-autopilot-claude.zip", "job-hunt-autopilot-codex.zip"):
         assert (first / zipname).read_bytes() == (second / zipname).read_bytes(), zipname
+
+
+ROOT_ONLY = {"scripts/check.sh", "scripts/release.py", "scripts/validate.py", "scripts/package_plugins.py"}
+# Shared skills name these behind Claude-only session notes; Codex has its own upgrade and setup skills.
+CLAUDE_ONLY = {"scripts/jobhunt_migrate.py", "scripts/jobhunt_userconfig.py"}
+NAMING = {"claude": ("skills", "agents", "workflows", "hooks"),
+          "codex": ("skills", "agents", "codex-skills", ".codex", "codex-hooks")}
+
+
+def test_packages_carry_every_script_their_skills_and_agents_run(tmp_path):
+    import re
+    assert build(tmp_path).returncode == 0
+    plugin = REPO / "plugin"
+    for host, folders in NAMING.items():
+        named = set()
+        for folder in folders:
+            for f in (plugin / folder).rglob("*"):
+                if f.is_file():
+                    named |= set(re.findall(r"scripts/[a-z_]+\.(?:py|sh)", f.read_text(errors="ignore")))
+        root = f"job-hunt-autopilot-{host}"
+        with ZipFile(tmp_path / f"{root}.zip") as archive:
+            names = {n.removeprefix(root + "/") for n in archive.namelist()}
+        skip = ROOT_ONLY | (CLAUDE_ONLY if host == "codex" else set())
+        assert named - skip <= names, (host, sorted(named - skip - names))
+
+
+def test_package_entries_extract_readable(tmp_path):
+    assert build(tmp_path).returncode == 0
+    for zipname in ("job-hunt-autopilot-claude.zip", "job-hunt-autopilot-codex.zip"):
+        with ZipFile(tmp_path / zipname) as archive:
+            for info in archive.infolist():
+                mode = info.external_attr >> 16
+                assert info.create_system == 3, info.filename
+                if info.filename.endswith("/"):
+                    assert stat.S_ISDIR(mode) and mode & 0o755 == 0o755, info.filename
+                else:
+                    assert stat.S_ISREG(mode) and mode & 0o644 == 0o644, info.filename

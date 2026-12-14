@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent / "plugin"
 MANIFEST = ROOT / ".claude-plugin" / "plugin.json"
 CODEX_MANIFEST = ROOT / ".codex-plugin" / "plugin.json"
-# Installs older than 0.43 read this repo-root copy for update notices.
+# Installs up to 0.42.1 read this repo-root copy for update notices.
 POINTER = ROOT.parent / ".claude-plugin" / "plugin.json"
 # Install commands that name the release tag.
 PINNED = (ROOT.parent / "README.md", ROOT / "docs" / "CODEX.md")

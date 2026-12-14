@@ -1,7 +1,7 @@
 {
   "name": "job-hunt-autopilot",
   "version": "0.42.1",
-  "description": "Version pointer for installs older than 0.43, which check this path for updates. The plugin itself is in plugin/.",
+  "description": "Version pointer for installs up to 0.42.1, which check this path for updates. The plugin itself is in plugin/.",
   "author": {
     "name": "Sunny Kumar Sinha"
   }

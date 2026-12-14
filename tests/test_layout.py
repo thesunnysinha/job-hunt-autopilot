@@ -25,7 +25,7 @@ def test_plugin_manifests_and_parts_are_inside_the_plugin_folder():
 
 
 def test_repo_scripts_are_only_the_maintainer_tools():
-    assert {p.name for p in (REPO / "scripts").iterdir()} == {"check.sh", "validate.py", "release.py", "package_plugins.py"}
+    assert {p.name for p in (REPO / "scripts").iterdir() if p.name != "__pycache__"} == {"check.sh", "validate.py", "release.py", "package_plugins.py"}
 
 
 def test_root_manifest_is_only_a_version_pointer_for_older_installs():

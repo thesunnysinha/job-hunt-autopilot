@@ -5,7 +5,7 @@ Use this guide with the matching playbook under `skills/` or `agents/`. The play
 ## Control Panel and gates
 
 - Read and write only the configured private Codex Site. Run `python scripts/jobhunt_site.py list COLLECTION` or `get COLLECTION ID`. Filter and sort listed records locally. Create with `create COLLECTION ID`. Patch with `patch COLLECTION ID REVISION` and pass JSON on stdin. The Site returns a revision. On a conflict, read the current revision and preserve the owner's fields. An atomic claim conflict means do not submit.
-- Use `python scripts/codex_gate.py <gate>` and `python scripts/jobhunt_workflow.py <command>` from the checkout. Preserve the shared gate inputs and workflow evidence. An invalid input or a gate failure is a stop when the action needs the gate.
+- Use `python scripts/codex_gate.py <gate>` and `python scripts/jobhunt_workflow.py <command>` from the plugin folder. Preserve the shared gate inputs and workflow evidence. An invalid input or a gate failure is a stop when the action needs the gate.
 - The owner adds queue entries and approves replies. The runner may record outcomes. Keep login secrets and verification codes out of Site records. If a code is needed, point the user to the relevant Gmail message without reading or copying the code.
 - Use supported Codex Browser or Chrome controls in a signed-in local session. Read the current UI before acting. Job board playbooks describe the expected UI. Skip old direct apply endpoints and page scripts that bypass the visible form. When a browser cannot upload or follow a popup, use a supported browser surface or hand the item to the user. Keep login, CAPTCHA, payment, and unknown redirects as handoffs.
 
