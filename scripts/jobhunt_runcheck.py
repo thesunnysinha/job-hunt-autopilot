@@ -68,10 +68,11 @@ def check(s: dict) -> dict:
     close = None
     if status == "running":
         if final or _text(unfinished):
-            why = f" ({_text(unfinished).rstrip('.')})" if _text(unfinished) else ""
+            reason = _text(unfinished).rstrip(".").strip()
+            why = f" ({reason})" if reason else ""
             out.append(_f("run_complete", "fail", _stopped_msg(saved, why), fix="Run it again with Run now." if not saved else "Run it again with Run now; what it saved is kept."))
             close = {"status": "aborted", "savedNothing": not saved,
-                     "note": (_text(unfinished).rstrip(".") or "it stopped before writing its end") + "."}
+                     "note": (reason or "it stopped before writing its end") + "."}
         elif (now - started).total_seconds() > 3 * 3600:
             out.append(_f("run_complete", "fail", "Run is still marked running after 3 hours. It stalled or died before writing its end.", fix="Mark it failed and rerun."))
     elif status == "aborted":

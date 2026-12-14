@@ -211,6 +211,7 @@ class RunRecord(Strict):
     finishedAt: datetime | None = None
     status: str = "running"
     trigger: str | None = Field(None, description="scheduled, manual or catch_up")
+    note: str | None = Field(None, description="why the run ended the way it did, if recorded")
 
 
 class CatchUpInput(Strict):
@@ -249,12 +250,19 @@ def catch_up(i: CatchUpInput) -> CatchUp:
         reasons.append(f"{len(aborted)} run(s) stopped before finishing (usage limit, app closed or computer asleep)")
     if live:
         return CatchUp(catch_up=False, aborted=aborted, reasons=reasons + ["a run is in progress"])
-    done = [r for r in runs if r.status == "done"]
+    # needs_attention is a run that finished but whose check failed, so it counts as finished here.
+    done = [r for r in runs if r.status in ("done", "needs_attention")]
     last = _utc(done[-1].startedAt) if done else None
     missed = last is None or now - last > timedelta(hours=i.interval_hours * 1.5)
     if missed:
         reasons.append("no finished run in the last " + (f"{i.interval_hours * 1.5:g} hours" if last else "records"))
-    if not (aborted or missed):
+    # The run checker closes a run that did not finish as aborted without a finish time. When that is the newest
+    # run, nothing has made it up yet. A make-up run that itself stopped is not made up again (missed still is).
+    newest = runs[-1] if runs else None
+    stopped = bool(newest and newest.status == "aborted" and newest.finishedAt is None and newest.trigger != "catch_up")
+    if stopped:
+        reasons.append("the last run stopped before finishing")
+    if not (aborted or missed or stopped):
         return CatchUp(catch_up=False, reasons=["last scheduled run finished on time"])
     if i.next_run_at and _utc(i.next_run_at) - now <= timedelta(minutes=30):
         return CatchUp(catch_up=False, aborted=aborted, missed=missed, reasons=reasons + ["the next scheduled run starts within 30 minutes"])
@@ -477,8 +485,11 @@ def recover(i: RecoverInput) -> Recovery:
                     tot[k] += 1
                     lane = per.setdefault(a.platform or "unknown", {"platform": a.platform or "unknown", "applied": 0, "blocked": 0, "failed": 0, "skipped": 0, "toSubmit": 0})
                     lane[k] += 1
+            note = "stopped before its report; totals come from the applications its lanes saved"
+            if r.status == "aborted" and r.note:  # keep the reason the run checker recorded
+                note = f"{r.note.rstrip('.')}; totals come from the applications its lanes saved"
             out.close_runs.append({"id": r.id, "status": "aborted", "finishedAt": now.isoformat(), "closedByRecover": True, **tot, "lanes": list(per.values()),
-                                   "note": "stopped before its report; totals come from the applications its lanes saved"})
+                                   "note": note})
     if out.close_runs:
         out.reasons.append(f"{len(out.close_runs)} earlier run(s) stopped before their report; totals rebuilt from saved applications")
     if out.crashed_lanes:

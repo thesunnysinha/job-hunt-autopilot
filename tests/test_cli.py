@@ -238,6 +238,21 @@ def test_catchup_detects_stopped_and_missed_runs():
     assert off["catch_up"] is False
 
 
+def test_catchup_makes_up_a_run_the_checker_closed_as_aborted():
+    base = {"now": "2026-12-13T15:00:00Z", "interval_hours": 24}
+    done = {"id": "a", "startedAt": "2026-12-12T15:00:00Z", "finishedAt": "2026-12-12T16:00:00Z", "status": "done"}
+    stopped = _catch({**base, "runs": [done, {"id": "b", "startedAt": "2026-12-13T13:00:00Z", "status": "aborted"}]})
+    assert stopped["catch_up"] is True and stopped["missed"] is False and stopped["aborted"] == []
+    made_up = _catch({**base, "runs": [done, {"id": "b", "startedAt": "2026-12-13T13:00:00Z", "status": "aborted", "trigger": "catch_up"}]})
+    assert made_up["catch_up"] is False
+    closed = _catch({**base, "runs": [done, {"id": "b", "startedAt": "2026-12-13T13:00:00Z", "finishedAt": "2026-12-13T14:00:00Z", "status": "aborted"}]})
+    assert closed["catch_up"] is False
+    attention = _catch({**base, "interval_hours": 4, "runs": [
+        {"id": "a", "startedAt": "2026-12-13T08:00:00Z", "finishedAt": "2026-12-13T09:00:00Z", "status": "done"},
+        {"id": "b", "startedAt": "2026-12-13T12:00:00Z", "finishedAt": "2026-12-13T13:00:00Z", "status": "needs_attention"}]})
+    assert attention["catch_up"] is False and attention["missed"] is False
+
+
 def _catch(d):
     import json, subprocess, sys
     from pathlib import Path
@@ -324,6 +339,9 @@ def test_runcheck_unfinished_running_run_is_closed_as_aborted():
     s["unfinished"] = "recording stopped."
     out = _check(json.dumps(s))[1]
     assert out["close"]["note"] == "recording stopped." and "(recording stopped)" in out["findings"][0]["message"]
+    s["unfinished"] = "..."
+    out = _check(json.dumps(s))[1]
+    assert out["close"]["note"] == "it stopped before writing its end." and "()" not in out["findings"][0]["message"]
 
 
 def test_runcheck_aborted_run_that_saved_nothing_says_so():

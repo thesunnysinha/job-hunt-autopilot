@@ -131,6 +131,15 @@ def test_board_redirects_and_upload_blocks_go_to_the_company_site_lane_once():
     assert quick.queue_writes == [] and quick.extra_company_lane is False
 
 
+def test_recover_keeps_the_reason_the_run_check_recorded():
+    from jobhunt.workflow import RecoverInput, recover
+    runs = [{"id": "r_old", "startedAt": "2026-12-13T08:00:00Z", "status": "aborted", "note": "recording stopped."},
+            {"id": "r_now", "startedAt": "2026-12-13T12:00:00Z", "status": "running"}]
+    apps = [{"id": "a", "runId": "r_old", "status": "applied", "platform": "hirist"}]
+    c = recover(RecoverInput(now="2026-12-13T12:01:00Z", current_run_id="r_now", runs=runs, applications=apps)).close_runs[0]
+    assert c["note"].startswith("recording stopped;") and c["applied"] == 1
+
+
 def test_recover_totals_a_run_that_stopped_before_its_report():
     from jobhunt.workflow import RecoverInput, recover
     runs = [{"id": "r_old", "startedAt": "2026-12-13T08:00:00Z", "status": "running"},
