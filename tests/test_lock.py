@@ -54,12 +54,21 @@ def test_lane_beats_keep_the_holder_alive():
     assert _lock(d)[1]["take"] is False
 
 
-def test_holder_past_budget_is_stale_even_when_beating():
-    d = _held(holder={"status": "running"}, budget_minutes=60)
+def test_holder_past_budget_keeps_the_lock_while_beating():
+    d = _held(holder={"status": "running"})
     d["lock"]["acquiredAt"] = "2026-12-14T05:00:00Z"
     d["lock"]["heartbeatAt"] = "2026-12-14T09:59:00Z"
-    out = _lock(d)[1]
-    assert out["take"] is True and "past its time budget" in out["reason"]
+    assert _lock(d)[1]["take"] is False
+
+
+def test_full_panel_docs_and_unbeaten_lanes_are_accepted():
+    d = _held(holder={"status": "running", "startedAt": "2026-12-14T09:30:00Z", "trigger": "scheduled", "lanes": [], "check": None},
+              lane_beats=[None, "2026-12-14T09:55:00Z"], trigger="catch_up")
+    d["lock"]["note"] = "extra field"
+    code, out = _lock(d)
+    assert code == 0 and out["take"] is False
+    out = _lock({"now": NOW, "run_id": "r2", "trigger": "catch_up"})[1]
+    assert out["write"]["trigger"] == "catch_up"
 
 
 def test_holder_without_runs_doc_waits_until_silent():

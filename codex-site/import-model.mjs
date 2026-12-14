@@ -12,7 +12,7 @@ export function parseSnapshot(file) {
   const records = [];
   for (const row of snapshot.records) {
     if (!row || typeof row.collection !== "string") throw new Error("Invalid record in snapshot.");
-    if (row.collection === "claims" || row.collection === "lock") continue;
+    if (row.collection === "claims" || row.collection === "lanes" || row.collection === "lock") continue;
     if (!importable.has(row.collection) || typeof row.id !== "string" || !row.id.length
         || row.id.length > 300 || /[\/\u0000-\u001f]/.test(row.id)
         || !row.data || typeof row.data !== "object" || Array.isArray(row.data)) {

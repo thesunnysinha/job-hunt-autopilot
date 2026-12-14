@@ -51,15 +51,26 @@ def test_script_parses_and_runs_with_fake_agents(tmp_path):
         "    waves: [['LinkedIn', 'Naukri'], ['Company site']],\n"
         "    lanes: [{ platform: 'LinkedIn', input: {} }, { platform: 'Naukri', input: {} }, { platform: 'Company site', input: {} }] };\n"
         "  if (opts.label === 'triage') return { companySite: [{ link: 'https://jobs.example.com/1' }], byPlatform: {} };\n"
-        "  if (opts.label === 'record and report') return 'report';\n"
+        "  if (opts.label === 'record and report') return globalThis.REPORT;\n"
         "  return { ok: true };\n"
         "};\n"
+        "const prompts = {};\n"
         "const run = async () => {\n" + body + "\n};\n"
         "const out = await run();\n"
         "console.log(JSON.stringify({ out, calls }));\n"
     )
+    src = harness.read_text().replace("  calls.push(opts.label);\n", "  calls.push(opts.label); prompts[opts.label] = prompt;\n", 1)
+    harness.write_text("globalThis.REPORT = 'report';\n" + src.replace("JSON.stringify({ out, calls })", "JSON.stringify({ out, calls, prompts })"))
     p = subprocess.run(["node", str(harness)], capture_output=True, text=True, timeout=30)
     assert p.returncode == 0, p.stderr
     res = json.loads(p.stdout.strip().splitlines()[-1])
     assert res["out"] == "report"
     assert res["calls"] == ["pre-work", "job-crawler", "triage", "LinkedIn", "Naukri", "Company site", "record and report"]
+    for label in ("job-crawler", "triage"):
+        assert "keep the run lock alive" in res["prompts"][label] and "runId is r1" in res["prompts"][label]
+    harness.write_text(harness.read_text().replace("globalThis.REPORT = 'report';", "globalThis.REPORT = null;", 1))
+    p = subprocess.run(["node", str(harness)], capture_output=True, text=True, timeout=30)
+    res = json.loads(p.stdout.strip().splitlines()[-1])
+    assert res["calls"][-2:] == ["record and report", "release lock"]
+    assert "only when lock/run holds run r1" in res["prompts"]["release lock"]
+    assert res["out"].startswith("The lanes finished but recording stopped.")

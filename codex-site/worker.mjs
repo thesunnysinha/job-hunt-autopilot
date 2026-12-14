@@ -1,5 +1,5 @@
 const collections = new Set([
-  "accounts", "answers", "applications", "claims", "handoffs", "inbox", "leads", "lock",
+  "accounts", "answers", "applications", "claims", "handoffs", "inbox", "lanes", "leads", "lock",
   "memory", "meta", "platforms", "profile", "queue", "runs", "schedule", "shots",
 ]);
 const limits = { shots: 500_000, default: 65_536 };

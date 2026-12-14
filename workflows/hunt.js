@@ -17,6 +17,10 @@ const RULES = [
   'You cannot ask the user anything during this run: write what needs them to the panel as the skills say, and put it in your result.',
 ].join(' ')
 
+// Discovery writes no lanes docs, so its agents keep the run lock alive themselves; a run silent for 45 minutes
+// may be taken over by the next run.
+const beat = runId => `While you work, keep the run lock alive as the run-pipeline skill's step 1 says: at least every 15 minutes and before you return, read lock/run on the panel (slug in job-hunt-config.md) and, when its runId is ${runId} and it has no releasedAt, merge heartbeatAt (now) with the version you read as ifVersion. If it holds another run, stop and return what you have.`
+
 function asAgent(name, task, data) {
   return [
     RULES,
@@ -65,15 +69,16 @@ if (plan.discover) {
   const known = plan.knownUrls || []
   const finds = await Promise.all([
     explore.includes('web_crawler') || explore.length === 0
-      ? agent(asAgent('job-crawler', 'Find candidate jobs for this run as the crawl-jobs skill says (direct ATS feeds first, then searches). Read only.', { knownUrls: known, runId: plan.runId }), { label: 'job-crawler', stallMs: 1800000 })
+      ? agent(asAgent('job-crawler', `Find candidate jobs for this run as the crawl-jobs skill says (direct ATS feeds first, then searches). Read only, apart from the run lock beat. ${beat(plan.runId)}`, { knownUrls: known, runId: plan.runId }), { label: 'job-crawler', stallMs: 1800000 })
       : Promise.resolve(null),
     explore.some(s => s !== 'web_crawler')
-      ? agent(asAgent('explorer', 'Find jobs and platforms from the sources listed, as explore-sources says. Read only.', { sources: explore.filter(s => s !== 'web_crawler'), knownUrls: known, runId: plan.runId }), { label: 'explorer', stallMs: 1800000 })
+      ? agent(asAgent('explorer', `Find jobs and platforms from the sources listed, as explore-sources says. Read only, apart from the run lock beat. ${beat(plan.runId)}`, { sources: explore.filter(s => s !== 'web_crawler'), knownUrls: known, runId: plan.runId }), { label: 'explorer', stallMs: 1800000 })
       : Promise.resolve(null),
   ])
   const triaged = await agent([
     RULES,
     'You are the orchestrator for discovery results. Do steps 2 and 3 of "Company-site hunt" in the `job-hunt-autopilot:run-pipeline` skill on the jobs below: link-validator on every link not on a saved platform, drop closed and old postings, then fit-triager with the applied keys. Write jobs returned under review as leads with status "review", and write platform proposals as disabled discovered platforms, as the skill says. Apply to nothing.',
+    beat(plan.runId),
     `Discovery results (JSON): ${JSON.stringify(finds.filter(Boolean))}`,
     'Return JSON: companySite (kept jobs whose apply_mode is external), byPlatform (kept quick or easy apply jobs keyed by saved platform name), review (count), searched, found.',
   ].join('\n\n'), {
@@ -120,4 +125,7 @@ const report = await agent([
   'Then run the reporter agent, release the run lock as the run-pipeline skill\'s last step says, and return the report text exactly, in the order the run-pipeline skill gives for the final report.',
 ].join('\n\n'), { label: 'record and report', stallMs: 1800000 })
 
-return report || 'The lanes finished but recording stopped. Relaunch the workflow to finish recording; finished lanes are not run again.'
+if (report) return report
+// Recording stopped, so the run's own last step never released the lock; free it so a relaunch is not refused.
+await agent([RULES, `Release the run lock as the run-pipeline skill's last step says, only when lock/run holds run ${plan.runId}. Do nothing else and return "ok".`].join('\n\n'), { label: 'release lock', stallMs: 600000 })
+return 'The lanes finished but recording stopped. Relaunch the workflow to finish recording; finished lanes are not run again.'
