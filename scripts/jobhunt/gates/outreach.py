@@ -10,11 +10,26 @@ from __future__ import annotations
 
 import re
 from typing import Literal
+from urllib.parse import unquote, urlsplit
 
 from pydantic import Field
 
 from ..common import Decision, Strict, deny
-from .referral import CONNECT_NOTE_MAX, _addr, _li
+from .referral import CONNECT_NOTE_MAX, _addr
+
+NO_REPLY = re.compile(r"^(no-?reply|do-?not-?reply|noreply)\b", re.I)
+
+
+def profile_slug(url: str) -> str:
+    """The person's slug when `url` is an https linkedin.com/in/ profile page, else "" (same rule as jobhunt_outreach)."""
+    p = urlsplit(str(url or "").strip())
+    host = (p.hostname or "").lower()
+    if p.scheme != "https" or p.username or p.password or not (host == "linkedin.com" or host.endswith(".linkedin.com")):
+        return ""
+    parts = [x for x in p.path.split("/") if x]
+    if len(parts) < 2 or parts[0].lower() != "in":
+        return ""
+    return unquote(parts[1]).lower()
 
 Kind = Literal["connect", "message", "email"]
 
@@ -30,11 +45,11 @@ class OutreachSendInput(Strict):
     saved_address: str = Field(default="", description="email only: the address saved on the record")
     address_source: Literal["post", "profile", ""] = Field(default="", description="email only: where the address was read")
     source_text: str = Field(default="", description="email only: the post text, or the profile's contact info, the address was read from")
-    sent_kinds: list[Kind] = Field(default_factory=list, description="kinds already sent to this person, one entry per send")
-    already_contacted: bool = Field(default=False, description="the user wrote to this person before, outside this record")
-    connection: Literal["connected", "pending", "none", "unknown"] = Field(default="unknown", description="LinkedIn only: as the profile shows it right now")
-    sent_today: int = Field(default=0, ge=0, description="sends of this type in the last 24 hours (LinkedIn connects, LinkedIn messages, or outreach emails), counting referral messages too")
-    daily_cap: int = Field(default=15, ge=0)
+    sent_kinds: list[Kind] = Field(description="kinds already sent to this person, one entry per send (an empty list when none)")
+    already_contacted: bool = Field(description="the user wrote to this person before, outside this record")
+    connection: Literal["connected", "pending", "none", "unknown"] = Field(default="unknown", description="as the profile shows it right now")
+    sent_today: int = Field(ge=0, description="sends of this type in the last 24 hours (LinkedIn connects, LinkedIn messages, or outreach emails), counting referral messages too")
+    daily_cap: int = Field(ge=0, description="linkedinConnectsPerDay, linkedinMessagesPerDay or outreachEmailsPerDay")
 
 
 def outreach_send_gate(i: OutreachSendInput) -> Decision:
@@ -58,10 +73,14 @@ def outreach_send_gate(i: OutreachSendInput) -> Decision:
             return deny("an outreach email needs an address the post or the recruiter's profile gives; never a guessed one")
         if addr not in {m.lower() for m in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", i.source_text)}:
             return deny(f"the address does not appear in the {i.address_source or 'post'} text: never a guessed one")
+        if NO_REPLY.match(addr):
+            return deny("a no-reply address is not a way to reach a recruiter")
         if i.sent_kinds:
             return deny("this person was already contacted")
+        if i.connection == "pending":
+            return deny("a connection request to this person is already pending: no email on top")
     else:
-        if not _li(i.saved_profile) or _li(i.to) != _li(i.saved_profile):
+        if not profile_slug(i.saved_profile) or profile_slug(i.to) != profile_slug(i.saved_profile):
             return deny("a LinkedIn send goes only to the recruiter's saved profile")
         if "email" in i.sent_kinds:
             return deny("this person was already emailed")
@@ -84,5 +103,5 @@ def outreach_send_gate(i: OutreachSendInput) -> Decision:
         sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
         import guardlib
 
-        guardlib.ledger_allow(i.send_body)
+        guardlib.ledger_allow(i.send_body)  # no attachment: an outreach email links the resume instead
     return Decision(allow=True, reasons=[f"approved {i.kind} to {i.to}"])

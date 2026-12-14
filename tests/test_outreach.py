@@ -140,10 +140,13 @@ def test_settings_clamped_and_bad_values_ignored():
 def test_accepted_connection_gets_one_message():
     doc = {"id": "li-1", "recruiterProfile": "https://www.linkedin.com/in/a", "connection": "connected",
            "sent": [{"kind": "connect", "at": "2026-12-10T00:00:00Z"}]}
-    assert O.pick({"now": NOW, "outreach": [doc]})["next"] == [{"id": "li-1", "kind": "message", "recruiterProfile": doc["recruiterProfile"]}]
+    assert O.pick({"now": NOW, "settings": ON, "outreach": [doc]})["next"] == [{"id": "li-1", "kind": "message", "recruiterProfile": doc["recruiterProfile"]}]
     done = {**doc, "sent": doc["sent"] + [{"kind": "message", "at": "2026-12-11T00:00:00Z"}]}
     waiting = {**doc, "draftStatus": "proposed"}
-    assert O.pick({"now": NOW, "outreach": [done, waiting]})["next"] == []
+    assert O.pick({"now": NOW, "settings": ON, "outreach": [done, waiting]})["next"] == []
+    assert O.pick({"now": NOW, "outreach": [doc]})["next"] == []  # outreach off
+    capped = O.pick({"now": NOW, "settings": {**ON, "linkedinMessagesPerDay": 1}, "outreach": [doc, {**doc, "id": "li-2"}]})
+    assert [n["id"] for n in capped["next"]] == ["li-1"] and "limit" in capped["skipped"][0]["why"]
 
 
 def test_cli_round_trip():
@@ -158,10 +161,12 @@ def test_cli_round_trip():
 
 LI = {"kind": "connect", "draft_status": "approved", "approved_body": "Hi Asha, saw your ML Engineer post. Would love to connect.",
       "send_body": "Hi Asha, saw your ML Engineer post. Would love to connect.", "to": "https://www.linkedin.com/in/asha-r/",
-      "saved_profile": "https://www.linkedin.com/in/asha-r", "connection": "none", "sent_today": 2, "daily_cap": 15}
+      "saved_profile": "https://www.linkedin.com/in/asha-r", "connection": "none", "sent_today": 2, "daily_cap": 15,
+      "sent_kinds": [], "already_contacted": False}
 MAILTO = "asha" + AT + "acme.example.com"
 MAIL = {"kind": "email", "draft_status": "approved", "approved_body": "Hi Asha, I'd like to apply.", "send_body": "Hi Asha, I'd like to apply.",
-        "to": MAILTO, "saved_address": MAILTO, "address_source": "post", "source_text": f"Send CVs to {MAILTO} today", "daily_cap": 10}
+        "to": MAILTO, "saved_address": MAILTO, "address_source": "post", "source_text": f"Send CVs to {MAILTO} today", "daily_cap": 10,
+        "sent_today": 0, "sent_kinds": [], "already_contacted": False}
 
 
 def test_gate_registered():
@@ -218,15 +223,15 @@ def test_contacted_matches_profile_links_however_written():
 def test_a_shared_mailbox_is_emailed_once():
     box = "careers" + AT + "acme.example.com"
     out = run_pick(posts=[post(1, text=f"CVs to {box}"), post(2, text=f"CVs to {box}")])
-    assert len(out["drafts"]) == 1
+    assert [d["kind"] for d in out["drafts"]] == ["email", "connect"]
     later = run_pick(posts=[post(3, text=f"CVs to {box}")], outreach=[{"id": "li-x", "address": box, "createdAt": "2026-12-01T00:00:00Z"}])
-    assert later["drafts"] == []
+    assert [d["kind"] for d in later["drafts"]] == ["connect"]
 
 
 def test_rejected_or_cancelled_message_is_not_offered_again():
     doc = {"id": "li-1", "connection": "connected", "sent": [{"kind": "connect", "at": "2026-12-10T00:00:00Z"}]}
     for st in ("rejected", "cancelled"):
-        assert O.pick({"now": NOW, "outreach": [{**doc, "draftStatus": st}]})["next"] == []
+        assert O.pick({"now": NOW, "settings": ON, "outreach": [{**doc, "draftStatus": st}]})["next"] == []
 
 
 def test_pending_request_blocks_the_email_path_too():
@@ -244,6 +249,33 @@ def test_caps_fail_closed_on_missing_times_and_unknown_post_date_is_skipped():
     assert out["drafts"] == [] and "date" in out["skipped"][0]["why"]
 
 
+def test_post_age_as_linkedin_shows_it():
+    assert run_pick(posts=[post(1, posted_at="3d")])["drafts"]
+    assert run_pick(posts=[post(1, posted_at="2mo")])["drafts"] == []
+    assert run_pick(posts=[post(1, posted_at="5h")])["drafts"]
+
+
+def test_profile_slugs_decoded_and_anchored():
+    assert O.profile_slug("https://www.linkedin.com/in/jos%C3%A9-ramirez/") == "josé-ramirez"
+    assert run_pick(posts=[post(1, author_profile="https://www.linkedin.com/in/jos%C3%A9-ramirez")],
+                    contacted=["linkedin.com/in/josé-ramirez"])["drafts"] == []
+    assert run_pick(posts=[post(1, author_profile="https://www.linkedin.com/in/jos")], contacted=["linkedin.com/in/josé-ramirez"])["drafts"]
+    assert O.profile_slug("https://lnkd.example/r?u=linkedin.com/in/jane") == ""
+
+
+def test_gate_email_refuses_pending_noreply_and_missing_history():
+    assert not outreach_send_gate(OutreachSendInput(**{**MAIL, "connection": "pending"})).allow
+    nr = "noreply" + AT + "acme.example.com"
+    assert not outreach_send_gate(OutreachSendInput(**{**MAIL, "to": nr, "saved_address": nr, "source_text": nr})).allow
+    with pytest.raises(Exception):
+        OutreachSendInput(**{k: v for k, v in MAIL.items() if k != "sent_today"})
+    r = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / "scripts" / "jobhunt_gates.py"), "outreach_send"],
+                       input=json.dumps({k: v for k, v in LI.items() if k != "sent_kinds"}), capture_output=True, text=True)
+    assert json.loads(r.stdout)["allow"] is False
+    redirect = {**LI, "to": "https://lnkd.example/redirect?u=linkedin.com/in/asha-r"}
+    assert not outreach_send_gate(OutreachSendInput(**redirect)).allow
+
+
 def test_plan_and_pick_survive_odd_input():
     assert O.plan({"now": NOW, "roles": "ML Engineer", "seen": [], "max_queries": "x"})["queries"]
     q = O.plan({"now": NOW, "roles": ["ML Engineer"]})["queries"][0]["id"]
@@ -255,3 +287,15 @@ def test_guard_catches_escaped_user_fields():
     w = "mcp__claude-artifacts__db_str_replace"
     assert guardlib.check_tool(w, {"path": "outreach/li-1", "new_str": '"userAction": "skip"'})
     assert guardlib.check_tool(w, {"path": "applications/a1", "new_str": '"userNote": "x"'})
+
+
+def test_referral_planner_counts_undated_sends_as_today():
+    import jobhunt_referrals as R
+    asks = [{"id": "a", "channel": "linkedin", "sent": [{"kind": "connect"}] * 10}]
+    assert R.plan({"now": NOW, "asks": asks})["linkedin"]["connects_left"] == R.DEFAULTS["connects_per_day"] - 10
+
+
+def test_guard_catches_doubly_escaped_secrets():
+    w = "mcp__claude-artifacts__db_write"
+    assert guardlib.check_tool(w, {"ops": [{"path": "accounts/x", "data": json.dumps({"password": "hunter2"})}]})
+    assert guardlib.check_tool(w, {"ops": [{"path": "profile/main", "data": json.dumps({"uploadApproval": "ok"})}]})

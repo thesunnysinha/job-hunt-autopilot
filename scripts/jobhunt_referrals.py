@@ -172,8 +172,8 @@ def linkedin_left(asks: list[dict], s: dict, now: datetime) -> dict:
     for a in asks:
         for e in _sent(a):
             t = _when(e.get("at"))
-            if (e.get("channel") or a.get("channel")) != "linkedin" or not t or t < since:
-                continue
+            if (e.get("channel") or a.get("channel")) != "linkedin" or (t and t < since):
+                continue  # an undated send counts as today, so the caps fail closed
             if e["kind"] == "connect":
                 connects += 1
             else:

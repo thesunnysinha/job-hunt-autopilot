@@ -18,7 +18,9 @@ the approved text go. Stdlib only; this script sends and writes nothing.
 
 plan  {now, roles, locations, phrases?, seen: {queryId: {lastRunAt, found}}, cooldown_days?, max_queries?}
       -> {queries: [{id, keywords, url}], total_combinations, cooling_down, remaining}
-pick  {now, settings, posts: [...], outreach: [...], contacted: [...], referral_asks: [...]}
+pick  {now, settings, posts: [{url, author_name, author_profile, author_headline, text, posted_at (ISO time, or the
+      card's age such as "3d"), company, role, profile_email, connection}], outreach: [...], contacted: [...],
+      referral_asks: [...]}
       -> {drafts: [...], next: [...], skipped: [{url, why}], left: {run, day, connects, messages, emails}}
 """
 from __future__ import annotations
@@ -28,7 +30,7 @@ import json
 import re
 import sys
 from datetime import datetime, timedelta, timezone
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 DEFAULT_PHRASES = ["hiring", "we are hiring", "looking for"]
 DEFAULTS = {"mode": "off", "per_run": 5, "per_day": 10, "max_post_age_days": 14, "connects_per_day": 15,
@@ -40,9 +42,10 @@ LIMITS = {"per_run": (0, 15), "per_day": (0, 30), "max_post_age_days": (1, 60), 
           "linkedin_messages_per_day": (0, 50), "emails_per_day": (0, 30)}
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 URL = re.compile(r"https?://[^\s<>\"')\]]+", re.I)
-PROFILE = re.compile(r"^https://(?:[a-z]{2,3}\.|www\.)?linkedin\.com/in/([A-Za-z0-9_%-]+)/?$", re.I)
 POST_PATH = re.compile(r"^/(posts/[^/]+|feed/update/urn:li:(activity|share|ugcPost):\d+)/?$", re.I)
-LOOSE_PROFILE = re.compile(r"linkedin\.com/in/([A-Za-z0-9_%-]+)", re.I)
+LOOSE_PROFILE = re.compile(r"linkedin\.com/in/([^/?#\s\"'<>]+)", re.I)
+AGE = re.compile(r"^(\d+)\s*(m|min|mins|h|hr|hrs|d|w|mo|y|yr)s?$", re.I)
+AGE_UNIT = {"m": 1 / 1440, "min": 1 / 1440, "mins": 1 / 1440, "h": 1 / 24, "hr": 1 / 24, "hrs": 1 / 24, "d": 1, "w": 7, "mo": 30, "y": 365, "yr": 365}
 NO_REPLY = re.compile(r"^(no-?reply|do-?not-?reply|noreply)\b", re.I)
 
 
@@ -82,8 +85,26 @@ def settings_of(d: dict) -> dict:
 
 
 def profile_slug(url) -> str:
-    m = PROFILE.match(str(url or "").strip().split("?")[0].split("#")[0])
-    return m.group(1).lower() if m else ""
+    """The person's slug when `url` is an https linkedin.com/in/ profile page, else "" (same rule as the outreach_send gate)."""
+    p = urlsplit(str(url or "").strip())
+    host = (p.hostname or "").lower()
+    if p.scheme != "https" or p.username or p.password or not (host == "linkedin.com" or host.endswith(".linkedin.com")):
+        return ""
+    parts = [x for x in p.path.split("/") if x]
+    if len(parts) < 2 or parts[0].lower() != "in":
+        return ""
+    return unquote(parts[1]).lower()
+
+
+def posted_when(v, now: datetime) -> datetime | None:
+    """An ISO time, or the age LinkedIn shows on a post card ("3d", "1w", "2mo", "5h")."""
+    t = _when(v)
+    if t:
+        return t
+    m = AGE.match(str(v or "").strip().rstrip("•").strip())
+    if not m:
+        return None
+    return now - timedelta(days=int(m.group(1)) * AGE_UNIT[m.group(2).lower()])
 
 
 def person_id(slug: str) -> str:
@@ -186,7 +207,7 @@ def _used_today(outreach: list[dict], referral_asks: list[dict], now: datetime) 
 def _keys_in(text) -> set[str]:
     """Every LinkedIn profile and email address written anywhere in a saved value, however it was written."""
     text = str(text or "")
-    keys = {"li:" + m.lower() for m in LOOSE_PROFILE.findall(text)}
+    keys = {"li:" + unquote(m).lower() for m in LOOSE_PROFILE.findall(text)}
     return keys | {"mail:" + m.lower() for m in EMAIL.findall(text)}
 
 
@@ -199,8 +220,7 @@ def _contacted(d: dict, outreach: list[dict]) -> set[str]:
             for f in ("address", "linkedinUrl"):
                 keys |= _keys_in(a.get(f))
     for o in outreach:
-        for f in ("recruiterProfile", "address"):
-            keys |= _keys_in(o.get(f))
+        keys |= {k for k in _keys_in(o.get("recruiterProfile")) if k.startswith("li:")}
     return keys
 
 
@@ -235,22 +255,26 @@ def pick(d: dict) -> dict:
             "messages": max(0, s["linkedin_messages_per_day"] - used["messages"]),
             "emails": max(0, s["emails_per_day"] - used["emails"])}
     drafts, nxt, skipped = [], [], []
+    if s["mode"] != "on":
+        return {"drafts": [], "next": [], "skipped": [], "left": left, "settings": s,
+                "reasons": ["recruiter outreach is off (outreachMode)"]}
 
-    # a connection request that was accepted gets one message, drafted for approval
+    # a connection request that was accepted gets one message, drafted for approval, within the message cap
     for doc in outreach:
         kinds = [e["kind"] for e in _sent(doc)]
         if ("connect" in kinds and "message" not in kinds and doc.get("connection") == "connected"
                 and doc.get("draftStatus") not in ("proposed", "approved", "rejected", "cancelled")
                 and doc.get("state") not in ("skipped", "closed")):
+            if left["messages"] < 1:
+                skipped.append({"url": doc.get("postUrl", ""), "why": "today's messages limit is reached: the message after the accepted request waits for a later run"})
+                continue
+            left["messages"] -= 1
             nxt.append({"id": doc.get("id"), "kind": "message", "recruiterProfile": doc.get("recruiterProfile", "")})
-
-    if s["mode"] != "on":
-        return {"drafts": [], "next": nxt, "skipped": [], "left": left, "settings": s,
-                "reasons": ["recruiter outreach is off (outreachMode)"]}
 
     known_ids = {str(o.get("id")) for o in outreach if o.get("id")}
     known_posts = {post_key(o.get("postUrl")) for o in outreach if post_key(o.get("postUrl"))}
-    contacted = _contacted(d, outreach)
+    contacted = _contacted(d, outreach)  # people the user wrote to, and recruiters already on an outreach record
+    mailed = {k for o in outreach for k in _keys_in(o.get("address")) if k.startswith("mail:")}  # mailboxes outreach already used
     max_age = timedelta(days=s["max_post_age_days"])
     seen_people: set[str] = set()
     for p in d.get("posts") or []:
@@ -272,7 +296,7 @@ def pick(d: dict) -> dict:
         if key in known_posts:
             skipped.append({"url": url, "why": "this post was already handled"})
             continue
-        posted = _when(p.get("posted_at"))
+        posted = posted_when(p.get("posted_at"), now)
         if not posted:
             skipped.append({"url": url, "why": "the post date could not be read"})
             continue
@@ -283,6 +307,11 @@ def pick(d: dict) -> dict:
         post_mails = _emails(text)
         profile_mails = _emails(str(p.get("profile_email") or ""))
         if any("mail:" + m in contacted for m in post_mails + profile_mails):
+            skipped.append({"url": url, "why": "the user already wrote to this address"})
+            continue
+        # a mailbox outreach already used (shared by recruiters) is not emailed again; the person can still get LinkedIn
+        post_mails = [m for m in post_mails if "mail:" + m not in mailed]
+        if any("mail:" + m in mailed for m in profile_mails):
             skipped.append({"url": url, "why": "this person was already contacted or drafted"})
             continue
         connection = p.get("connection") if p.get("connection") in ("connected", "pending", "none") else "unknown"
@@ -306,7 +335,8 @@ def pick(d: dict) -> dict:
         left[cap] -= 1
         seen_people.add(pid)
         contacted.add("li:" + slug)
-        contacted |= {"mail:" + m for m in post_mails + profile_mails}
+        if address:
+            mailed.add("mail:" + address)
         known_posts.add(key)
         drafts.append({
             "id": pid, "postUrl": key, "recruiterName": str(p.get("author_name") or "").strip(),
