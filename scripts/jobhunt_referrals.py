@@ -146,7 +146,8 @@ def route(d: dict) -> dict:
 
 
 def _sent(a: dict) -> list[dict]:
-    return [e for e in a.get("sent") or [] if isinstance(e, dict) and e.get("kind")]
+    sent = a.get("sent")
+    return [e for e in sent if isinstance(e, dict) and e.get("kind")] if isinstance(sent, list) else []
 
 
 def _kinds(a: dict) -> list[str]:
@@ -306,15 +307,19 @@ def _person_keys(doc: dict) -> set[str]:
 def _outreach(p: Planner, base: dict, a: dict, s: dict, now: datetime, hours_left: int) -> None:
     if a.get("state") in ("declined", "given", "closed", "thanked"):
         return
-    if a.get("draftKind") in OUTREACH and p.send(base, a):
-        return
     kinds = _kinds(a)
     if not kinds and _person_keys(a) & p.outreach_recent:
         p.add(base, "wait", "recruiter outreach wrote to this person in the last 3 days: the referral ask waits so they do not get two cold messages", a,
               hours_left=hours_left)
         return
+    if a.get("draftKind") in OUTREACH and p.send(base, a):
+        return
     if "ask" not in kinds:
         if a.get("channel") == "linkedin" and a.get("connection") != "connected":
+            if _person_keys(a) & p.outreach_connects and "connect" not in kinds and a.get("connection") == "none":
+                p.add(base, "wait", "this person did not accept the connection request recruiter outreach sent: no second request", a,
+                      hours_left=hours_left)
+                return
             if "connect" in kinds or a.get("connection") == "pending" or _person_keys(a) & p.outreach_connects:
                 p.add(base, "check_connection", "connection request sent: check on their profile whether they accepted", a,
                       to=a.get("linkedinUrl"))

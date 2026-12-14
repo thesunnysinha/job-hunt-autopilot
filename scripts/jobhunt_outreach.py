@@ -48,7 +48,7 @@ AGE = re.compile(r"^(\d{1,4})\s*(mins|min|mo|m|hrs|hr|h|d|w|yr|y)s?\b", re.I)  #
 CHECK_DAYS = 30  # a connection request unanswered this long is left alone
 CHECKS_PER_RUN = 10
 AGE_UNIT = {"m": 1 / 1440, "min": 1 / 1440, "mins": 1 / 1440, "h": 1 / 24, "hr": 1 / 24, "hrs": 1 / 24, "d": 1, "w": 7, "mo": 30, "y": 365, "yr": 365}
-NO_REPLY = re.compile(r"^(no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer-daemon|notifications?)\b", re.I)
+NO_REPLY = re.compile(r"(^|[-_.+])(no[-_.]?reply|do[-_.]?not[-_.]?reply)([-_.+@]|$)|^(mailer-daemon|notifications?)\b", re.I)
 
 
 def _when(ts) -> datetime | None:
@@ -185,7 +185,8 @@ def plan(d: dict) -> dict:
 # ---------- pick ----------
 
 def _sent(doc: dict) -> list[dict]:
-    return [e for e in doc.get("sent") or [] if isinstance(e, dict) and e.get("kind")]
+    sent = doc.get("sent")
+    return [e for e in sent if isinstance(e, dict) and e.get("kind")] if isinstance(sent, list) else []
 
 
 def _today(ts, since: datetime) -> bool:
@@ -237,7 +238,7 @@ def _emails(text: str) -> list[str]:
     out = []
     for m in EMAIL.findall(text or ""):
         m = m.lower().rstrip(".")
-        if NO_REPLY.match(m) or m in out:
+        if NO_REPLY.search(m.split("@")[0]) or m in out:
             continue
         out.append(m)
     return out
@@ -327,12 +328,12 @@ def pick(d: dict) -> dict:
         text = str(p.get("text") or "")
         post_mails = _emails(text)
         profile_mails = _emails(str(p.get("profile_email") or ""))
-        if any("mail:" + m in contacted for m in profile_mails):
-            skipped.append({"url": url, "why": "the user already wrote to this person's own address"})
+        if any("mail:" + m in contacted for m in post_mails + profile_mails):
+            # it may be the author's own address, so they are not written to again on any channel
+            skipped.append({"url": url, "why": "the user already wrote to an address in this post or on this profile"})
             continue
-        # an address the user or outreach already wrote to (a shared careers inbox) is not emailed again;
-        # the person can still get a LinkedIn connection request or message
-        post_mails = [m for m in post_mails if "mail:" + m not in contacted and "mail:" + m not in mailed]
+        # a mailbox outreach already used (shared by recruiters) is not emailed again; the person can still get LinkedIn
+        post_mails = [m for m in post_mails if "mail:" + m not in mailed]
         profile_mails = [m for m in profile_mails if "mail:" + m not in mailed]
         connection = p.get("connection") if p.get("connection") in ("connected", "pending", "none") else "unknown"
         if connection == "pending":

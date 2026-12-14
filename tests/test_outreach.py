@@ -106,7 +106,7 @@ def test_skips_people_the_user_already_wrote_to():
                    contacted=["https://www.linkedin.com/in/Recruiter-1"], referral_asks=[])
     assert [d["id"] for d in out["drafts"]] == [O.person_id("recruiter-3")]
     out = run_pick(posts=[post(3, text=f"mail {mail}")], contacted=[f"Recruiter <{mail}>"])
-    assert [(d["kind"], d["address"]) for d in out["drafts"]] == [("connect", "")]  # that inbox is not mailed again
+    assert out["drafts"] == [] and "already wrote" in out["skipped"][0]["why"]  # may be their own address
     assert run_pick(posts=[post(3, profile_email=mail)], contacted=mail)["drafts"] == []  # their own address: skip
     asks = [{"address": "https://www.linkedin.com/in/recruiter-4", "channel": "linkedin"}]
     assert run_pick(posts=[post(4)], referral_asks=asks)["drafts"] == []
@@ -322,7 +322,7 @@ def test_referral_plan_does_not_send_a_second_request_to_an_outreach_recruiter()
     ref = {"id": "acme-ml", "company": "Acme", "role": "ML Engineer", "url": "https://acme.example.com/jobs/1", "state": "asking",
            "createdAt": "2026-12-13T10:00:00Z"}
     ask = {"id": "acme-ml--c1", "referralId": "acme-ml", "contactId": "c1", "channel": "linkedin", "state": "queued", "wave": 1,
-           "linkedinUrl": "https://www.linkedin.com/in/Jane-Doe", "connection": "none"}
+           "linkedinUrl": "https://www.linkedin.com/in/Jane-Doe", "connection": "unknown"}
     od = {"id": "li-j", "recruiterProfile": "https://www.linkedin.com/in/jane-doe", "sent": [{"kind": "connect", "at": "2026-12-08T00:00:00Z"}]}
     acts = [a["action"] for a in R.plan({"now": NOW, "referrals": [ref], "asks": [ask], "outreach": [od]})["actions"]]
     assert "draft_connect" not in acts and "check_connection" in acts
@@ -376,3 +376,29 @@ def test_gate_one_mail_per_mailbox_fails_closed():
 
 def test_plan_survives_huge_cooldown():
     assert O.plan({"now": NOW, "roles": ["ML Engineer"], "cooldown_days": 10 ** 10})["queries"]
+
+
+# ---------- review round 5 ----------
+
+def test_approved_referral_ask_waits_after_recent_outreach():
+    import jobhunt_referrals as R
+    ref = {"id": "acme-ml", "company": "Acme", "role": "ML Engineer", "url": "https://acme.example.com/jobs/1", "state": "asking",
+           "createdAt": "2026-12-13T10:00:00Z"}
+    ask = {"id": "acme-ml--c1", "referralId": "acme-ml", "contactId": "c1", "channel": "linkedin", "state": "queued", "wave": 1,
+           "linkedinUrl": "https://www.linkedin.com/in/jane-doe", "connection": "connected", "draft": "Hi Jane", "draftKind": "ask",
+           "draftStatus": "approved"}
+    od = {"id": "li-j", "recruiterProfile": "https://www.linkedin.com/in/jane-doe", "sent": [{"kind": "message", "at": NOW}]}
+    acts = [a["action"] for a in R.plan({"now": NOW, "referrals": [ref], "asks": [ask], "outreach": [od]})["actions"]]
+    assert acts == ["wait"]
+    declined = {**ask, "connection": "none", "draftKind": None, "draftStatus": None}
+    od_old = {**od, "sent": [{"kind": "connect", "at": "2026-12-01T00:00:00Z"}]}
+    acts = [a["action"] for a in R.plan({"now": NOW, "referrals": [ref], "asks": [declined], "outreach": [od_old]})["actions"]]
+    assert acts == ["wait"]
+
+
+def test_prefixed_no_reply_and_bad_sent_field():
+    for local in ("careers-noreply", "jobs.noreply", "hr+no-reply"):
+        m = local + AT + "acme.example.com"
+        assert run_pick(posts=[post(1, text=f"apply via {m}")])["drafts"][0]["channel"] == "linkedin", local
+        assert not outreach_send_gate(OutreachSendInput(**{**MAIL, "to": m, "saved_address": m, "source_text": m})).allow, local
+    assert run_pick(posts=[post(1)], outreach=[{"id": "li-x", "sent": 1}])["drafts"]

@@ -17,7 +17,7 @@ from pydantic import Field
 from ..common import Decision, Strict, deny
 from .referral import CONNECT_NOTE_MAX, _addr
 
-NO_REPLY = re.compile(r"^(no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer-daemon|notifications?)\b", re.I)
+NO_REPLY = re.compile(r"(^|[-_.+])(no[-_.]?reply|do[-_.]?not[-_.]?reply)([-_.+@]|$)|^(mailer-daemon|notifications?)\b", re.I)
 
 
 def profile_slug(url: str) -> str:
@@ -76,7 +76,7 @@ def outreach_send_gate(i: OutreachSendInput) -> Decision:
             return deny(f"the address does not appear in the {i.address_source or 'post'} text: never a guessed one")
         if i.mailbox_used:
             return deny("outreach already wrote to this address: one mail per mailbox")
-        if NO_REPLY.match(addr):
+        if NO_REPLY.search(addr.split("@")[0]):
             return deny("a no-reply address is not a way to reach a recruiter")
         if i.sent_kinds:
             return deny("this person was already contacted")
