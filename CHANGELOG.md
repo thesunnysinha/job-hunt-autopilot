@@ -4,6 +4,9 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Changed
+- README Needs now says the safety guard and gates need `python3` with pip on the PATH, that the guard does not run at all without it, how to install pydantic by hand, and what Windows needs (Git Bash and a `python3` command).
+
 ### Fixed
 - `docs/CODEX.md` now says 30 shared skills and 18 project agents. `scripts/validate.py` now fails when the skill or agent counts in `docs/CODEX.md` or the README are missing or stop matching the folders, when `.codex/agents` is missing or its agents differ by name from `agents/`, or when `codex-skills/` lacks a shared skill or holds one that is neither shared nor a Codex helper.
 
