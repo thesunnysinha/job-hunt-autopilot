@@ -251,7 +251,7 @@ def _saved(s, run):
 def _stopped_msg(saved, why):
     if saved:
         return f"The run stopped before finishing{why}. It was closed as aborted, and what it saved is kept."
-    return f"The run stopped before finishing{why} and saved nothing: no application was applied, blocked or recorded."
+    return f"The run stopped before finishing{why} and saved nothing: it applied to nothing, blocked nothing and filled nothing for you to submit."
 
 
 def _wrap(run, findings, actions=None):

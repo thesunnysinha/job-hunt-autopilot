@@ -212,6 +212,7 @@ class RunRecord(Strict):
     status: str = "running"
     trigger: str | None = Field(None, description="scheduled, manual or catch_up")
     stopReason: Any = Field(None, description="why the run checker closed the run as aborted; used only when it is text")
+    note: Any = Field(None, description="the run's own note; recovery leaves a text note as it is")
 
 
 class CatchUpInput(Strict):
@@ -479,11 +480,12 @@ def recover(i: RecoverInput) -> Recovery:
                     tot[k] += 1
                     lane = per.setdefault(a.platform or "unknown", {"platform": a.platform or "unknown", "applied": 0, "blocked": 0, "failed": 0, "skipped": 0, "toSubmit": 0})
                     lane[k] += 1
-            note = "stopped before its report; totals come from the applications its lanes saved"
-            if r.status == "aborted" and isinstance(r.stopReason, str) and r.stopReason.strip(".").strip():
-                note = f"{r.stopReason.strip().rstrip('.')}; totals come from the applications its lanes saved"
-            out.close_runs.append({"id": r.id, "status": "aborted", "finishedAt": now.isoformat(), "closedByRecover": True, **tot, "lanes": list(per.values()),
-                                   "note": note})
+            item = {"id": r.id, "status": "aborted", "finishedAt": now.isoformat(), "closedByRecover": True, **tot, "lanes": list(per.values())}
+            # Keep a note the run already has (the run checker keeps it and saves its own reason as stopReason).
+            if not (isinstance(r.note, str) and r.note.strip()):
+                reason = r.stopReason.strip().rstrip(".") if isinstance(r.stopReason, str) else ""
+                item["note"] = (f"{reason}; " if reason else "stopped before its report; ") + "totals come from the applications its lanes saved"
+            out.close_runs.append(item)
     if out.close_runs:
         out.reasons.append(f"{len(out.close_runs)} earlier run(s) stopped before their report; totals rebuilt from saved applications")
     if out.crashed_lanes:
