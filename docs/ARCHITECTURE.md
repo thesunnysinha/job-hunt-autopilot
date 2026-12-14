@@ -390,6 +390,7 @@ scripts/
     models.py     Profile, Job
     gates/        one module per gate, registered in gates/__init__.py
     workflow.py   Ticket, advance, plan, budget, recover, handover, expire, confirm, routes
+    lock.py       the run lock: one run at a time
     pace.py       per-site pacing
     dates.py      passed and too-soon dates in postings
     cli.py        JSON in and out; exit codes 0 ok, 3 deny, 2 bad input

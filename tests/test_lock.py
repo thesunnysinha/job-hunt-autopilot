@@ -1,0 +1,83 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
+NOW = "2026-12-14T10:00:00Z"
+
+
+def _lock(d):
+    r = subprocess.run([sys.executable, str(SCRIPT), "lock"], input=json.dumps(d), capture_output=True, text=True)
+    return r.returncode, json.loads(r.stdout)
+
+
+def _held(**kw):
+    lock = {"runId": "r1", "acquiredAt": "2026-12-14T09:30:00Z", "heartbeatAt": "2026-12-14T09:50:00Z"}
+    return {"now": NOW, "run_id": "r2", "lock": lock, **kw}
+
+
+def test_free_lock_is_taken():
+    code, out = _lock({"now": NOW, "run_id": "r2"})
+    assert code == 0 and out["take"] is True and out["stale"] is False
+    assert out["write"]["runId"] == "r2" and out["write"]["acquiredAt"].startswith("2026-12-14T10:00")
+
+
+def test_live_holder_keeps_the_lock():
+    out = _lock(_held(holder={"status": "running"}))[1]
+    assert out["take"] is False and "r1 is in progress" in out["reason"] and out["write"] is None
+
+
+def test_own_lock_is_refreshed_not_restarted():
+    out = _lock({**_held(), "run_id": "r1"})[1]
+    assert out["take"] is True and out["mine"] is True
+    assert out["write"]["acquiredAt"].startswith("2026-12-14T09:30") and out["write"]["heartbeatAt"].startswith("2026-12-14T10:00")
+
+
+def test_ended_holder_gives_up_the_lock():
+    out = _lock(_held(holder={"status": "done", "finishedAt": "2026-12-14T09:55:00Z"}))[1]
+    assert out["take"] is True and out["stale"] is True and out["abort_run"] is None
+
+
+def test_silent_holder_is_stale_and_aborted():
+    d = _held(holder={"status": "running"})
+    d["lock"]["heartbeatAt"] = "2026-12-14T09:00:00Z"
+    d["lock"]["acquiredAt"] = "2026-12-14T08:50:00Z"
+    out = _lock(d)[1]
+    assert out["take"] is True and out["abort_run"] == "r1" and "not been heard from" in out["reason"]
+
+
+def test_lane_beats_keep_the_holder_alive():
+    d = _held(holder={"status": "running"}, lane_beats=["2026-12-14T09:40:00Z"])
+    d["lock"]["heartbeatAt"] = "2026-12-14T09:00:00Z"
+    d["lock"]["acquiredAt"] = "2026-12-14T08:50:00Z"
+    assert _lock(d)[1]["take"] is False
+
+
+def test_holder_past_budget_is_stale_even_when_beating():
+    d = _held(holder={"status": "running"}, budget_minutes=60)
+    d["lock"]["acquiredAt"] = "2026-12-14T05:00:00Z"
+    d["lock"]["heartbeatAt"] = "2026-12-14T09:59:00Z"
+    out = _lock(d)[1]
+    assert out["take"] is True and "past its time budget" in out["reason"]
+
+
+def test_holder_without_runs_doc_waits_until_silent():
+    assert _lock(_held())[1]["take"] is False
+    d = _held()
+    d["lock"]["heartbeatAt"] = None
+    d["lock"]["acquiredAt"] = "2026-12-14T09:00:00Z"
+    out = _lock(d)[1]
+    assert out["take"] is True and out["abort_run"] is None
+
+
+def test_bad_input_is_refused():
+    code, out = _lock({"now": NOW})
+    assert code == 2 and out["ok"] is False
+
+
+def test_released_lock_is_free():
+    d = _held(holder={"status": "running"})
+    d["lock"]["releasedAt"] = "2026-12-14T09:58:00Z"
+    out = _lock(d)[1]
+    assert out["take"] is True and out["stale"] is False and out["abort_run"] is None and "released" in out["reason"]

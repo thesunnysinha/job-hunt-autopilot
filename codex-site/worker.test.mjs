@@ -66,6 +66,18 @@ test("only one parallel claim wins, including recovery after an uncertain submis
   assert.equal((await start()).status, 409);
 });
 
+test("only one run takes the run lock, and a release lets the next run take it over", async () => {
+  const call = fixture();
+  const path = pathname("lock", "run");
+  const take = () => call("PUT", path, { runId: "r1" }, { ...runner, create: true });
+  assert.deepEqual((await Promise.all([take(), take()])).map(response => response.status).sort(), [201, 409]);
+  const { revision } = await (await call("GET", path, undefined, runner)).json();
+  assert.equal((await call("PATCH", path, { releasedAt: "2026-12-14T10:00:00Z" }, { ...runner, revision })).status, 200);
+  const next = await (await call("GET", path, undefined, runner)).json();
+  assert.equal((await call("PUT", path, { runId: "r2" }, { ...runner, revision })).status, 409);
+  assert.equal((await call("PUT", path, { runId: "r2" }, { ...runner, revision: next.revision })).status, 200);
+});
+
 test("the runner cannot approve drafts, add queue entries or store handoff codes", async () => {
   const call = fixture();
   const options = { ...runner, create: true };

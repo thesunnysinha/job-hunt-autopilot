@@ -4,6 +4,9 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+- Run lock: only one hunt runs at a time. A run creates the panel doc `lock/run` before its runs doc, so a second run (an overlapping schedule, a catch-up or a manual run) stops without starting instead of applying twice or having its own `recover` close a run that is still going. `jobhunt_workflow.py lock` hands over a lock left by a run that ended, went 45 minutes without a beat from it or its lanes, or passed its time budget. The run refreshes the lock as it goes and releases it at the end by setting `releasedAt`, which a Codex runner may write. The Codex panel accepts the `lock` collection and never imports it. run-pipeline, the scheduled prompt, the hunt workflow and the panel docs say so.
+
 ### Changed
 - README Needs now names pydantic 2.6 or newer, the Python command each app runs the guard and gates with (`python3` for Claude, `python` for Codex), that the guard does not run when that command is missing or not a working Python, when the automatic pydantic install runs, and what the gates do when pydantic is missing.
 

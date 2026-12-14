@@ -43,8 +43,8 @@ def workflow_main(argv: list[str]) -> int:
     from .workflow import (BudgetInput, CatchUpInput, ConfirmInput, Evidence, RouteInput, routes, ExpireInput, HandoverInput, PlanInput, RecoverInput, Ticket, advance, budget,
                            catch_up, confirm, expire, handover, plan, recover)
 
-    if len(argv) != 2 or argv[1] not in ("advance", "plan", "catchup", "budget", "recover", "handover", "expire", "confirm", "pace", "routes"):
-        print("usage: jobhunt_workflow.py advance|plan|catchup|budget|recover|handover|expire|confirm|pace|routes < input.json", file=sys.stderr)
+    if len(argv) != 2 or argv[1] not in ("advance", "plan", "catchup", "budget", "recover", "handover", "expire", "confirm", "pace", "routes", "lock"):
+        print("usage: jobhunt_workflow.py advance|plan|catchup|budget|recover|handover|expire|confirm|pace|routes|lock < input.json", file=sys.stderr)
         return 2
     try:
         data = json.load(sys.stdin)
@@ -66,6 +66,10 @@ def workflow_main(argv: list[str]) -> int:
         if argv[1] == "pace":
             from .pace import PaceInput, pace
             print(pace(PaceInput(**data)).model_dump_json())
+            return 0
+        if argv[1] == "lock":
+            from .lock import LockInput, decide
+            print(decide(LockInput(**data)).model_dump_json())
             return 0
         if argv[1] == "confirm":
             print(confirm(ConfirmInput(**data)).model_dump_json())

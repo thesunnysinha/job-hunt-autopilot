@@ -117,7 +117,7 @@ const report = await agent([
   `Lane results (JSON): ${JSON.stringify(results)}`,
   `Discovery counts (JSON): ${JSON.stringify({ searched: discovered.searched || 0, found: discovered.found || 0, review: discovered.review || 0 })}`,
   `Notes from pre-work (JSON): ${JSON.stringify(plan.notes || [])}`,
-  'Then run the reporter agent and return its report text exactly, in the order the run-pipeline skill gives for the final report.',
+  'Then run the reporter agent, release the run lock as the run-pipeline skill\'s last step says, and return the report text exactly, in the order the run-pipeline skill gives for the final report.',
 ].join('\n\n'), { label: 'record and report', stallMs: 1800000 })
 
 return report || 'The lanes finished but recording stopped. Relaunch the workflow to finish recording; finished lanes are not run again.'
