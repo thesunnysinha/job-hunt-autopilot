@@ -379,7 +379,7 @@ def test_written_answer_drafts_wait_for_approval():
 def test_schedule_interval_keeps_zone_and_daytime_window(tmp_path):
     js = re.search(r"<script>(.*)</script>", HTML, re.S).group(1)
     pick = lambda name: re.search(rf"^(?:async )?function {name}\(.*?(?=^function |^async function |\Z)", js, re.S | re.M).group(0)
-    harness = "\n".join(pick(n) for n in ("cronParts", "hour12", "savedWindow", "cronFor", "hoursOf", "zoneOf", "dailyAt", "windowNote")) + """
+    harness = "\n".join(pick(n) for n in ("cronParts", "hourOf", "savedWindow", "cronFor", "hoursOf", "zoneOf", "dailyAt", "windowNote")) + """
 const t=(a,b)=>{a=JSON.stringify(a);b=JSON.stringify(b);if(a!==b)throw new Error(a+" != "+b)};
 const c=(n,cron,act)=>{const r=cronFor(n,cron,act);return r.cron||"ERR"};
 t(c(4,"CRON_TZ=Europe/Berlin 7 9-21/2 * * *"),"CRON_TZ=Europe/Berlin 7 9-21/4 * * *");
@@ -399,6 +399,10 @@ t(c(2,"CRON_TZ=Asia/Kolkata 7 10 * * *","Daytime 08:00-20:00"),"CRON_TZ=Asia/Kol
 t(c(2,"CRON_TZ=Asia/Kolkata 7 10 * * *","mornings mostly"),"ERR");
 t(c(24,"CRON_TZ=Asia/Kolkata 7 22 * * *",[21,2]),"CRON_TZ=Asia/Kolkata 7 22 * * *");
 t(cronFor(2,"7 9 * * *",[9,9]).error.includes("empty"),true);
+t(c(2,"7 9 * * *","9 to 5"),"ERR");t(cronFor(2,"7 9 * * *","9 to 5").error.includes("could not be read"),true);
+t(c(2,"7 9 * * *",["9 AM","9 PM"]),"7 9-21/2 * * *");t(c(2,"7 9 * * *","00:00-24:00"),"7 */2 * * *");
+t(c(24,"CRON_TZ=X 7 0-23/2 * * *"),"CRON_TZ=X 7 9 * * *");
+t(cronFor(24,"CRON_TZ=X 7 8-20/2 * * *").keep,{activeHours:[8,20]});t(cronFor(4,"CRON_TZ=X 7 8-20/2 * * *").keep,{});
 t(c(4,"7 3 * * 1-5"),"ERR");t(c(4,""),"ERR");t(c(4,"TZ=X 7 */2 * * *"),"ERR");
 t(hoursOf("CRON_TZ=X 7 9-21/3 * * *"),3);t(hoursOf("CRON_TZ=X 7 * * * *"),1);t(hoursOf("7 9 * * *"),24);t(hoursOf(""),null);
 t(zoneOf("7 9 * * *"),"UTC");t(zoneOf("CRON_TZ=Europe/Berlin 7 9 * * *"),"Europe/Berlin");
@@ -411,4 +415,4 @@ console.log("ok");
     r = subprocess.run(["node", str(f)], capture_output=True, text=True)
     assert r.returncode == 0 and r.stdout.strip() == "ok", r.stderr
     assert "Asia/Calcutta" not in pick("cronFor") and "India Standard Time" not in js
-    assert "{intervalHours:k}" in js and "ref.set({...S.sched,...d})" in js and "catch-?up" in js and "c.live" in js
+    assert "{intervalHours:k,...r.keep}" in js and "ref.set({...S.sched,...d})" in js and "c.live" in js and "catch[- ]?up" in js and "S.schedBusy" in js
