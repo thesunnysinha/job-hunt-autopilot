@@ -41,8 +41,8 @@ def test_ended_holder_gives_up_the_lock():
 
 def test_silent_holder_is_stale_and_aborted():
     d = _held(holder={"status": "running"})
-    d["lock"]["heartbeatAt"] = "2026-12-14T09:00:00Z"
-    d["lock"]["acquiredAt"] = "2026-12-14T08:50:00Z"
+    d["lock"]["heartbeatAt"] = "2026-12-14T08:40:00Z"
+    d["lock"]["acquiredAt"] = "2026-12-14T08:30:00Z"
     out = _lock(d)[1]
     assert out["take"] is True and out["abort_run"] == "r1" and "not been heard from" in out["reason"]
 
@@ -75,7 +75,7 @@ def test_holder_without_runs_doc_waits_until_silent():
     assert _lock(_held())[1]["take"] is False
     d = _held()
     d["lock"]["heartbeatAt"] = None
-    d["lock"]["acquiredAt"] = "2026-12-14T09:00:00Z"
+    d["lock"]["acquiredAt"] = "2026-12-14T08:40:00Z"
     out = _lock(d)[1]
     assert out["take"] is True and out["abort_run"] is None
 
@@ -90,3 +90,21 @@ def test_released_lock_is_free():
     d["lock"]["releasedAt"] = "2026-12-14T09:58:00Z"
     out = _lock(d)[1]
     assert out["take"] is True and out["stale"] is False and out["abort_run"] is None and "released" in out["reason"]
+
+
+def test_aborted_holder_that_still_beats_keeps_the_lock():
+    assert _lock(_held(holder={"status": "aborted"}))[1]["take"] is False
+    d = _held(holder={"status": "aborted"})
+    d["lock"]["heartbeatAt"] = "2026-12-14T08:00:00Z"
+    d["lock"]["acquiredAt"] = "2026-12-14T07:50:00Z"
+    out = _lock(d)[1]
+    assert out["take"] is True and out["abort_run"] is None
+
+
+def test_future_beat_is_ignored():
+    d = _held(holder={"status": "running"})
+    d["lock"]["heartbeatAt"] = "2026-12-14T15:30:00"
+    d["lock"]["acquiredAt"] = "2026-12-14T08:00:00Z"
+    assert _lock(d)[1]["take"] is True
+    d["lock"]["heartbeatAt"] = "2026-12-14T10:03:00Z"
+    assert _lock(d)[1]["take"] is False

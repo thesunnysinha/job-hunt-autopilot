@@ -41,7 +41,7 @@ class LockInput(Strict):
     holder: Holder | None = Field(None, description="the runs doc of lock.runId, if it exists")
     lane_beats: list[datetime | None] = Field(default_factory=list, description="heartbeatAt (or startedAt) of the holder's lanes docs")
     trigger: str | None = Field(None, description="scheduled, manual or catch_up, for the lock this run writes")
-    stale_minutes: int = Field(45, ge=15, le=240, description="no beat for this long means the holder stopped")
+    stale_minutes: int = Field(75, ge=15, le=240, description="no beat for this long means the holder stopped; above the 60-minute lane stall limit")
 
 
 class LockDecision(Strict):
@@ -65,10 +65,15 @@ def decide(i: LockInput) -> LockDecision:
         return LockDecision(take=True, mine=True, reason="this run already holds the lock",
                             write=RunLock(runId=i.run_id, acquiredAt=lock.acquiredAt, heartbeatAt=now, trigger=lock.trigger))
     acquired = _utc(lock.acquiredAt)
-    beats = [acquired] + ([_utc(lock.heartbeatAt)] if lock.heartbeatAt else []) + [_utc(b) for b in i.lane_beats if b is not None]
+    # A beat more than a few minutes in the future (for example local time written without its offset) is ignored,
+    # so it cannot hold the lock for hours after its run stopped.
+    soon = now + timedelta(minutes=5)
+    beats = [min(acquired, now)] + [b for b in ([_utc(lock.heartbeatAt)] if lock.heartbeatAt else []) + [_utc(b) for b in i.lane_beats if b is not None] if b <= soon]
     last = max(beats)
     h = i.holder
-    if h is not None and (h.status != "running" or h.finishedAt is not None):
+    # An aborted run with no finish time may only have been marked by a catch-up check while it still works, so it is
+    # judged by its beats like a running one.
+    if h is not None and (h.status not in ("running", "aborted") or h.finishedAt is not None):
         why = f"run {lock.runId} has ended ({h.status}) but left the lock"
     elif now - last > timedelta(minutes=i.stale_minutes):
         why = f"run {lock.runId} has not been heard from since {last.isoformat()}"

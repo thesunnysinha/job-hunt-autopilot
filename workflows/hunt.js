@@ -53,13 +53,13 @@ const planSchema = {
 phase('Prepare')
 const plan = await agent([
   RULES,
-  'You are the orchestrator for the pre-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do, in its order: the Setup section; steps 1 to 4 of "Every run, in this order" (upgrade, schedule check, stale runs, memory, the runs doc, platform-syncer and gmail-handler, mail leads, blocker replies); and steps 1 to 3 of "Parallel lanes" (plan the lanes and group the queue).',
+  'You are the orchestrator for the pre-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do, in its order: the Setup section; steps 1 to 4 of "Every run, in this order" (schedule check, run lock, upgrade, stale runs, memory, the runs doc, platform-syncer and gmail-handler, mail leads, blocker replies); and steps 1 to 3 of "Parallel lanes" (plan the lanes and group the queue). If another run holds the run lock, return stop true with that as stopReason.',
   `Write the runs doc with trigger "${trigger}" and runner "workflow".`,
   'Do not start any platform-runner, job-crawler or explorer: this workflow starts them. Do not apply to anything.',
   'Return JSON: stop (true when the run must not go on, for example the schedule period ended), stopReason, runId (the runs doc id), lanes (one per planned lane: platform and the full lane input the skill describes, including its queue items), waves (lane platform names per wave, from the plan), discover (true when the plan\'s explore list is not empty), explore (the plan\'s explore list), knownUrls (links from applications, queue, leads and the tracker, so discovery skips them) and notes (anything the report must say, such as platforms skipped as signed out).',
 ].join('\n\n'), { schema: planSchema, label: 'pre-work', stallMs: 1800000 })
 
-if (!plan) return 'The hunt stopped before planning. Relaunch the workflow to try again.'
+if (!plan) return 'The hunt stopped before planning. Relaunch the workflow to try again. If the relaunch says another run is in progress, the lock this attempt took frees itself 75 minutes after its last beat.'
 if (plan.stop) return `The hunt did not run: ${plan.stopReason || 'the pre-work said to stop'}.`
 
 let discovered = { companySite: [], byPlatform: {}, review: 0, searched: 0, found: 0 }
@@ -102,7 +102,12 @@ if (plan.discover) {
 phase('Apply')
 const laneOf = Object.fromEntries((plan.lanes || []).map(l => [l.platform, l]))
 const results = []
+let lost = false
 for (const wave of plan.waves || []) {
+  // Check the run lock before each wave, so a run that another run took over starts no new lane.
+  const lock = await agent([RULES, `${beat(plan.runId)} Do that once now and nothing else. Return held: false only when lock/run names another run or has releasedAt.`].join('\n\n'),
+    { label: 'lock', stallMs: 600000, schema: { type: 'object', required: ['held'], properties: { held: { type: 'boolean' } } } })
+  if (lock && lock.held === false) { lost = true; break }
   const runs = wave.filter(p => laneOf[p]).map(platform => {
     const extra = platform === 'Company site' ? discovered.companySite || [] : (discovered.byPlatform || {})[platform] || []
     const laneInput = { ...laneOf[platform].input, discoveredJobs: extra, runId: plan.runId }
@@ -119,6 +124,8 @@ const report = await agent([
   RULES,
   'You are the orchestrator for the post-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do step 6 and 6b of "Parallel lanes" and steps 7 and 8 of "Every run" with the lane results below: drive-organizer once, sheet-tracker once, sign-up codes through gmail-handler, the runs doc (mode from the lanes\' real start and finish times, runner "workflow", companySites from the discovery counts), and lessons through the memory gate. A lane whose result is null stopped or failed: record it as failed with "lane stopped" and do not rerun it.',
   `runId: ${plan.runId}`,
+  beat(plan.runId),
+  ...(lost ? ['Another run took over the run lock, so the lanes after that point were not started: say so in the report, and do not release the lock (it is the other run\'s).'] : []),
   `Lane results (JSON): ${JSON.stringify(results)}`,
   `Discovery counts (JSON): ${JSON.stringify({ searched: discovered.searched || 0, found: discovered.found || 0, review: discovered.review || 0 })}`,
   `Notes from pre-work (JSON): ${JSON.stringify(plan.notes || [])}`,
