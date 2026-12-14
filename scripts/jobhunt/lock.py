@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Annotated, Any
 
-from pydantic import BeforeValidator, ConfigDict, Field, TypeAdapter
+from pydantic import BeforeValidator, ConfigDict, Field, TypeAdapter, field_validator
 
 from .common import Strict
 from .workflow import _utc
@@ -60,6 +60,14 @@ class LockInput(Strict):
     trigger: str | None = Field(None, description="scheduled, manual or catch_up, for the lock this run writes")
     stale_minutes: int = Field(75, ge=15, le=240, description="no beat for this long means the holder stopped; above the 60-minute lane stall limit")
     ended_grace_minutes: int = Field(15, ge=1, le=60, description="a holder whose runs doc ended keeps the lock this long after its last beat, for its reporter, run check and release")
+
+    @field_validator("now")
+    @classmethod
+    def _now_has_offset(cls, v: datetime) -> datetime:
+        # A local time read as UTC would make live beats look hours old (or drop them as future), so refuse it.
+        if v.tzinfo is None:
+            raise ValueError("now must carry its offset, for example 2026-12-14T10:00:00Z")
+        return v
 
 
 class LockDecision(Strict):

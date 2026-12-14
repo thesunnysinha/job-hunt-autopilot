@@ -103,14 +103,18 @@ phase('Apply')
 const laneOf = Object.fromEntries((plan.lanes || []).map(l => [l.platform, l]))
 const results = []
 let lost = false
+const check = () => agent([RULES, `${beat(plan.runId)} Do that once now and nothing else. Return held: false when lock/run is missing, names another run or has releasedAt.`].join('\n\n'),
+    { label: 'lock', stallMs: 600000, schema: { type: 'object', required: ['held'], properties: { held: { type: 'boolean' } } } })
+// A check that stopped is tried once more; a second stop is treated as lost, since a lane started without the lock
+// could run beside another run.
+const holds = async () => {
+  const lock = (await check()) || (await check())
+  if (!lock || lock.held === false) lost = lock ? 'took' : 'unknown'
+  return !lost
+}
 for (const wave of plan.waves || []) {
   // Check the run lock before each wave, so a run that another run took over starts no new lane.
-  const check = () => agent([RULES, `${beat(plan.runId)} Do that once now and nothing else. Return held: false when lock/run is missing, names another run or has releasedAt.`].join('\n\n'),
-    { label: 'lock', stallMs: 600000, schema: { type: 'object', required: ['held'], properties: { held: { type: 'boolean' } } } })
-  // A check that stopped is tried once more; a second stop is treated as lost, since a lane started without the lock
-  // could run beside another run.
-  const lock = (await check()) || (await check())
-  if (!lock || lock.held === false) { lost = lock ? 'took' : 'unknown'; break }
+  if (!(await holds())) break
   const runs = wave.filter(p => laneOf[p]).map(platform => {
     const extra = platform === 'Company site' ? discovered.companySite || [] : (discovered.byPlatform || {})[platform] || []
     const laneInput = { ...laneOf[platform].input, discoveredJobs: extra, runId: plan.runId }
@@ -122,6 +126,9 @@ for (const wave of plan.waves || []) {
   results.push(...(await Promise.all(runs)))
 }
 
+// Once more before recording, so a lock taken during the last wave is known and recording is not cut short by a beat.
+if (!lost) await holds()
+
 phase('Record')
 const report = await agent([
   RULES,
@@ -129,15 +136,15 @@ const report = await agent([
   `runId: ${plan.runId}`,
   // When the lock was lost the record step must still finish, so it gets no beat (whose stop clause would end it).
   ...(lost
-    ? [`${lost === 'took' ? 'Another run took over the run lock' : 'The run lock could not be checked'}, so the lanes after that point were not started: say so in the report. Finish recording all the same, and do not beat or release the lock, since it may be another run's.`]
+    ? [`${lost === 'took' ? 'Another run took over the run lock' : 'The run lock could not be checked'}, so the lanes after that point were not started: say so in the report. Finish recording all the same and do not beat the lock${lost === 'took' ? ', or release it, since it is another run\'s' : ''}.`]
     : [beat(plan.runId)]),
   `Lane results (JSON): ${JSON.stringify(results)}`,
   `Discovery counts (JSON): ${JSON.stringify({ searched: discovered.searched || 0, found: discovered.found || 0, review: discovered.review || 0 })}`,
   `Notes from pre-work (JSON): ${JSON.stringify(plan.notes || [])}`,
-  `Then run the reporter agent, ${lost ? 'leave the run lock as it is' : 'release the run lock as the run-pipeline skill\'s last step says'}, and return the report text exactly, in the order the run-pipeline skill gives for the final report.`,
+  `Then run the reporter agent, ${lost === 'took' ? 'leave the run lock as it is' : `release the run lock as the run-pipeline skill\'s last step says, only when lock/run holds run ${plan.runId}`}, and return the report text exactly, in the order the run-pipeline skill gives for the final report.`,
 ].join('\n\n'), { label: 'record and report', stallMs: 1800000 })
 
 if (report) return report
 // Recording stopped, so the run's own last step never released the lock; free it so a relaunch is not refused.
-if (!lost) await agent([RULES, `Release the run lock as the run-pipeline skill's last step says, only when lock/run holds run ${plan.runId}. Do nothing else and return "ok".`].join('\n\n'), { label: 'release lock', stallMs: 600000 })
+if (lost !== 'took') await agent([RULES, `Release the run lock as the run-pipeline skill's last step says, only when lock/run holds run ${plan.runId}. Do nothing else and return "ok".`].join('\n\n'), { label: 'release lock', stallMs: 600000 })
 return 'The lanes finished but recording stopped. Relaunch the workflow to finish recording; finished lanes are not run again.'

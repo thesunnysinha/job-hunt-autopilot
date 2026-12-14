@@ -154,3 +154,8 @@ def test_own_lock_without_acquired_time_gets_one():
     d = {"now": NOW, "run_id": "r1", "lock": {"runId": "r1"}}
     out = _lock(d)[1]
     assert out["mine"] is True and out["write"]["acquiredAt"].startswith("2026-12-14T10:00")
+
+
+def test_now_without_offset_is_refused():
+    code, out = _lock({"now": "2026-12-14T15:30:00", "run_id": "r2"})
+    assert code == 2

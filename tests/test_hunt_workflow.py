@@ -65,7 +65,7 @@ def test_script_parses_and_runs_with_fake_agents(tmp_path):
     assert p.returncode == 0, p.stderr
     res = json.loads(p.stdout.strip().splitlines()[-1])
     assert res["out"] == "report"
-    assert res["calls"] == ["pre-work", "job-crawler", "triage", "lock", "LinkedIn", "Naukri", "lock", "Company site", "record and report"]
+    assert res["calls"] == ["pre-work", "job-crawler", "triage", "lock", "LinkedIn", "Naukri", "lock", "Company site", "lock", "record and report"]
     for label in ("job-crawler", "triage", "lock", "record and report"):
         assert "keep the run lock alive" in res["prompts"][label] and "runId is r1" in res["prompts"][label]
     lost = harness.read_text().replace("  return { ok: true };", "  if (opts.label === 'lock') return { held: calls.filter(c => c === 'lock').length < 2 };\n  return { ok: true };", 1)
@@ -82,7 +82,8 @@ def test_script_parses_and_runs_with_fake_agents(tmp_path):
     p = subprocess.run(["node", str(tmp_path / "blank.mjs")], capture_output=True, text=True, timeout=30)
     res = json.loads(p.stdout.strip().splitlines()[-1])
     assert res["calls"] == ["pre-work", "job-crawler", "triage", "lock", "lock", "record and report"]
-    assert "could not be checked" in res["prompts"]["record and report"]
+    rec = res["prompts"]["record and report"]
+    assert "could not be checked" in rec and "only when lock/run holds run r1" in rec
     harness.write_text(harness.read_text().replace("globalThis.REPORT = 'report';", "globalThis.REPORT = null;", 1))
     p = subprocess.run(["node", str(harness)], capture_output=True, text=True, timeout=30)
     res = json.loads(p.stdout.strip().splitlines()[-1])
