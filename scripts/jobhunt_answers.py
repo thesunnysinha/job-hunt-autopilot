@@ -160,12 +160,11 @@ def skill_years_known(profile: dict, answers: list[dict]) -> dict:
     for a in answers:
         # A years answer saved from the resume or LinkedIn gives way to the page while the page still states the skill,
         # so an updated resume takes effect, unless the user changed it (it no longer equals the figure saved with it).
-        # Older versions saved the form option picked for the figure ("4 Years" for 3.6) and no figure; such a label
-        # gives way too.
+        # Older versions saved the form option picked for the figure ("4 Years" or "4" for 3.6) and no figure, so an
+        # entry without a figure gives way too; the next save adds the figure.
         if a.get("foundIn") in SOURCES and canon_skill(a.get("skill", "")) in out:
             n, saved = years_value(a.get("answer")), years_value(a.get("factValue"))
-            bare = re.fullmatch(r"\s*(?:\d+(?:\.\d*)?|\.\d+)\s*", str(a.get("answer", ""))) is not None
-            if n is None or (n == saved if saved is not None else not bare):
+            if n is None or saved is None or n == saved:
                 continue
         if a.get("skill") and a.get("pending") is not True and (n := years_value(a.get("answer"))) is not None:
             out[canon_skill(a["skill"])] = (n, "answer:" + str(a.get("id", "")))
@@ -469,6 +468,8 @@ def gaps(d: dict) -> dict:
         doc = writes.get(aid) or {**base, **{k: v for k, v in (cur or {}).items() if k != "id"}}
         if doc.get("skill") and doc.get("options"):
             doc["options"] = []  # a skill's years are asked as one number; form options like "3-5 Years" cannot be read as one
+        elif base.get("options") and not doc.get("options"):
+            doc["options"] = base["options"]  # a fixed choice (nearest, up or down) keeps its list
         doc.setdefault("answer", "")
         doc.update(pending=True, source=doc.get("source") or "stated", askedAt=doc.get("askedAt") or now)
         jobs = list(dict.fromkeys([*(doc.get("jobs") or []), job]))
@@ -519,8 +520,8 @@ def ready(d: dict) -> dict:
     blocked = [a for a in d.get("applications", []) if isinstance(a, dict) and a.get("status") == "blocked" and a.get("waitingOn")]
     retry = [a.get("id") for a in blocked if all(w in done for w in a["waitingOn"])]
     # A waited-on answer that was given but cannot be used (a years answer like "4+") is asked again: merge
-    # {pending: true, options: []} into each of these answers docs so it shows as waiting on the user, with a number
-    # box rather than form options that cannot be read as one number.
+    # {pending: true} into each of these answers docs so it shows as waiting on the user (plus options: [] for a
+    # skill's years, so it gets a number box rather than form options that cannot be read as one number).
     reask = sorted({w for a in blocked for w in a["waitingOn"] if w in answers and w not in done
                     and answers[w].get("pending") is not True and str(answers[w].get("answer", "")).strip()})
     patch = {}

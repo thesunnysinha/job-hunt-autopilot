@@ -268,7 +268,7 @@ def test_years_from_the_resume_are_saved_as_the_figure_and_user_edits_win():
     out = A.match({"questions": [{"label": "Years of experience in Python?", "options": ["1 Year", "2 Years", "3 Years", "4 Years"]}],
                    "answers": [], "profile": profile})
     assert out["found"][0]["answer"] == "3.6"
-    edited = [{"id": "src-skill-years-python", "skill": "python", "answer": "5", "foundIn": "resume"}]
+    edited = [{"id": "src-skill-years-python", "skill": "python", "answer": "5", "factValue": "3.6", "foundIn": "resume"}]
     assert A.skill_years_known(profile, edited)["python"][0] == 5.0
     no_source = {**PROFILE, "skill_years": {}}
     assert A.skill_years_known(no_source, [{"id": "x", "skill": "python", "answer": "4 Years", "foundIn": "resume"}])["python"][0] == 4.0
@@ -297,3 +297,12 @@ def test_years_question_is_asked_as_one_number_and_bad_rounding_is_asked_again()
     bad = [{"id": "year-rounding", "answer": "round it", "profileField": "yearRounding"}]
     r = A.ready({"answers": bad, "applications": [{"id": "a", "status": "blocked", "waitingOn": ["year-rounding"]}]})
     assert r["retry"] == [] and r["reask"] == ["year-rounding"]
+    again = A.gaps({"answers": [{**bad[0], "pending": True, "options": []}], "now": "2026-12-14T10:00:00Z",
+                    "jobs": [{"key": "a", "denied": [{"question": "Total years", "reason": "form needs a whole number but 3.8 has decimals and no rounding rule is saved"}]}]})
+    assert again["writes"][0]["doc"]["options"] == ["nearest", "up", "down"]
+
+
+def test_old_found_entry_without_figure_gives_way_to_the_page():
+    profile = {**PROFILE, "skill_years": {}, "source_facts": {"resume": {"skill_years": {"python": 3.6}}}}
+    old = {"id": "src-skill-years-python", "skill": "python", "answer": "4", "foundIn": "resume"}
+    assert A.skill_years_known(profile, [old])["python"] == (3.6, "resume")
