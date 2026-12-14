@@ -1,5 +1,6 @@
 """The plugin lives in plugin/; the repo root holds only what manages the project."""
 import json
+import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -20,9 +21,42 @@ def test_plugin_manifests_and_parts_are_inside_the_plugin_folder():
         assert (PLUGIN / path).is_file(), path
     for name in ("skills", "agents", "hooks", "workflows", "codex-skills", "codex-hooks", "codex-site", "docs", "assets"):
         assert not (REPO / name).exists(), f"{name} should be under plugin/"
-    assert not (REPO / ".claude-plugin/plugin.json").exists()
     assert not (REPO / ".codex-plugin").exists()
 
 
 def test_repo_scripts_are_only_the_maintainer_tools():
     assert {p.name for p in (REPO / "scripts").iterdir()} == {"check.sh", "validate.py", "release.py", "package_plugins.py"}
+
+
+def test_root_manifest_is_only_a_version_pointer_for_older_installs():
+    # Installs before the move check main/.claude-plugin/plugin.json for updates; keep that file answering.
+    pointer = json.loads((REPO / ".claude-plugin/plugin.json").read_text())
+    real = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())
+    assert set(pointer) <= {"name", "version", "description", "author"}
+    assert (pointer["name"], pointer["version"]) == (real["name"], real["version"])
+
+
+def test_update_checks_read_the_moved_manifest():
+    url = "https://raw.githubusercontent.com/thesunnysinha/job-hunt-autopilot/main/plugin/.claude-plugin/plugin.json"
+    assert f'LATEST_URL = "{url}"' in (PLUGIN / "scripts/jobhunt_migrate.py").read_text()
+    assert url in (PLUGIN / "skills/update-plugin/SKILL.md").read_text()
+
+
+def test_installs_carry_the_license_and_notices():
+    assert (PLUGIN / "LICENSE").read_bytes() == (REPO / "LICENSE").read_bytes()
+    notices = (PLUGIN / "THIRD_PARTY_NOTICES.md").read_text()
+    for path in re.findall(r"`([\w./*-]+\.(?:py|js|md))`", notices):
+        assert list(PLUGIN.glob(path)), path
+    assert not (REPO / "THIRD_PARTY_NOTICES.md").exists()
+
+
+def test_checks_validate_the_plugin_manifest_not_only_the_marketplace():
+    for f in ("scripts/check.sh", ".github/workflows/validate.yml"):
+        assert "plugin validate --strict plugin" in (REPO / f).read_text(), f
+
+
+def test_root_docs_point_into_the_plugin_folder():
+    readme = (REPO / "README.md").read_text()
+    for target in re.findall(r'(?:src|href)="([^":#]+)"|\]\(([^):#]+)[)#]', readme):
+        path = next(t for t in target if t)
+        assert (REPO / path).exists(), path

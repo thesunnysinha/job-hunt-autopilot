@@ -24,7 +24,7 @@ out=$(node --experimental-sqlite --test --test-reporter=tap plugin/codex-site/wo
 grep -E "^# (pass|fail)" <<<"$out"
 step "Plugin manifest (strict)"
 if command -v claude >/dev/null 2>&1; then
-  claude plugin validate --strict .
+  claude plugin validate --strict . && claude plugin validate --strict plugin
 else
   echo "skipped: the claude CLI is not installed (CI runs it)"
   skipped=1

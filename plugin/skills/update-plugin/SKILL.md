@@ -10,7 +10,7 @@ The user's data lives in the panel, not the plugin, so updating is safe and keep
 ## 1. Compare versions
 
 1. Installed: `version` in `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`.
-2. Latest: fetch `https://raw.githubusercontent.com/thesunnysinha/job-hunt-autopilot/main/.claude-plugin/plugin.json` (WebFetch) and read `version`. If it cannot be fetched (the repository is private or offline), say so and go on to step 2 anyway.
+2. Latest: fetch `https://raw.githubusercontent.com/thesunnysinha/job-hunt-autopilot/main/plugin/.claude-plugin/plugin.json` (WebFetch) and read `version`. If it cannot be fetched (the repository is private or offline), say so and go on to step 2 anyway.
 3. Same version and the user did not ask to reinstall: say they are up to date and stop. Otherwise show the two versions and the matching `CHANGELOG.md` lines in two or three plain sentences.
 
 ## 2. Update (needs a shell with the `claude` command)

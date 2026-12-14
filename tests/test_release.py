@@ -32,6 +32,8 @@ def sandbox(tmp_path):
     (tmp_path / "scripts").mkdir()
     shutil.copy(ROOT.parent / "scripts/release.py", tmp_path / "scripts/release.py")
     (plugin / ".claude-plugin/plugin.json").write_text('{\n  "name": "x",\n  "version": "1.2.3"\n}\n')
+    (tmp_path / ".claude-plugin").mkdir()
+    (tmp_path / ".claude-plugin/plugin.json").write_text('{\n  "name": "x",\n  "version": "1.2.3"\n}\n')
     return plugin
 
 
@@ -48,6 +50,7 @@ def test_release_bumps_and_dates(sandbox):
     assert json.loads(codex.read_text())["version"] == "1.3.0"
     assert r.returncode == 0, r.stderr
     assert json.loads((sandbox / ".claude-plugin/plugin.json").read_text())["version"] == "1.3.0"
+    assert json.loads((sandbox.parent / ".claude-plugin/plugin.json").read_text())["version"] == "1.3.0"
     log = (sandbox / "CHANGELOG.md").read_text()
     assert "## [Unreleased]\n\n## [1.3.0] - 2026-12-09\n\n### Added\n- New thing." in log
     assert log.index("[1.3.0]") < log.index("[1.2.3]")

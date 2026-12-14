@@ -8,4 +8,4 @@ Report privately (do not open a public issue) if you find:
 - a way for the dashboard to expose profile data to someone it was not shared with
 - a skill that submits something the user did not authorize
 
-Include the skill file, the steps, and what was exposed or sent. Fixes ship as a patch release and are noted in `CHANGELOG.md`.
+Include the skill file, the steps, and what was exposed or sent. Fixes ship as a patch release and are noted in `plugin/CHANGELOG.md`.

@@ -1,6 +1,6 @@
 # Run the shared job hunt on Codex
 
-Use this guide with the matching playbook under `skills/` or `agents/`. The playbook supplies job-hunt rules and record shapes. These instructions select the Codex tools and override host-specific steps. Work in a trusted local checkout. Claude and Codex each have their own dashboard and history.
+Use this guide with the matching playbook under `skills/` or `agents/`. The playbook supplies job-hunt rules and record shapes. These instructions select the Codex tools and override host-specific steps. Work in the `plugin` folder of a trusted local checkout; paths here are relative to it. Claude and Codex each have their own dashboard and history.
 
 ## Control Panel and gates
 
@@ -25,4 +25,4 @@ Before each live submission, pass the fit, answer, and safety gates, check appli
 
 ## The dashboard and plugin
 
-Setup reuses the configured private Site or follows [Codex setup](CODEX.md) to connect a new one. Upgrade the Site by redeploying into the same project with the same D1 binding. Keep the database, refresh the schedule prompt where supported, and update `meta/main` after verification. For plugin updates, use the [release installation instructions](../README.md#codex). Never ask for records from the Claude Artifact unless the user requests migration.
+Setup reuses the configured private Site or follows [Codex setup](CODEX.md) to connect a new one. Upgrade the Site by redeploying into the same project with the same D1 binding. Keep the database, refresh the schedule prompt where supported, and update `meta/main` after verification. For plugin updates, use the [release installation instructions](https://github.com/thesunnysinha/job-hunt-autopilot#codex). Never ask for records from the Claude Artifact unless the user requests migration.

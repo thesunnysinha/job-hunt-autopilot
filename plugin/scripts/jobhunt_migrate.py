@@ -81,7 +81,7 @@ def plan(frm: str, have: set[str]) -> dict:
     return {"from": frm, "to": cur, "steps": steps, "keep": "profile, answers, applications, queue, platforms and logins are never re-asked or overwritten"}
 
 
-LATEST_URL = "https://raw.githubusercontent.com/thesunnysinha/job-hunt-autopilot/main/.claude-plugin/plugin.json"
+LATEST_URL = "https://raw.githubusercontent.com/thesunnysinha/job-hunt-autopilot/main/plugin/.claude-plugin/plugin.json"
 
 
 def latest_version(now: float | None = None) -> str:

@@ -5,7 +5,7 @@ description: Set up or reconnect a private Job Hunt Control Panel in Codex deskt
 
 # Set up the Codex job hunt
 
-Start with a standalone Codex setup. Run the setup from the root of the Job Hunt Autopilot checkout. Follow the deploy and verify sections of `docs/CODEX.md`.
+Start with a standalone Codex setup. Run the setup from the `plugin` folder of the Job Hunt Autopilot checkout, which is the Codex project. Follow the deploy and verify sections of `docs/CODEX.md`.
 
 1. Confirm the Codex hook is trusted and Python can run the bundled gates.
 2. Connect to the user's existing private Codex Site, or create a private Codex Site if they have none. Check that the dashboard opens for the owner and the local Site CLI can read it. Keep credentials out of chat.

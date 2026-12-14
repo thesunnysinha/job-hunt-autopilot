@@ -1,6 +1,6 @@
 # Job Hunt Autopilot in Codex desktop
 
-Install the plugin using the [Codex marketplace commands](../README.md#codex). To give the runner a local project, clone the same release tag you installed and open the checkout in a Local Codex chat.
+Install the plugin using the [Codex marketplace commands](https://github.com/thesunnysinha/job-hunt-autopilot#codex). To give the runner a local project, clone the same release tag you installed and open the checkout's `plugin` folder in a Local Codex chat. Every path below is relative to that folder.
 
 ```sh
 git clone --depth 1 --branch v0.42.1 https://github.com/thesunnysinha/job-hunt-autopilot.git
@@ -28,7 +28,7 @@ The Codex plugin includes all 30 shared skills plus Codex setup and run helpers.
 
 ## Verify and run
 
-- From a source checkout, run `python -m pytest -q`, `python scripts/validate.py`, and `node --experimental-sqlite --test codex-site/worker.test.mjs`.
+- From the root of a source checkout (one level above `plugin`), run `scripts/check.sh`, which runs the tests, `scripts/validate.py` and the Site worker tests.
 - Run **job-hunt-setup** from a local Codex workspace. For a fresh Site, enter your profile and choose a job board when prompted. Then run **job-hunt-pilot** on a board you enabled. Sign in to that board yourself. The pilot stops before any action that could submit an application.
 - Use **start-job-hunt** for a live run after verifying the selected boards and connectors. Confirmations and blockers go into the Site. Approve any Gmail reply in the panel before sending. Keep the same browser session across steps and hand off login, password, verification code, or CAPTCHA prompts.
 - Enable recurring runs with **job-hunt-schedule** only after a scheduled dry run confirms desktop browser access and Site write-back. Manage the task in **Codex Scheduled**. The Site shows saved status and run history. Select **Live applications** in the Site's Schedule view to authorize scheduled submissions. Before moving live submission from one host to the other, pause the old scheduler and import its latest history. Resolve any uncertain submissions before resuming.

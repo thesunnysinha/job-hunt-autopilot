@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo-lockup.svg" alt="Job Hunt Autopilot" width="420"></p>
+<p align="center"><img src="plugin/assets/logo-lockup.svg" alt="Job Hunt Autopilot" width="420"></p>
 
 # Job Hunt Autopilot
 

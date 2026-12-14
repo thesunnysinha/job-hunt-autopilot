@@ -49,7 +49,7 @@ def test_packages_include_their_install_and_runtime_files(tmp_path):
             assert {"LICENSE", "README.md", "CHANGELOG.md"} <= names
             for doc in ("README.md", "THIRD_PARTY_NOTICES.md"):
                 text = archive.read(f"{root}/{doc}").decode()
-                assert "](plugin/" not in text and "`plugin/" not in text
+                assert "](plugin/" not in text and "`plugin/" not in text and '"plugin/' not in text
             assert not any(n.startswith(("plugin/", "tests/")) for n in names)
             market = ".claude-plugin/marketplace.json" if host == "claude" else ".agents/plugins/marketplace.json"
             entry = json.loads(archive.read(f"{root}/{market}"))["plugins"][0]["source"]
@@ -80,3 +80,13 @@ def test_codex_package_has_every_shared_skill_and_agent(tmp_path):
         for agent in source_agents:
             assert prefix + f".codex/agents/{agent}.toml" in names
             assert prefix + f"agents/{agent}.md" in names
+
+
+def test_package_bytes_depend_only_on_the_commit(tmp_path):
+    import time
+    first, second = tmp_path / "a", tmp_path / "b"
+    assert build(first).returncode == 0
+    time.sleep(2.1)
+    assert build(second).returncode == 0
+    for zipname in ("job-hunt-autopilot-claude.zip", "job-hunt-autopilot-codex.zip"):
+        assert (first / zipname).read_bytes() == (second / zipname).read_bytes(), zipname
