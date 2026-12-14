@@ -297,6 +297,17 @@ def test_runcheck_twenty_second_run_fails():
     assert code == 3 and any(x["id"] == "run_complete" for x in out["findings"])
 
 
+def test_runcheck_running_run_fails_only_as_last_step():
+    s = json.loads(_snap())
+    s["run"]["status"] = "running"
+    s["run"].pop("finishedAt")
+    code, out = _check(json.dumps(s))
+    assert not any(x["id"] == "run_complete" for x in out["findings"]), out
+    s["final"] = True
+    code, out = _check(json.dumps(s))
+    assert code == 3 and any(x["id"] == "run_complete" and x["severity"] == "fail" for x in out["findings"])
+
+
 def test_runcheck_missing_lane_and_stale_sync_fail():
     s = json.loads(_snap())
     s["run"]["lanes"] = s["run"]["lanes"][:1]

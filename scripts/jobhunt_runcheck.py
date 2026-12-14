@@ -47,7 +47,9 @@ def check(s: dict) -> dict:
 
     # run_complete
     if status == "running":
-        if (now - started).total_seconds() > 3 * 3600:
+        if s.get("final"):
+            out.append(_f("run_complete", "fail", "The run was checked as its last step but is still marked running. It stopped before writing its end.", fix="Relaunch the run to finish it."))
+        elif (now - started).total_seconds() > 3 * 3600:
             out.append(_f("run_complete", "fail", "Run is still marked running after 3 hours. It stalled or died before writing its end.", fix="Mark it failed and rerun."))
     elif status not in DONE:
         out.append(_f("run_complete", "fail", f"Run has status {status!r}, not done, failed or skipped."))

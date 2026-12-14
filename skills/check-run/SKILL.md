@@ -9,7 +9,7 @@ Every run ends here, scheduled or manual, even a run that stopped early. A run t
 
 ## Steps
 
-1. Start the `run-checker` agent with the panel slug and the run id. It reads the panel, the scheduled task and Drive link sharing (read only), then runs `scripts/jobhunt_runcheck.py check`.
+1. Start the `run-checker` agent with the panel slug, the run id and `final: true` when it is the run's own last step (a run still marked running then fails `run_complete`, because the run stopped before writing its end). It reads the panel, the scheduled task and Drive link sharing (read only), then runs `scripts/jobhunt_runcheck.py check`.
 2. The checks, each pass, warn or fail:
    - `run_complete`: finished, plausible length, not stuck running.
    - `lane_ran`, `lane_times`, `lane_failed`, `lane_totals`, `mode_matches`: every enabled, logged-in platform has a lane with times, totals add up, and the recorded mode matches the real overlap of lane times.

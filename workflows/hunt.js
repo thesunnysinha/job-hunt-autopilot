@@ -34,6 +34,7 @@ const planSchema = {
     stop: { type: 'boolean' },
     stopReason: { type: 'string' },
     runId: { type: 'string' },
+    slug: { type: 'string' },
     discover: { type: 'boolean' },
     explore: { type: 'array', items: { type: 'string' } },
     knownUrls: { type: 'array', items: { type: 'string' } },
@@ -58,15 +59,12 @@ const checkSchema = {
 
 // Last step of every run, even one that stopped early: the run-checker checks the run on its own and
 // writes `check` on the runs doc. The final text always leads with its result (run-pipeline, "Last step").
-// `broken` says the workflow itself did not finish the run (no report), which the check script cannot see
-// from the runs doc, so the check is told and its result is never shown as a pass.
-async function checkRun(runId, how, broken) {
+// `final: true` makes the check script fail a runs doc still marked running, so an unfinished run never
+// reads as a pass. `broken` (the workflow got no report) is also enforced in the text as a safety net.
+async function checkRun(runId, slug, how) {
   phase('Check')
-  const extra = broken
-    ? ` This run did not finish: ${how}. When you write and return the result, add a finding {id: "run_complete", severity: "fail", message: "${how}", for: "claude", fix: "Relaunch the workflow to finish the run."} and set status to fail.`
-    : ''
   return agent(
-    asAgent('run-checker', `Check this run as the check-run skill says and return {status, findings, user_actions}. Check only the run with id ${runId}.${extra}`, { runId, trigger }),
+    asAgent('run-checker', `Check this run as the check-run skill says, as the last step of the run, and return {status, findings, user_actions}. Check only the run with id ${runId}. How the run ended: ${how}.`, { slug, runId, trigger, final: true }),
     { schema: checkSchema, label: 'run check', stallMs: 900000 },
   )
 }
@@ -83,13 +81,15 @@ function checkText(check) {
   return lines.join('\n')
 }
 
-async function finish(runId, how, text, broken) {
+async function finish(runId, slug, how, text, broken) {
   // Without a run id there is no way to tell this launch's runs doc from another run's, so nothing is
   // checked or written; the next run marks a doc left running as aborted.
   if (!runId) return `Run check: fail.\n- fail: The run has no run id, so it could not be checked. Fix: Relaunch the workflow.\n\n${text}`
-  let check = await checkRun(runId, how, broken)
-  if (check && broken && check.status !== 'fail') {
-    check = { ...check, status: 'fail', findings: [{ id: 'run_complete', severity: 'fail', message: how, for: 'claude', fix: 'Relaunch the workflow to finish the run.' }, ...(check.findings || [])] }
+  let check = await checkRun(runId, slug, how)
+  if (check && broken) {
+    const has = (check.findings || []).some(f => f && f.id === 'run_complete' && f.severity === 'fail')
+    const findings = has ? check.findings : [{ id: 'run_complete', severity: 'fail', message: `The run did not finish: ${how}.`, for: 'claude', fix: 'Relaunch the workflow to finish the run.' }, ...(check.findings || [])]
+    check = { ...check, status: 'fail', findings }
   }
   return `${checkText(check)}\n\n${text}`
 }
@@ -101,16 +101,16 @@ const plan = await agent([
   `Write the runs doc with trigger "${trigger}" and runner "workflow".`,
   'Do not start any platform-runner, job-crawler, explorer or run-checker: this workflow starts them. Do not apply to anything.',
   'If you stop the run after writing its runs doc, first set that doc to status "skipped" with finishedAt and a note giving the reason, so the run check reads it as a run that was skipped on purpose.',
-  'Return JSON: stop (true when the run must not go on, for example the schedule period ended), stopReason, runId (the runs doc id), lanes (one per planned lane: platform and the full lane input the skill describes, including its queue items), waves (lane platform names per wave, from the plan), discover (true when the plan\'s explore list is not empty), explore (the plan\'s explore list), knownUrls (links from applications, queue, leads and the tracker, so discovery skips them) and notes (anything the report must say, such as platforms skipped as signed out).',
+  'Return JSON: stop (true when the run must not go on, for example the schedule period ended), stopReason, runId (the runs doc id), slug (the panel slug from job-hunt-config.md), lanes (one per planned lane: platform and the full lane input the skill describes, including its queue items), waves (lane platform names per wave, from the plan), discover (true when the plan\'s explore list is not empty), explore (the plan\'s explore list), knownUrls (links from applications, queue, leads and the tracker, so discovery skips them) and notes (anything the report must say, such as platforms skipped as signed out).',
 ].join('\n\n'), { schema: planSchema, label: 'pre-work', stallMs: 1800000 })
 
-if (!plan) return finish(null, 'the pre-work stopped', 'The hunt stopped before planning. Relaunch the workflow to try again.', true)
+if (!plan) return finish(null, '', 'the pre-work stopped', 'The hunt stopped before planning. Relaunch the workflow to try again.', true)
 if (plan.stop) {
   const why = `The hunt did not run: ${plan.stopReason || 'the pre-work said to stop'}.`
   // A stop before the runs doc was written (for example the run period ended) leaves nothing to check.
-  return plan.runId ? finish(plan.runId, 'the pre-work said not to run', why, false) : `${why} No run was recorded, so there was nothing to check.`
+  return plan.runId ? finish(plan.runId, plan.slug, 'the pre-work said not to run', why, false) : `${why} No run was recorded, so there was nothing to check.`
 }
-if (!plan.runId) return finish(null, 'the pre-work returned no run id', 'The hunt stopped: the pre-work returned no run id, so no lane was started. Relaunch the workflow to try again.', true)
+if (!plan.runId) return finish(null, '', 'the pre-work returned no run id', 'The hunt stopped: the pre-work returned no run id, so no lane was started. Relaunch the workflow to try again.', true)
 
 let discovered = { companySite: [], byPlatform: {}, review: 0, searched: 0, found: 0 }
 if (plan.discover) {
@@ -175,5 +175,5 @@ const report = await agent([
 ].join('\n\n'), { label: 'record and report', stallMs: 1800000 })
 
 return report
-  ? finish(plan.runId, 'recorded and reported', report, false)
-  : finish(plan.runId, 'the lanes finished but recording stopped', 'The lanes finished but recording stopped. Relaunch the workflow to finish recording; finished lanes are not run again.', true)
+  ? finish(plan.runId, plan.slug, 'recorded and reported', report, false)
+  : finish(plan.runId, plan.slug, 'the lanes finished but recording stopped', 'The lanes finished but recording stopped. Relaunch the workflow to finish recording; finished lanes are not run again.', true)
