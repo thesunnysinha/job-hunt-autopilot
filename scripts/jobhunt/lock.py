@@ -19,7 +19,7 @@ class RunLock(Strict):
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
 
     runId: str = Field(min_length=1)
-    acquiredAt: datetime
+    acquiredAt: datetime | None = None
     heartbeatAt: datetime | None = None
     trigger: str | None = None
     releasedAt: datetime | None = None
@@ -63,21 +63,24 @@ def decide(i: LockInput) -> LockDecision:
         return LockDecision(take=True, reason=f"run {lock.runId} released the lock", write=new)
     if lock.runId == i.run_id:
         return LockDecision(take=True, mine=True, reason="this run already holds the lock",
-                            write=RunLock(runId=i.run_id, acquiredAt=lock.acquiredAt, heartbeatAt=now, trigger=lock.trigger))
-    acquired = _utc(lock.acquiredAt)
-    # A beat more than a few minutes in the future (for example local time written without its offset) is ignored,
-    # so it cannot hold the lock for hours after its run stopped.
+                            write=RunLock(runId=i.run_id, acquiredAt=lock.acquiredAt or now, heartbeatAt=now, trigger=lock.trigger))
+    # A time more than a few minutes in the future (for example local time written without its offset) is ignored, so
+    # it cannot hold the lock for hours after its run stopped. A lock with no usable time at all is treated as stale.
     soon = now + timedelta(minutes=5)
-    beats = [min(acquired, now)] + [b for b in ([_utc(lock.heartbeatAt)] if lock.heartbeatAt else []) + [_utc(b) for b in i.lane_beats if b is not None] if b <= soon]
-    last = max(beats)
+    stamps = [lock.acquiredAt, lock.heartbeatAt, *i.lane_beats]
+    beats = [b for b in (_utc(s) for s in stamps if s is not None) if b <= soon]
+    last = max(beats) if beats else None
+    started = _utc(lock.acquiredAt).isoformat() if lock.acquiredAt else "at an unknown time"
     h = i.holder
     # An aborted run with no finish time may only have been marked by a catch-up check while it still works, so it is
     # judged by its beats like a running one.
     if h is not None and (h.status not in ("running", "aborted") or h.finishedAt is not None):
         why = f"run {lock.runId} has ended ({h.status}) but left the lock"
+    elif last is None:
+        why = f"run {lock.runId} left a lock with no usable time"
     elif now - last > timedelta(minutes=i.stale_minutes):
         why = f"run {lock.runId} has not been heard from since {last.isoformat()}"
     else:
-        return LockDecision(take=False, reason=f"run {lock.runId} is in progress (started {acquired.isoformat()}, last heard {last.isoformat()})")
+        return LockDecision(take=False, reason=f"run {lock.runId} is in progress (started {started}, last heard {last.isoformat()})")
     abort = lock.runId if h is not None and h.status == "running" and h.finishedAt is None else None
     return LockDecision(take=True, stale=True, abort_run=abort, reason=why, write=new)

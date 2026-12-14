@@ -108,3 +108,25 @@ def test_future_beat_is_ignored():
     assert _lock(d)[1]["take"] is True
     d["lock"]["heartbeatAt"] = "2026-12-14T10:03:00Z"
     assert _lock(d)[1]["take"] is False
+
+
+def test_future_acquired_time_does_not_keep_a_dead_holder():
+    d = _held(holder={"status": "running"})
+    d["lock"] = {"runId": "r1", "acquiredAt": "2026-12-14T15:30:00"}
+    out = _lock(d)[1]
+    assert out["take"] is True and out["stale"] is True and out["abort_run"] == "r1"
+
+
+def test_lock_without_times_is_stale_not_an_error():
+    d = _held()
+    d["lock"] = {"runId": "r1"}
+    code, out = _lock(d)
+    assert code == 0 and out["take"] is True and out["stale"] is True
+    d["lock"]["heartbeatAt"] = "2026-12-14T09:55:00Z"
+    assert _lock(d)[1]["take"] is False
+
+
+def test_own_lock_without_acquired_time_gets_one():
+    d = {"now": NOW, "run_id": "r1", "lock": {"runId": "r1"}}
+    out = _lock(d)[1]
+    assert out["mine"] is True and out["write"]["acquiredAt"].startswith("2026-12-14T10:00")
