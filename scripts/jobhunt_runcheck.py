@@ -59,10 +59,10 @@ def check(s: dict) -> dict:
         elif (now - started).total_seconds() > 3 * 3600:
             out.append(_f("run_complete", "fail", "Run is still marked running after 3 hours. It stalled or died before writing its end.", fix="Mark it failed and rerun."))
     elif status not in DONE:
-        out.append(_f("run_complete", "fail", f"Run has status {status!r}, not done, failed or skipped."))
+        out.append(_f("run_complete", "fail", f"Run has status {status!r}, not done, needs_attention, failed or skipped."))
     elif not finished:
         out.append(_f("run_complete", "fail", "Run has no finish time."))
-    elif status == "done" and (finished - started).total_seconds() < int(s.get("min_seconds", 120)):
+    elif status in ("done", "needs_attention") and (finished - started).total_seconds() < int(s.get("min_seconds", 120)):
         out.append(_f("run_complete", "fail", f"Run took {int((finished - started).total_seconds())} seconds. Too short to have synced, read mail and run lanes."))
 
     if isinstance(s.get("unfinished"), str) and s["unfinished"].strip() and not any(f["id"] == "run_complete" for f in out):
@@ -79,7 +79,7 @@ def check(s: dict) -> dict:
             continue
         lane = by.get(p.get("id"))
         if not lane:
-            if status != "done":
+            if status not in ("done", "needs_attention"):
                 continue
             out.append(_f("lane_ran", "fail", f"{p['id']} is enabled and logged in but has no lane in this run."))
         elif not (lane.get("startedAt") and lane.get("finishedAt")):

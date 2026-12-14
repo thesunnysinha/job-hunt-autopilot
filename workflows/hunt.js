@@ -33,6 +33,7 @@ const planSchema = {
   properties: {
     stop: { type: 'boolean' },
     stopReason: { type: 'string' },
+    deliberate: { type: 'boolean' },
     runId: { type: 'string' },
     slug: { type: 'string' },
     discover: { type: 'boolean' },
@@ -103,15 +104,19 @@ const plan = await agent([
   'You are the orchestrator for the pre-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do, in its order: the Setup section; steps 1 to 4 of "Every run, in this order" (upgrade, schedule check, stale runs, memory, the runs doc, platform-syncer and gmail-handler, mail leads, blocker replies); and steps 1 to 3 of "Parallel lanes" (plan the lanes and group the queue).',
   `Write the runs doc with trigger "${trigger}" and runner "workflow".`,
   'Do not start any platform-runner, job-crawler, explorer or run-checker: this workflow starts them. Do not apply to anything.',
-  'If you stop the run after writing its runs doc, first set that doc to status "skipped" with finishedAt and a note giving the reason, so the run check reads it as a run that was skipped on purpose.',
-  'Return JSON: stop (true when the run must not go on, for example the schedule period ended), stopReason, runId (the runs doc id), slug (the panel slug from job-hunt-config.md), lanes (one per planned lane: platform and the full lane input the skill describes, including its queue items), waves (lane platform names per wave, from the plan), discover (true when the plan\'s explore list is not empty), explore (the plan\'s explore list), knownUrls (links from applications, queue, leads and the tracker, so discovery skips them) and notes (anything the report must say, such as platforms skipped as signed out).',
+  'If you stop the run on purpose (for example the schedule is paused) after writing its runs doc, first set that doc to status "skipped" with finishedAt and a note giving the reason, so the run check reads it as a run that was skipped on purpose. If you stop because something failed, leave the doc as it is.',
+  'Return JSON: stop (true when the run must not go on, for example the schedule period ended), stopReason, deliberate (true only when you stopped on purpose, false when something failed), runId (the runs doc id, or "" when you wrote no runs doc), slug (the panel slug from job-hunt-config.md, or "" when you could not read it), lanes (one per planned lane: platform and the full lane input the skill describes, including its queue items), waves (lane platform names per wave, from the plan), discover (true when the plan\'s explore list is not empty), explore (the plan\'s explore list), knownUrls (links from applications, queue, leads and the tracker, so discovery skips them) and notes (anything the report must say, such as platforms skipped as signed out).',
 ].join('\n\n'), { schema: planSchema, label: 'pre-work', stallMs: 1800000 })
 
 if (!plan) return finish(null, '', 'the pre-work stopped', 'The hunt stopped before planning. Relaunch the workflow to try again.', true)
 if (plan.stop) {
   const why = `The hunt did not run: ${plan.stopReason || 'the pre-work said to stop'}.`
   // A stop before the runs doc was written (for example the run period ended) leaves nothing to check.
-  return plan.runId ? finish(plan.runId, plan.slug, 'the pre-work said not to run', why, false, plan.stopReason || 'the pre-work said to stop') : `${why} No run was recorded, so there was nothing to check.`
+  if (!plan.runId) return `${why} No run was recorded, so there was nothing to check.`
+  // Only a stop the pre-work calls deliberate is checked as skipped; any other stop is checked as a run that did not finish.
+  return plan.deliberate === true
+    ? finish(plan.runId, plan.slug, 'the pre-work stopped it on purpose', why, false, plan.stopReason || 'the pre-work said to stop')
+    : finish(plan.runId, plan.slug, `the pre-work stopped it: ${plan.stopReason || 'no reason given'}`, why, true)
 }
 if (!plan.runId) return finish(null, '', 'the pre-work returned no run id', 'The hunt stopped: the pre-work returned no run id, so no lane was started. Relaunch the workflow to try again.', true)
 

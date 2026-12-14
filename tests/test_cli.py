@@ -341,6 +341,14 @@ def test_runcheck_needs_attention_counts_as_ended():
     assert "run_complete" not in ids
 
 
+def test_runcheck_recheck_of_needs_attention_keeps_lane_fail():
+    s = json.loads(_snap())
+    s["run"]["status"] = "needs_attention"
+    s["run"]["lanes"] = s["run"]["lanes"][:1]
+    ids = {x["id"] for x in _check(json.dumps(s))[1]["findings"]}
+    assert "lane_ran" in ids
+
+
 def test_runcheck_missing_lane_and_stale_sync_fail():
     s = json.loads(_snap())
     s["run"]["lanes"] = s["run"]["lanes"][:1]

@@ -113,9 +113,19 @@ def test_stop_checks_only_a_recorded_run(tmp_path):
     res = run_harness(tmp_path, "{ stop: true, stopReason: 'the run period ended', runId: '', waves: [], lanes: [], discover: false }")
     assert res["calls"] == ["pre-work"]
     assert res["out"] == "The hunt did not run: the run period ended. No run was recorded, so there was nothing to check."
-    res = run_harness(tmp_path, "{ stop: true, stopReason: 'paused', runId: 'r9', waves: [], lanes: [], discover: false }", check_js="{ status: 'pass', findings: [] }")
+    res = run_harness(tmp_path, "{ stop: true, deliberate: true, stopReason: 'paused', runId: 'r9', waves: [], lanes: [], discover: false }", check_js="{ status: 'pass', findings: [] }")
     assert res["calls"] == ["pre-work", "run check"]
     assert res["out"] == "Run check: pass.\n\nThe hunt did not run: paused."
     assert '"final":false' in res["prompts"]["run check"] and "unfinished" not in res["prompts"]["run check"]
     assert '"stopped":"paused"' in res["prompts"]["run check"]
     assert 'status "skipped"' in res["prompts"]["pre-work"] and "run-checker: this workflow starts them" in res["prompts"]["pre-work"]
+
+
+@needs_node
+def test_failed_stop_is_checked_as_unfinished(tmp_path):
+    res = run_harness(tmp_path, "{ stop: true, stopReason: 'platform sync failed', runId: 'r9', slug: 'jh-panel', waves: [], lanes: [], discover: false }", check_js="{ status: 'pass', findings: [] }")
+    assert res["calls"] == ["pre-work", "run check"]
+    assert '"final":true' in res["prompts"]["run check"] and '"stopped":' not in res["prompts"]["run check"]
+    assert '"unfinished":"the pre-work stopped it: platform sync failed"' in res["prompts"]["run check"]
+    assert res["out"].startswith("Run check: fail.\n- fail: The run did not finish: the pre-work stopped it: platform sync failed.")
+    assert '"" when you wrote no runs doc' in res["prompts"]["pre-work"]
