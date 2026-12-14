@@ -40,11 +40,11 @@ def workflow_main(argv: list[str]) -> int:
         return 2
     from pydantic import ValidationError
 
-    from .workflow import (BudgetInput, CatchUpInput, ConfirmInput, Evidence, RouteInput, routes, ExpireInput, HandoverInput, PlanInput, RecoverInput, Ticket, advance, budget,
-                           catch_up, confirm, expire, handover, plan, recover)
+    from .workflow import (BudgetInput, CatchUpInput, ConfirmInput, Evidence, RouteInput, routes, ExpireInput, HandoverInput, InviteInput, PlanInput, RecoverInput, Ticket,
+                           advance, budget, catch_up, confirm, expire, handover, invites, plan, recover)
 
-    if len(argv) != 2 or argv[1] not in ("advance", "plan", "catchup", "budget", "recover", "handover", "expire", "confirm", "pace", "routes"):
-        print("usage: jobhunt_workflow.py advance|plan|catchup|budget|recover|handover|expire|confirm|pace|routes < input.json", file=sys.stderr)
+    if len(argv) != 2 or argv[1] not in ("advance", "plan", "catchup", "budget", "recover", "handover", "expire", "confirm", "pace", "routes", "invites"):
+        print("usage: jobhunt_workflow.py advance|plan|catchup|budget|recover|handover|expire|confirm|pace|routes|invites < input.json", file=sys.stderr)
         return 2
     try:
         data = json.load(sys.stdin)
@@ -66,6 +66,9 @@ def workflow_main(argv: list[str]) -> int:
         if argv[1] == "pace":
             from .pace import PaceInput, pace
             print(pace(PaceInput(**data)).model_dump_json())
+            return 0
+        if argv[1] == "invites":
+            print(invites(InviteInput(**data)).model_dump_json())
             return 0
         if argv[1] == "confirm":
             print(confirm(ConfirmInput(**data)).model_dump_json())

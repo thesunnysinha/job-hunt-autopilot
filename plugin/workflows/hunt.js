@@ -112,7 +112,7 @@ for (const wave of plan.waves || []) {
 phase('Record')
 const report = await agent([
   RULES,
-  'You are the orchestrator for the post-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do step 6 and 6b of "Parallel lanes" and steps 7 and 8 of "Every run" with the lane results below: drive-organizer once, sheet-tracker once, sign-up codes through gmail-handler, the runs doc (mode from the lanes\' real start and finish times, runner "workflow", companySites from the discovery counts), and lessons through the memory gate. A lane whose result is null stopped or failed: record it as failed with "lane stopped" and do not rerun it.',
+  'You are the orchestrator for the post-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do step 6 and 6b of "Parallel lanes" and steps 7 and 8 of "Every run" with the lane results below: drive-organizer once, sheet-tracker once, sign-up codes through gmail-handler, the runs doc (mode from the lanes\' real start and finish times, runner "workflow", companySites from the discovery counts, questionnaires and invites summed as steps 6b and 6c of "Every run" say, each lane\'s skipped invites with their reason in the report), and lessons through the memory gate. A lane whose result is null stopped or failed: record it as failed with "lane stopped" and do not rerun it.',
   `runId: ${plan.runId}`,
   `Lane results (JSON): ${JSON.stringify(results)}`,
   `Discovery counts (JSON): ${JSON.stringify({ searched: discovered.searched || 0, found: discovered.found || 0, review: discovered.review || 0 })}`,

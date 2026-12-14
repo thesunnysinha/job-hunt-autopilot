@@ -7,7 +7,7 @@ Input: {now, days, applications: [...], runs: [...], inbox: [...]}
 scorecard  per job site: attempts (applied, blocked, failed, resolved), applied, success rate, median minutes per
            application and the most common block reason. Minutes come from each application's startedAt and
            finishedAt; without those, from the lanes' run time divided by what they applied (marked estimated).
-funnel     applied -> replied -> interview -> offer, grouped by site, by origin (queue, mail lead, platform search,
+funnel     applied -> replied -> interview -> offer, grouped by site, by origin (queue, mail lead, platform search, company invite,
            crawler, feed, explorer, when recorded) and by fit score. A reply is mail from that company after the
            application date that a person wrote or that carries an outcome (interview, assessment, recruiter
            message, follow-up request, offer, rejection), or a rejection recorded on the application.

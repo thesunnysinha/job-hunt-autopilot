@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Literal
 
-from pydantic import ConfigDict, Field
+from pydantic import AliasChoices, ConfigDict, Field, field_validator
 
 from .common import Strict
 
@@ -741,4 +741,126 @@ def routes(i: RouteInput) -> Routes:
         out.routes.append({"kind": "referral", "note": f"ask saved contacts ({i.referral_contacts}) through the referrals flow"})
     out.routes.append({"kind": "park", "note": "keep the tab and answers, list it on Your turn, finish it on the next run"})
     out.reasons.append(f"{len(out.routes) - 1} other route(s) before parking")
+    return out
+
+
+
+class Invite(Strict):
+    """One card from the platform's list of invites still waiting on the user. The lane reads only that list, so
+    there is no state to classify here: a card that shows applied, declined, closed or expired is left out by the lane."""
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True, populate_by_name=True)
+
+    company: str = ""
+    role: str = Field("", validation_alias=AliasChoices("role", "title"))
+    url: str = Field("", validation_alias=AliasChoices("url", "link"))
+    applyMode: str = Field("", validation_alias=AliasChoices("applyMode", "apply_mode"),
+                           description="how the card applies, in the card's words (one click, quick, easy, external); blank when it does not show")
+
+    @field_validator("company", "role", "url", "applyMode", mode="before")
+    @classmethod
+    def _text(cls, v):
+        return "" if v is None else str(v)
+
+
+class InviteInput(Strict):
+    platform: str = Field(min_length=1)
+    platform_hosts: list[str] = Field(min_length=1, description="the platform's own hosts (from its searchUrl and invitesUrl), e.g. cutshort.io")
+    invites: list = Field(default_factory=list, description="one object per pending invite card, in the page's order; one bad card never stops the rest")
+    applied_keys: list = Field(default_factory=list, description="company|role keys already applied anywhere")
+    enabled: bool = Field(True, description="profile applyToInvites is not false")
+
+    @field_validator("invites", "applied_keys", mode="before")
+    @classmethod
+    def _none_is_empty(cls, v):
+        return [] if v is None else v
+
+    @field_validator("platform_hosts")
+    @classmethod
+    def _hosts(cls, v: list[str]) -> list[str]:
+        hosts = [_host("https://" + re.sub(r"^[a-z]+://", "", h.strip(), flags=re.I)) for h in v if isinstance(h, str) and h.strip()]
+        hosts = [h for h in hosts if h]
+        if not hosts:
+            raise ValueError("no usable platform host")
+        return hosts
+
+
+class InviteJobs(Strict):
+    jobs: list[dict] = Field(default_factory=list)
+    skipped: list[dict] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+
+
+_APPLY_MODES = {"one click": "one_click", "one click apply": "one_click", "1 click": "one_click", "1 click apply": "one_click",
+                "quick": "quick", "quick apply": "quick", "easy": "easy", "easy apply": "easy", "external": "external",
+                "apply on company site": "external", "manual": "manual",
+                # the platform's own invite buttons are its one-step apply
+                "apply": "quick", "apply now": "quick", "i'm interested": "quick", "im interested": "quick", "interested": "quick"}
+
+
+def _host(url: str) -> str:
+    """The host the browser would open, or "" when the link is not a plain https link (user info, backslashes)."""
+    from urllib.parse import urlsplit
+    try:
+        parts = urlsplit(url.strip())
+        host = parts.hostname or ""
+    except ValueError:
+        return ""
+    if parts.scheme.lower() != "https" or "@" in parts.netloc or "\\" in url:
+        return ""
+    return host.lower().removeprefix("www.")
+
+
+def _apply_mode(words: str, off: bool) -> str | None:
+    if off:
+        return "external"
+    w = re.sub(r"[^a-z0-9' ]+", " ", words.lower().replace("\u2019", "'").replace("_", " ").replace("-", " "))
+    w = re.sub(r"\s+", " ", w).strip()
+    if w in _APPLY_MODES:
+        return _APPLY_MODES[w]
+    if re.search(r"\b(company('s)? (site|website|page)|apply externally|external)\b", w):
+        return "external"
+    return None
+
+
+def invites(i: InviteInput) -> InviteJobs:
+    """Jobs a company invited the user to on a platform (Cutshort "invited by companies" and the like) become this
+    run's first candidates, in the page's order. They still go through dedupe, the fit gate and the answer gate like
+    any found job: an invite is a reason to look first, not a reason to apply. Nothing is declined for the user.
+    Copies are matched by company and role alone, the same key the rest of the run uses for "already applied"."""
+    out = InviteJobs()
+    if not i.enabled:
+        out.reasons.append("company invites are off in the profile")
+        return out
+    applied = {_key(*(k.split("|", 1) + [""])[:2]) for k in i.applied_keys if isinstance(k, str)}
+    seen: set[str] = set()
+    for raw in i.invites:
+        try:
+            v = Invite.model_validate(raw)
+        except Exception:  # noqa: BLE001 - one unreadable card is skipped, the rest go on
+            out.skipped.append({"url": raw.get("url", "") if isinstance(raw, dict) else "", "company": "", "role": "",
+                                "why": "the invite card could not be read; check it on the site"})
+            continue
+        key = _key(v.company, v.role)
+        why = ""
+        if not v.url.lower().startswith("https://"):
+            why = "not an https link"
+        elif not v.company or not v.role:
+            why = "the invite card shows no company or role"
+        elif key in applied:
+            why = "already applied"
+        elif key in seen:
+            why = "listed twice"
+        if why:
+            out.skipped.append({"url": v.url, "company": v.company, "role": v.role, "why": why})
+            continue
+        seen.add(key)
+        host = _host(v.url)
+        off = not host or not any(host == h or host.endswith("." + h) for h in i.platform_hosts)
+        mode = _apply_mode(v.applyMode, off)
+        # a card that says the apply leaves the board but links the board's own page: the lane follows the button and
+        # validates the real employer link before any hand-over, so no apply_url is set from the card
+        out.jobs.append({"company": v.company, "role": v.role, "link": v.url, "source": "invite", "origin": "invite",
+                         "platform": i.platform, "leaves_platform": off or mode == "external", "apply_mode": mode,
+                         **({"apply_url": v.url} if off else {})})
+    out.reasons.append(f"{len(out.jobs)} open invite(s) on {i.platform} to triage first, {len(out.skipped)} skipped")
     return out

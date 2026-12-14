@@ -145,7 +145,9 @@ at once. A lane never touches Gmail, memory or the run log; the orchestrator doe
 flowchart TD
     START([Lane starts]) --> QF[Your queued links for this site first]
     QF --> RQ[Recruiter questionnaires on existing applications]
-    RQ --> DISC{Data route for this site?<br/>data-first.md}
+    RQ --> INV[Jobs companies invited you to<br/>Cutshort invites and the like]
+    INV --> TRI
+    INV --> DISC{Data route for this site?<br/>data-first.md}
     DISC -->|yes| DATA[Read jobs from the site's own JSON<br/>in the signed-in tab]
     DISC -->|no| PAGES[Search pages]
     DATA --> TRI

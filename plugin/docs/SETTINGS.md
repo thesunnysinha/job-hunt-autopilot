@@ -10,6 +10,7 @@ setting uses the default below. The full field list is in `skills/setup-dashboar
 | `quickApplyOnly` | false | Apply only with a platform's own quick, easy or one-click apply; company-site jobs are saved for you |
 | `companySiteHunt` | true | Every run also searches the web, Google Jobs and company career pages and applies on company sites |
 | `answerRecruiterQuestions` | true | Each run answers pending recruiter questions on existing applications from your profile |
+| `applyToInvites` | true | Each run reads the jobs companies invited you to (Cutshort's invites and the like) first; they still pass the fit and answer checks |
 | `linkedinSubmit` | `you` | LinkedIn Easy Apply is filled and saved for you to press Submit; `claude` submits it |
 | `useChromeWhenSignedOut` | true | A platform signed out in the run browser is retried in your Chrome when it is connected |
 | `keepExploring` | false | Look beyond your saved platforms (Google Jobs, new platforms, company sites, web search) |

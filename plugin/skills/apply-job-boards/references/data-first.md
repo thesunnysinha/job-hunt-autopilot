@@ -57,6 +57,8 @@ whenever a call fails.
   after each apply.
 - Cutshort: questionnaires arrive within a minute of applying and are part of the apply. Answers cannot be changed,
   so run the gates before submitting. Written questions get drafts for the user's approval (`answer-preparer`).
+- Cutshort invites: jobs companies invited the user to sit on their own page and never show in keyword search. Read
+  them first on every run, as "Company invites" in `run-platforms` says.
 
 ## Proof
 
