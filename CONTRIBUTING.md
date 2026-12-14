@@ -22,7 +22,7 @@ Thanks for helping other job seekers. This plugin is instructions (skills) plus 
 
 ## How to test
 
-1. Run `pip install -r requirements.txt`, then `python3 scripts/validate.py` (must print `OK`) and `python3 -m pytest -q tests` and `claude plugin validate --strict .`.
+1. Run `pip install -r requirements.txt`, then `scripts/check.sh`. It runs every check CI runs, in order: `ruff check .` (rules in `ruff.toml`), `python3 scripts/validate.py` (must print `OK`), `python3 -m pytest -q tests`, `node --check` on the JavaScript, the Codex site build and worker tests, and `claude plugin validate --strict .` (skipped when the claude CLI is not installed). It stops at the first failure.
 1b. Form changes are checked offline too: `tests/test_form_replay.py` replays saved Naukri, Instahyre and Workday forms through `scripts/jobhunt_formscan.py replay` (field scan, answer bank and answer gate, no browser). To add a form that went wrong, follow `tests/fixtures/forms/README.md`.
 2. Commit your changes, then run `python scripts/package_plugins.py dist/plugins`. Install the Claude ZIP in Claude Desktop or extract the Codex ZIP and add it as a local marketplace.
 3. Run `setup-dashboard`, then `run-platforms` on a throwaway search with one platform enabled.
@@ -34,6 +34,9 @@ Push the release tag after the release commit is on `main`. The validation workf
 
 ## Pull requests
 
+- Follow `AGENTS.md` (plan, tests first, checks, at most two review rounds). Optional: `pre-commit install` runs the lint and validate hooks on commit and all checks on push.
+- Plan before code: list the places the change touches and every path through them (for example each status a record can be in), and write the tests for those paths first, so they fail before the change and pass after it.
+- Run `scripts/check.sh` and review your own diff against that plan before asking for review.
 - One change per PR. Fill in the PR template.
 - Bump `CHANGELOG.md` under Unreleased. Add a line under `## [Unreleased]` in `CHANGELOG.md` for every user or API visible change. Maintainers cut a release with `python3 scripts/release.py <patch|minor|major>`, which bumps `version` in `.claude-plugin/plugin.json` (the single source of truth; installed copies only update when it changes), dates the changelog section, and prints the commit and tag commands. `scripts/validate.py` fails if the version and changelog disagree.
 - Be kind in review. See `CODE_OF_CONDUCT.md`.

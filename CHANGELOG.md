@@ -5,6 +5,7 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 ## [Unreleased]
 
 ### Changed
+- Contributing: `scripts/check.sh` runs every CI check in one command; ruff lint rules (`ruff.toml`) run in CI and fixed an unused variable, a duplicated import and a test that hid another test of the same name so it never ran. `AGENTS.md` (read by coding sessions through `.claude/CLAUDE.md`) sets the workflow: plan every path first, tests first, checks, at most two review rounds. Optional pre-commit hooks and a fuller pull request template.
 - README Needs now names pydantic 2.6 or newer, the Python command each app runs the guard and gates with (`python3` for Claude, `python` for Codex), that the guard does not run when that command is missing or not a working Python, when the automatic pydantic install runs, and what the gates do when pydantic is missing.
 
 ### Fixed

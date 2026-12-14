@@ -1,7 +1,6 @@
 import json
 import subprocess
 import sys
-import urllib.error
 from pathlib import Path
 
 import jobhunt_feeds as feeds

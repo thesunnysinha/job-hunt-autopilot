@@ -1,4 +1,3 @@
-import sys, pathlib
 import pytest
 from pydantic import ValidationError
 from jobhunt.workflow import Ticket, Evidence, Stage, advance, plan, PlanInput, Platform

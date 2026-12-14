@@ -141,7 +141,7 @@ def plan(d: dict) -> dict:
     rows = formscan.replay_questions([{k: q[k] for k in ("label", "type", "options", "required")} for q in qs],
                                      d.get("profile") or {}, d.get("answers") or [])["questions"]
     by_label = {}
-    for q, row in zip(qs, rows):
+    for q, row in zip(qs, rows, strict=False):
         by_label.setdefault(_norm(q["label"]), (q, row))
     buttons = _buttons(d)
     actions, fallback = [], None

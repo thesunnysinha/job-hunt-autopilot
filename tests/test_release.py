@@ -21,7 +21,7 @@ def test_manifest_version_matches_changelog():
     assert heads[0] == "Unreleased"
     releases = [h for h in heads if h != "Unreleased"]
     assert tup(releases[0]) == tup(ver)
-    assert all(tup(a) > tup(b) for a, b in zip(releases, releases[1:]))
+    assert all(tup(a) > tup(b) for a, b in zip(releases, releases[1:], strict=False))
 
 
 @pytest.fixture

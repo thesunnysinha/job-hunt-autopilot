@@ -1,4 +1,3 @@
-import sys, pathlib
 from jobhunt.gates import TailorInput, tailor_gate, PathInput, drivepath_gate
 
 BASE = "Built RAG pipelines in Python and FastAPI. Cut latency by 40%. Led a platform used by 12 teams in 2024."
