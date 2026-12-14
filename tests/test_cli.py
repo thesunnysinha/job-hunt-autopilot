@@ -238,19 +238,14 @@ def test_catchup_detects_stopped_and_missed_runs():
     assert off["catch_up"] is False
 
 
-def test_catchup_makes_up_a_run_the_checker_closed_as_aborted():
-    base = {"now": "2026-12-13T15:00:00Z", "interval_hours": 24}
-    done = {"id": "a", "startedAt": "2026-12-12T15:00:00Z", "finishedAt": "2026-12-12T16:00:00Z", "status": "done"}
-    stopped = _catch({**base, "runs": [done, {"id": "b", "startedAt": "2026-12-13T13:00:00Z", "status": "aborted"}]})
-    assert stopped["catch_up"] is True and stopped["missed"] is False and stopped["aborted"] == []
-    made_up = _catch({**base, "runs": [done, {"id": "b", "startedAt": "2026-12-13T13:00:00Z", "status": "aborted", "trigger": "catch_up"}]})
-    assert made_up["catch_up"] is False
-    closed = _catch({**base, "runs": [done, {"id": "b", "startedAt": "2026-12-13T13:00:00Z", "finishedAt": "2026-12-13T14:00:00Z", "status": "aborted"}]})
-    assert closed["catch_up"] is False
-    attention = _catch({**base, "interval_hours": 4, "runs": [
+def test_catchup_counts_needs_attention_as_finished_and_aborted_as_not_live():
+    base = {"now": "2026-12-13T15:00:00Z", "interval_hours": 4}
+    attention = _catch({**base, "runs": [
         {"id": "a", "startedAt": "2026-12-13T08:00:00Z", "finishedAt": "2026-12-13T09:00:00Z", "status": "done"},
         {"id": "b", "startedAt": "2026-12-13T12:00:00Z", "finishedAt": "2026-12-13T13:00:00Z", "status": "needs_attention"}]})
     assert attention["catch_up"] is False and attention["missed"] is False
+    closed = _catch({**base, "runs": [{"id": "c", "startedAt": "2026-12-13T14:30:00Z", "status": "aborted", "stopReason": ["x"]}]})
+    assert closed["catch_up"] is True and closed["aborted"] == [] and "a run is in progress" not in closed["reasons"]
 
 
 def _catch(d):
@@ -332,16 +327,16 @@ def test_runcheck_unfinished_running_run_is_closed_as_aborted():
     assert "close" not in _check(json.dumps(s))[1]
     s["final"] = True
     out = _check(json.dumps(s))[1]
-    assert out["close"] == {"status": "aborted", "savedNothing": False, "note": "it stopped before writing its end."}
+    assert out["close"] == {"status": "aborted", "savedNothing": False, "stopReason": "it stopped before writing its end."}
     rc = [x for x in out["findings"] if x["id"] == "run_complete"]
     assert "closed as aborted" in rc[0]["message"] and "saved is kept" in rc[0]["fix"]
     s.pop("final")
     s["unfinished"] = "recording stopped."
     out = _check(json.dumps(s))[1]
-    assert out["close"]["note"] == "recording stopped." and "(recording stopped)" in out["findings"][0]["message"]
+    assert out["close"]["stopReason"] == "recording stopped." and "(recording stopped)" in out["findings"][0]["message"]
     s["unfinished"] = "..."
     out = _check(json.dumps(s))[1]
-    assert out["close"]["note"] == "it stopped before writing its end." and "()" not in out["findings"][0]["message"]
+    assert out["close"]["stopReason"] == "it stopped before writing its end." and "()" not in out["findings"][0]["message"]
 
 
 def test_runcheck_aborted_run_that_saved_nothing_says_so():
@@ -352,10 +347,14 @@ def test_runcheck_aborted_run_that_saved_nothing_says_so():
     code, out = _check(json.dumps(s))
     rc = [x for x in out["findings"] if x["id"] == "run_complete"]
     assert code == 3 and out["close"]["savedNothing"] is True and "saved nothing" in rc[0]["message"]
+    s["applications"].append({"id": "a3", "runId": "r9", "status": "skipped"})
+    s["run"]["skipped"] = 4
+    assert _check(json.dumps(s))[1]["close"]["savedNothing"] is True
     s["applications"].append({"id": "a2", "runId": "r9", "status": "blocked"})
     assert _check(json.dumps(s))[1]["close"]["savedNothing"] is False
     s["run"]["status"] = "aborted"
     s["applications"] = []
+    s["run"].pop("skipped")
     out = _check(json.dumps(s))[1]
     assert "close" not in out and "saved nothing" in [x for x in out["findings"] if x["id"] == "run_complete"][0]["message"]
 

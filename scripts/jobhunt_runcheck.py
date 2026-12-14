@@ -8,8 +8,8 @@ pass or warn, 3 for fail, 2 for invalid input.
 Snapshot: {now, run, platforms[], inbox[], applications[], profile, schedule, crawl, min_seconds, final, unfinished, stopped}
 final: true only when the check is the run's own last step (a run still marked running then fails).
 unfinished: a reason the runner knows the run did not finish (for example no report), which fails run_complete.
-close: in the result when a run still marked running is checked with final or unfinished: set the run's status
-and note from it and save savedNothing, and leave finishedAt unset so the next run's recovery rebuilds its totals.
+close: in the result when a run still marked running is checked with final or unfinished: set the run's status,
+stopReason and savedNothing from it, and leave finishedAt unset so the next run's recovery rebuilds its totals.
 stopped: the reason a runner stopped the run on purpose; the run is then checked as skipped, whatever its status.
 """
 from __future__ import annotations
@@ -63,7 +63,7 @@ def check(s: dict) -> dict:
     unfinished = s.get("unfinished") if isinstance(s.get("unfinished"), str) and s["unfinished"].strip() else prev.get("unfinished")
 
     # run_complete. A run the runner knows did not finish is closed as aborted (close below), so the catch-up
-    # check does not treat it as live. finishedAt stays unset, so the next run's recovery still rebuilds its totals.
+    # check does not treat it as live (it is not made up on its own; the panel asks the user to run it again). finishedAt stays unset, so the next run's recovery still rebuilds its totals.
     saved = _saved(s, run)
     close = None
     if status == "running":
@@ -72,7 +72,7 @@ def check(s: dict) -> dict:
             why = f" ({reason})" if reason else ""
             out.append(_f("run_complete", "fail", _stopped_msg(saved, why), fix="Run it again with Run now." if not saved else "Run it again with Run now; what it saved is kept."))
             close = {"status": "aborted", "savedNothing": not saved,
-                     "note": (reason or "it stopped before writing its end") + "."}
+                     "stopReason": (reason or "it stopped before writing its end") + "."}
         elif (now - started).total_seconds() > 3 * 3600:
             out.append(_f("run_complete", "fail", "Run is still marked running after 3 hours. It stalled or died before writing its end.", fix="Mark it failed and rerun."))
     elif status == "aborted":
@@ -240,11 +240,12 @@ def _text(v):
 
 
 def _saved(s, run):
-    """True when the run left anything behind: an application with its run id, or a non-zero total on its doc."""
-    if any(a.get("runId") == run.get("id") for a in s.get("applications") or [] if isinstance(a, dict)):
+    """True when the run applied, blocked or filled anything: such an application with its run id, or a total on its doc."""
+    if any(a.get("runId") == run.get("id") and a.get("status") in ("applied", "blocked", "to_submit")
+           for a in s.get("applications") or [] if isinstance(a, dict)):
         return True
     return any(isinstance(run.get(k), (int, float)) and not isinstance(run.get(k), bool) and run.get(k) > 0
-               for k in ("applied", "blocked", "failed", "skipped", "toSubmit"))
+               for k in ("applied", "blocked", "toSubmit"))
 
 
 def _stopped_msg(saved, why):
