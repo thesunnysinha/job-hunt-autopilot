@@ -22,6 +22,6 @@ Read this before writing any code here. It applies to people and coding agents a
 ## Always
 
 - No personal data in the repo: no names, emails, phone numbers, salaries, employers, years of experience, resumes or panel links, including in tests and examples. Tests use made-up values.
-- Skill files (`skills/*/SKILL.md` and their references) are changed with the skill-creator skill and pass its `quick_validate`.
+- Skill files (`plugin/skills/*/SKILL.md` and their references) are changed with the skill-creator skill and pass its `quick_validate`.
 - Safety rules stay as they are: approval before anything is sent, no CAPTCHA solving, no passwords or codes typed, gates fail closed.
-- Add a line to `CHANGELOG.md` under Unreleased for every visible change.
+- Add a line to `plugin/CHANGELOG.md` under Unreleased for every visible change.

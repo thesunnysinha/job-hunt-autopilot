@@ -20,8 +20,8 @@ flowchart LR
     Panel -.->|mirror| Sheet[[Google Sheet]]
 ```
 
-How the whole thing works, with diagrams of every stage and state: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
-Every setting and its default: **[docs/SETTINGS.md](docs/SETTINGS.md)**.
+How the whole thing works, with diagrams of every stage and state: **[plugin/docs/ARCHITECTURE.md](plugin/docs/ARCHITECTURE.md)**.
+Every setting and its default: **[plugin/docs/SETTINGS.md](plugin/docs/SETTINGS.md)**.
 
 ## Quick start (for a friend)
 
@@ -64,7 +64,7 @@ codex plugin marketplace add thesunnysinha/job-hunt-autopilot --ref v0.42.1
 codex plugin add job-hunt-autopilot@job-hunt-autopilot-marketplace
 ```
 
-Follow the [Codex setup guide](docs/CODEX.md) to open a local project, review the hook, and connect your private Site.
+Follow the [Codex setup guide](plugin/docs/CODEX.md) to open a local project, review the hook, and connect your private Site.
 Use the dry-run pilot to check a board before starting a live hunt.
 
 ### ZIP files
@@ -105,7 +105,7 @@ manual installs.
 | Answers and writing | `record-answers`, `answer-recruiter-questions`, `tailor-resume`, `humanize-text`, `job-gates` |
 | Mail, referrals, interviews | `check-inbox`, `referrals`, `interview-prep` |
 
-The 18 agents behind them are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-parts).
+The 18 agents behind them are listed in [plugin/docs/ARCHITECTURE.md](plugin/docs/ARCHITECTURE.md#the-parts).
 
 ## Control panel
 
@@ -130,7 +130,7 @@ The 18 agents behind them are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE
 - Never creates an account without your yes; you type the password and code.
 - Never guesses an answer; a value is typed only when your facts back it.
 - Typed gates decide before every apply, answer, send and status change, and fail closed. Details in
-  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#gates-and-the-guard-hook).
+  [plugin/docs/ARCHITECTURE.md](plugin/docs/ARCHITECTURE.md#gates-and-the-guard-hook).
 
 ## Needs
 

@@ -47,6 +47,9 @@ def test_packages_include_their_install_and_runtime_files(tmp_path):
             assert f".{other}-plugin/plugin.json" not in names
             assert ".github/workflows/validate.yml" not in names
             assert {"LICENSE", "README.md", "CHANGELOG.md"} <= names
+            for doc in ("README.md", "THIRD_PARTY_NOTICES.md"):
+                text = archive.read(f"{root}/{doc}").decode()
+                assert "](plugin/" not in text and "`plugin/" not in text
             assert not any(n.startswith(("plugin/", "tests/")) for n in names)
             market = ".claude-plugin/marketplace.json" if host == "claude" else ".agents/plugins/marketplace.json"
             entry = json.loads(archive.read(f"{root}/{market}"))["plugins"][0]["source"]

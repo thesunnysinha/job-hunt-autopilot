@@ -15,4 +15,4 @@ Platform and flow tested, and what the run report showed:
 - [ ] Diff reviewed against the plan in `AGENTS.md` before asking for review
 - [ ] No personal data, passwords or panel links in any file
 - [ ] Skills still answer only from the saved profile and answers
-- [ ] `CHANGELOG.md` updated under Unreleased
+- [ ] `plugin/CHANGELOG.md` updated under Unreleased

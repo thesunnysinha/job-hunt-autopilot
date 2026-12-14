@@ -53,13 +53,18 @@ def local_marketplace(host: str) -> bytes:
     return (json.dumps(data, indent=2) + "\n").encode()
 
 
+def plugin_relative(text: bytes) -> bytes:
+    """Point repo-root doc links at the archive's top, where the plugin folder's files sit."""
+    return text.replace(b"](plugin/", b"](").replace(b"`plugin/", b"`")
+
+
 def archive(host: str, paths: tuple[str, ...]) -> bytes:
     prefix = f"job-hunt-autopilot-{host}/"
     payload = git("archive", "--format=zip", f"--prefix={prefix}", f"HEAD:{PLUGIN}", "--", *COMMON, *paths)
     buf = io.BytesIO(payload)
     with zipfile.ZipFile(buf, "a", zipfile.ZIP_DEFLATED) as z:
         for name in REPO_FILES:
-            z.writestr(prefix + name, git("show", f"HEAD:{name}"))
+            z.writestr(prefix + name, plugin_relative(git("show", f"HEAD:{name}")))
         z.writestr(prefix + MARKETPLACE[host], local_marketplace(host))
     return buf.getvalue()
 
