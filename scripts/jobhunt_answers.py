@@ -123,7 +123,7 @@ def _source_facts(profile: dict):
             yield src, f
 
 
-_YEARS = re.compile(r"^\s*\+?((?:\d+(?:\.\d*)?|\.\d+))\s*(?:years?|yrs?\.?)?\s*$", re.I)
+_YEARS = re.compile(r"^\s*((?:\d+(?:\.\d*)?|\.\d+))\s*(?:(?:years?|yrs?)(?:\(s\))?\.?)?\s*$", re.I)
 
 
 def years_value(v) -> float | None:
@@ -133,6 +133,10 @@ def years_value(v) -> float | None:
         return float(v)
     m = _YEARS.match(str(v or ""))
     return float(m.group(1)) if m else None
+
+
+def _g(v) -> str:
+    return f"{v:g}" if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v)
 
 
 def answered(a: dict | None) -> bool:
@@ -151,9 +155,11 @@ def skill_years_known(profile: dict, answers: list[dict]) -> dict:
             if (n := years_value(v)) is not None:
                 out[canon_skill(k)] = (n, src)
     for a in answers:
-        # An answer found in the resume or LinkedIn holds the form option that was picked ("4 Years" for 3.6), so the
-        # page's own number above stays the source; only answers the user gave are read here.
-        if a.get("foundIn") in SOURCES:
+        # Older versions saved the form option picked for a resume or LinkedIn figure ("4 Years" for 3.6). While that
+        # page still states the skill, its own number wins over such a label; a bare number (the figure itself, or the
+        # user's own correction) is read like any answer.
+        if (a.get("foundIn") in SOURCES and canon_skill(a.get("skill", "")) in out
+                and not re.fullmatch(r"\s*\d+(?:\.\d+)?\s*", str(a.get("answer", "")))):
             continue
         if a.get("skill") and a.get("pending") is not True and (n := years_value(a.get("answer"))) is not None:
             out[canon_skill(a["skill"])] = (n, "answer:" + str(a.get("id", "")))
@@ -372,7 +378,7 @@ def resolve(q: dict, answers: list[dict], profile: dict) -> dict:
             value = _pick_numeric(opts, years) if opts else years
             out.update(proposal={"question": label, "kind": "years", "topic": "skill", "skill": skill,
                                  "value": value if value is not None else years, "source": "stated", **({"options": opts} if opts else {})},
-                       match={"via": via.split(":")[0] if via.startswith("answer") else via, "field": f"skill_years.{skill}",
+                       match={"via": via.split(":")[0] if via.startswith("answer") else via, "field": f"skill_years.{skill}", "years": years,
                               **({"id": via.split(":", 1)[1]} if via.startswith("answer") else {})})
             return out
         if profile.get("total_exp") is not None:
@@ -417,7 +423,7 @@ def match(d: dict) -> dict:
         "skill_years_from": {k: v[1].split(":")[0] for k, v in skill_years_known(profile, answers).items()},
         # Answers taken from the resume or LinkedIn: save each to the panel answer bank (record-answers) so the
         # next run reads it without looking again. The user can edit or remove it there.
-        "found": [{"id": "src-" + _slug(r["match"]["field"]), "question": r["label"], "answer": str(r["proposal"]["value"]),
+        "found": [{"id": "src-" + _slug(r["match"]["field"]), "question": r["label"], "answer": _g(r["match"].get("years", r["proposal"]["value"])),
                    "source": "stated", "foundIn": r["match"]["via"], "factKey": r["match"]["field"], "pending": False,
                    **({"skill": r["skill"], "kind": "years"} if r.get("skill") else {})}
                   for r in results if r["proposal"] and r["match"] and r["match"].get("via") in SOURCES],
@@ -501,13 +507,17 @@ def ready(d: dict) -> dict:
     """Blocked applications whose waitingOn answers are now all answered, and profile fields those answers set."""
     answers = {a["id"]: a for a in d.get("answers", []) if isinstance(a, dict) and a.get("id")}
     done = {k for k, a in answers.items() if answered(a)}
-    retry = [a.get("id") for a in d.get("applications", []) if isinstance(a, dict) and a.get("status") == "blocked"
-             and a.get("waitingOn") and all(w in done for w in a["waitingOn"])]
+    blocked = [a for a in d.get("applications", []) if isinstance(a, dict) and a.get("status") == "blocked" and a.get("waitingOn")]
+    retry = [a.get("id") for a in blocked if all(w in done for w in a["waitingOn"])]
+    # A waited-on answer that was given but cannot be used (a years answer like "4+") is asked again: merge
+    # {pending: true} into each of these answers docs so it shows as waiting on the user.
+    reask = sorted({w for a in blocked for w in a["waitingOn"] if w in answers and w not in done
+                    and answers[w].get("pending") is not True and str(answers[w].get("answer", "")).strip()})
     patch = {}
     r = answers.get("year-rounding")
     if r and "year-rounding" in done and str(r["answer"]).strip().lower() in ("nearest", "up", "down"):
         patch["yearRounding"] = str(r["answer"]).strip().lower()
-    return {"retry": retry, "profile_patch": patch}
+    return {"retry": retry, "profile_patch": patch, "reask": reask}
 
 
 def drafts(d: dict) -> dict:

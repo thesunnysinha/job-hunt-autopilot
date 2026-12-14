@@ -158,7 +158,7 @@ def test_found_answers_are_reused_next_time_and_reworded_skills_share_one_answer
     profile = {**PROFILE, "skill_years": {}, "facts": {}, "contact": CONTACT}
     out = A.match({"questions": [{"label": "Years of experience in Python programming?"}], "answers": saved, "profile": profile})
     r = out["results"][0]
-    assert r["proposal"]["value"] == 4.0 and r["match"] == {"via": "answer", "field": "skill_years.python", "id": "years-python"}
+    assert r["proposal"]["value"] == 4.0 and r["match"] == {"via": "answer", "field": "skill_years.python", "id": "years-python", "years": 4.0}
     assert out["skill_years"]["python"] == 4.0
 
 
@@ -185,7 +185,7 @@ def test_gaps_ask_once_per_fact_and_ready_retries_waiting_jobs():
     apps = [{"id": "b", "status": "blocked", "waitingOn": ["years-python", "visa"]},
             {"id": "c", "status": "blocked", "waitingOn": ["years-python", "year-rounding"]},
             {"id": "d", "status": "applied", "waitingOn": ["years-python"]}]
-    assert A.ready({"answers": answers, "applications": apps}) == {"retry": ["c"], "profile_patch": {"yearRounding": "up"}}
+    assert A.ready({"answers": answers, "applications": apps}) == {"retry": ["c"], "profile_patch": {"yearRounding": "up"}, "reask": []}
 
 
 def test_stated_skill_years_above_total_are_the_users_word():
@@ -260,4 +260,20 @@ def test_unreadable_years_answer_is_asked_again_and_not_retried():
                    "jobs": [{"key": "j1", "denied": [{"question": "Years of Rust", "reason": "no stated years for this skill", "skill": "rust"}]}]})
     assert gaps["reuse"] == [] and gaps["waiting"] == {"j1": ["years-rust"]}
     out = A.ready({"answers": saved, "applications": [{"id": "j1", "status": "blocked", "waitingOn": ["years-rust"]}]})
-    assert out["retry"] == []
+    assert out["retry"] == [] and out["reask"] == ["years-rust"]
+
+
+def test_years_from_the_resume_are_saved_as_the_figure_and_user_edits_win():
+    profile = {**PROFILE, "skill_years": {}, "source_facts": {"resume": {"skill_years": {"python": 3.6}}}}
+    out = A.match({"questions": [{"label": "Years of experience in Python?", "options": ["1 Year", "2 Years", "3 Years", "4 Years"]}],
+                   "answers": [], "profile": profile})
+    assert out["found"][0]["answer"] == "3.6"
+    edited = [{"id": "src-skill-years-python", "skill": "python", "answer": "5", "foundIn": "resume"}]
+    assert A.skill_years_known(profile, edited)["python"][0] == 5.0
+    no_source = {**PROFILE, "skill_years": {}}
+    assert A.skill_years_known(no_source, [{"id": "x", "skill": "python", "answer": "4 Years", "foundIn": "resume"}])["python"][0] == 4.0
+
+
+def test_years_value_forms():
+    assert A.years_value("4 years.") == 4.0 and A.years_value("4 year(s)") == 4.0 and A.years_value(".5") == 0.5
+    assert A.years_value("+4") is None and A.years_value("4+") is None
