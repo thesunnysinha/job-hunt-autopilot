@@ -69,11 +69,15 @@ def entry(name: str, when: tuple[int, ...]) -> zipfile.ZipInfo:
 
 def archive(host: str, paths: tuple[str, ...]) -> bytes:
     prefix = f"job-hunt-autopilot-{host}/"
-    stamp = int(git("log", "-1", "--format=%ct", "HEAD"))
-    payload = git("archive", "--format=zip", f"--prefix={prefix}", f"--mtime=@{stamp}", f"HEAD:{PLUGIN}", "--", *COMMON, *paths)
-    when = time.gmtime(stamp)[:6]
-    buf = io.BytesIO(payload)
-    with zipfile.ZipFile(buf, "a", zipfile.ZIP_DEFLATED) as z:
+    when = time.gmtime(int(git("log", "-1", "--format=%ct", "HEAD")))[:6]
+    payload = git("archive", "--format=zip", f"--prefix={prefix}", f"HEAD:{PLUGIN}", "--", *COMMON, *paths)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(payload)) as src, zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        # git stamps entries in the builder's local time; restamp every entry with the commit time in UTC.
+        for info in src.infolist():
+            fixed = entry(info.filename, when)
+            fixed.external_attr = info.external_attr
+            z.writestr(fixed, src.read(info))
         for name in REPO_FILES:
             z.writestr(entry(prefix + name, when), plugin_relative(git("show", f"HEAD:{name}")))
         z.writestr(entry(prefix + MARKETPLACE[host], when), local_marketplace(host))

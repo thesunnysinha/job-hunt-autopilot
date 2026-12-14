@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from codex_guard import reason_for
 
 
@@ -18,11 +20,12 @@ def test_codex_manifest_and_hooks_are_separate():
     assert "${PLUGIN_ROOT}" in hook["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
 
 
-def test_codex_hook_denies_a_password_field_in_this_project():
+@pytest.mark.parametrize("project", [ROOT, ROOT.parent], ids=["plugin folder", "checkout root"])
+def test_codex_hook_denies_a_password_field_in_this_project(project):
     result = subprocess.run(
         [sys.executable, str(ROOT / "scripts/codex_guard.py")],
         input=json.dumps({
-            "cwd": str(ROOT),
+            "cwd": str(project),
             "tool_name": "mcp__playwright__browser_fill_form",
             "tool_input": {"fields": [{"name": "Password", "value": "fixture"}]},
         }),

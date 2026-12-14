@@ -43,4 +43,4 @@ Confirm with the user before uninstalling. Uninstall removes only the plugin; th
 
 ## Notes for maintainers
 
-The manifest pins `version`: bump it in `.claude-plugin/plugin.json` with every release, or installed copies will not see the update. The repository must be public for other people to fetch updates.
+The manifest pins `version` in `plugin/.claude-plugin/plugin.json`. Cut every release with `python3 scripts/release.py <patch|minor|major>` from the repo root, which bumps it together with the Codex manifest, the old-path copy older installs read, the install tags in the docs and the changelog; otherwise installed copies will not see the update. The repository must be public for other people to fetch updates.

@@ -9,7 +9,7 @@ from .bootstrap import ensure_pydantic
 MISSING = {
     "allow": False,
     "ok": False,
-    "reasons": ["pydantic is not installed: run pip install -r requirements.txt, or apply skills/job-gates/references/gate-rules.md by hand"],
+    "reasons": ["pydantic is not installed: run pip install -r requirements-runtime.txt from the plugin folder, or apply skills/job-gates/references/gate-rules.md by hand"],
 }
 
 

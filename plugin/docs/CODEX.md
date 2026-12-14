@@ -1,6 +1,6 @@
 # Job Hunt Autopilot in Codex desktop
 
-Install the plugin using the [Codex marketplace commands](https://github.com/thesunnysinha/job-hunt-autopilot#codex). To give the runner a local project, clone the same release tag you installed and open the checkout's `plugin` folder in a Local Codex chat. Every path below is relative to that folder.
+Install the plugin using the [Codex marketplace commands](https://github.com/thesunnysinha/job-hunt-autopilot#codex). To give the runner a local project, clone the same release tag you installed and open the checkout's `plugin` folder in a Local Codex chat (releases before 0.43 have no `plugin` folder: open the checkout itself). Every path below is relative to that folder.
 
 ```sh
 git clone --depth 1 --branch v0.42.1 https://github.com/thesunnysinha/job-hunt-autopilot.git

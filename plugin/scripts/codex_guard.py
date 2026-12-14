@@ -53,11 +53,15 @@ def reason_for(name: str, arguments: dict) -> str | None:
 
 
 def in_job_hunt_project(cwd: str) -> bool:
-    marker = Path(cwd) / ".codex-plugin" / "plugin.json"
-    try:
-        return json.loads(marker.read_text(encoding="utf-8")).get("name") == "job-hunt-autopilot"
-    except (OSError, ValueError, AttributeError):
-        return False
+    # The plugin folder is the project; a checkout opened at its root counts too, so the guard stays on.
+    for folder in (Path(cwd), Path(cwd) / "plugin"):
+        try:
+            data = json.loads((folder / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
+            if data.get("name") == "job-hunt-autopilot":
+                return True
+        except (OSError, ValueError, AttributeError):
+            continue
+    return False
 
 
 def main() -> None:

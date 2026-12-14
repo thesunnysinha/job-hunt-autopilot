@@ -19,6 +19,8 @@ MANIFEST = ROOT / ".claude-plugin" / "plugin.json"
 CODEX_MANIFEST = ROOT / ".codex-plugin" / "plugin.json"
 # Installs older than 0.43 read this repo-root copy for update notices.
 POINTER = ROOT.parent / ".claude-plugin" / "plugin.json"
+# Install commands that name the release tag.
+PINNED = (ROOT.parent / "README.md", ROOT / "docs" / "CODEX.md")
 CHANGELOG = ROOT / "CHANGELOG.md"
 VER = re.compile(r'("version"\s*:\s*")(\d+)\.(\d+)\.(\d+)(")')
 
@@ -66,6 +68,9 @@ def main(argv: list[str]) -> int:
     for other in (CODEX_MANIFEST, POINTER):
         if other.is_file():
             other.write_text(VER.sub(lambda mm: f"{mm.group(1)}{new}{mm.group(5)}", other.read_text(), count=1))
+    for doc in PINNED:
+        if doc.is_file():
+            doc.write_text(re.sub(rf"\bv{re.escape('.'.join(map(str, old)))}\b", f"v{new}", doc.read_text()))
     CHANGELOG.write_text(out)
     print(f"Next: git add -A && git commit -m 'Release {new}' && git tag v{new} && git push origin main --tags")
     return 0

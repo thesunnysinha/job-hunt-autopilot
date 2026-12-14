@@ -60,3 +60,15 @@ def test_root_docs_point_into_the_plugin_folder():
     for target in re.findall(r'(?:src|href)="([^":#]+)"|\]\(([^):#]+)[)#]', readme):
         path = next(t for t in target if t)
         assert (REPO / path).exists(), path
+
+
+def test_gate_install_hint_names_a_file_that_ships():
+    cli = (PLUGIN / "scripts/jobhunt/cli.py").read_text()
+    assert "requirements-runtime.txt" in cli and "-r requirements.txt" not in cli
+
+
+def test_plugin_skills_name_repo_checks_from_the_repo_root():
+    for skill in PLUGIN.glob("**/SKILL.md"):
+        text = skill.read_text()
+        for cmd in ("python3 scripts/validate.py", "python3 -m pytest -q tests"):
+            assert cmd not in text, f"{skill}: {cmd} only exists at the repo root"

@@ -82,11 +82,13 @@ def test_codex_package_has_every_shared_skill_and_agent(tmp_path):
             assert prefix + f"agents/{agent}.md" in names
 
 
-def test_package_bytes_depend_only_on_the_commit(tmp_path):
+def test_package_bytes_depend_only_on_the_commit(tmp_path, monkeypatch):
     import time
     first, second = tmp_path / "a", tmp_path / "b"
+    monkeypatch.setenv("TZ", "UTC")
     assert build(first).returncode == 0
     time.sleep(2.1)
+    monkeypatch.setenv("TZ", "Asia/Kolkata")
     assert build(second).returncode == 0
     for zipname in ("job-hunt-autopilot-claude.zip", "job-hunt-autopilot-codex.zip"):
         assert (first / zipname).read_bytes() == (second / zipname).read_bytes(), zipname
