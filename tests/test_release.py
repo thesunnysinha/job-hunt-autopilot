@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = (Path(__file__).resolve().parents[1] / "plugin")
 
 
 def tup(v):
@@ -26,15 +26,17 @@ def test_manifest_version_matches_changelog():
 
 @pytest.fixture
 def sandbox(tmp_path):
-    (tmp_path / ".claude-plugin").mkdir()
+    # Same layout as the repo: the release script at scripts/, the plugin it releases at plugin/.
+    plugin = tmp_path / "plugin"
+    (plugin / ".claude-plugin").mkdir(parents=True)
     (tmp_path / "scripts").mkdir()
-    shutil.copy(ROOT / "scripts/release.py", tmp_path / "scripts/release.py")
-    (tmp_path / ".claude-plugin/plugin.json").write_text('{\n  "name": "x",\n  "version": "1.2.3"\n}\n')
-    return tmp_path
+    shutil.copy(ROOT.parent / "scripts/release.py", tmp_path / "scripts/release.py")
+    (plugin / ".claude-plugin/plugin.json").write_text('{\n  "name": "x",\n  "version": "1.2.3"\n}\n')
+    return plugin
 
 
 def run(sb, *args):
-    return subprocess.run([sys.executable, str(sb / "scripts/release.py"), *args], capture_output=True, text=True)
+    return subprocess.run([sys.executable, str(sb.parent / "scripts/release.py"), *args], capture_output=True, text=True)
 
 
 def test_release_bumps_and_dates(sandbox):

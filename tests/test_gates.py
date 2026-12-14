@@ -64,7 +64,7 @@ def test_transitions():
                                                    reason="submitted, but the platform shows no proof yet", **full)).allow
 
 def test_cli_fail_closed():
-    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_gates.py"
+    script = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_gates.py"
     r = subprocess.run([sys.executable, str(script), "safety"], input='{"action":"nope"}', capture_output=True, text=True)
     assert r.returncode == 2 and json.loads(r.stdout)["allow"] is False
     r = subprocess.run([sys.executable, str(script), "safety"], input='{"action":"submit_application","hunt_authorized":true}', capture_output=True, text=True)
@@ -209,7 +209,7 @@ def test_account_accepts_validated_host():
 def _gate(name, data):
     import json, subprocess, sys
     from pathlib import Path
-    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_gates.py"
+    script = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_gates.py"
     r = subprocess.run([sys.executable, str(script), name], input=json.dumps(data), capture_output=True, text=True)
     return r.returncode, json.loads(r.stdout)
 

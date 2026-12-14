@@ -15,12 +15,12 @@ python3 scripts/validate.py
 step "pytest"
 python3 -m pytest -q tests
 step "JavaScript syntax"
-# workflows/*.js are workflow-runtime bodies (top-level return), not plain scripts; tests/test_hunt_workflow.py runs them.
-git ls-files -z '*.js' '*.mjs' ':!workflows/' | xargs -0 -n1 node --check
+# plugin/workflows/*.js are workflow-runtime bodies (top-level return), not plain scripts; tests/test_hunt_workflow.py runs them.
+git ls-files -z '*.js' '*.mjs' ':!plugin/workflows/' | xargs -0 -n1 node --check
 step "Codex site build"
-out=$(node codex-site/build.mjs 2>&1) || { echo "$out"; exit 1; }
+out=$(node plugin/codex-site/build.mjs 2>&1) || { echo "$out"; exit 1; }
 step "Codex site worker tests"
-out=$(node --experimental-sqlite --test --test-reporter=tap codex-site/worker.test.mjs 2>&1) || { echo "$out"; exit 1; }
+out=$(node --experimental-sqlite --test --test-reporter=tap plugin/codex-site/worker.test.mjs 2>&1) || { echo "$out"; exit 1; }
 grep -E "^# (pass|fail)" <<<"$out"
 step "Plugin manifest (strict)"
 if command -v claude >/dev/null 2>&1; then

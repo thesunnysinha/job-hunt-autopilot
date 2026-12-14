@@ -5,7 +5,7 @@ from pathlib import Path
 
 import jobhunt_posting as guard
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = (Path(__file__).resolve().parents[1] / "plugin")
 
 
 def test_hidden_html_is_removed_and_hidden_instructions_flag():

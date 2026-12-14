@@ -6,7 +6,7 @@ from pathlib import Path
 from codex_guard import reason_for
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = (Path(__file__).resolve().parents[1] / "plugin")
 
 
 def test_codex_manifest_and_hooks_are_separate():

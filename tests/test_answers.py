@@ -6,7 +6,7 @@ from pathlib import Path
 import jobhunt.gates as g
 import jobhunt_answers as A
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = (Path(__file__).resolve().parents[1] / "plugin")
 PROFILE = dict(total_exp=3.6, skill_years={"python": 3.6, "langgraph": 1.5}, ctc_current=22.9, ctc_expected=28,
                notice_days=45, locations=["Bengaluru"], facts={})
 CONTACT = {"first_name": "Asha", "last_name": "Rao", "email": "asha@example.com", "city": "Bengaluru"}

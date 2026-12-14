@@ -5,7 +5,8 @@ import re
 import sys
 from pathlib import Path
 
-root = Path(__file__).resolve().parent.parent
+repo = Path(__file__).resolve().parent.parent
+root = repo / "plugin"  # the plugin itself; repo-level files (README, evals, tests) are read from repo
 errors = []
 KEBAB = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
@@ -52,7 +53,7 @@ agent_names = {p.stem for p in (root / "agents").glob("*.md")} if (root / "agent
 count_claims = [
     ("docs/CODEX.md", r"all\s+(\d+)\s+shared\s+skills", len(skill_names), "shared skills"),
     ("docs/CODEX.md", r"all\s+(\d+)\s+corresponding\s+project\s+agents", len(agent_names), "project agents"),
-    ("README.md", r"The\s+(\d+)\s+agents\s+behind\s+them", len(agent_names), "agents"),
+    ("../README.md", r"The\s+(\d+)\s+agents\s+behind\s+them", len(agent_names), "agents"),
 ]
 for doc, pattern, actual, what in count_claims:
     try:
@@ -121,7 +122,7 @@ if hooks.exists():
     if not (root / "scripts" / "guard.py").is_file() or not (root / "scripts" / "guardlib.py").is_file():
         errors.append("scripts/guard.py and scripts/guardlib.py are required by the guard hook")
 
-for case in sorted((root / "evals").glob("*/")) if (root / "evals").is_dir() else []:
+for case in sorted((repo / "evals").glob("*/")) if (repo / "evals").is_dir() else []:
     if not (case / "prompt.md").exists() or not list((case / "graders").glob("*.md")):
         errors.append(f"evals/{case.name}: needs prompt.md and at least one grader")
 
@@ -146,7 +147,7 @@ patterns = {
     "password assignment": re.compile(r"(?i)password\s*[:=]\s*\S+"),
 }
 skip = {"LICENSE", "validate.py"}
-for f in root.rglob("*"):
+for f in repo.rglob("*"):
     if not f.is_file() or f.name in skip or ".git" in f.parts or f.suffix in {".plugin", ".zip"}:
         continue
     try:
@@ -155,7 +156,7 @@ for f in root.rglob("*"):
         continue
     for label, pat in patterns.items():
         if pat.search(text):
-            errors.append(f"{f.relative_to(root)}: looks like it contains a {label}")
+            errors.append(f"{f.relative_to(repo)}: looks like it contains a {label}")
 
 if errors:
     print("FAILED")

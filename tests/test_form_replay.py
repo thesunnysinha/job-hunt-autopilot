@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = (Path(__file__).resolve().parents[1] / "plugin")
 sys.path.insert(0, str(ROOT / "scripts"))
 import jobhunt_formscan as F  # noqa: E402
 
-FORMS = ROOT / "tests" / "fixtures" / "forms"
+FORMS = ROOT.parent / "tests" / "fixtures" / "forms"
 PROFILE = json.loads((FORMS / "profile.json").read_text())
 CASES = sorted(p.stem for p in FORMS.glob("*.html"))
 

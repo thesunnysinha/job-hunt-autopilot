@@ -17,9 +17,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: git ls-files -z '*.js' '*.mjs' ':!workflows/' | xargs -0 -n1 node --check
-      - run: node codex-site/build.mjs
-      - run: node --experimental-sqlite --test codex-site/worker.test.mjs
+      - run: git ls-files -z '*.js' '*.mjs' ':!plugin/workflows/' | xargs -0 -n1 node --check
+      - run: node plugin/codex-site/build.mjs
+      - run: node --experimental-sqlite --test plugin/codex-site/worker.test.mjs
       - run: npm install -g @anthropic-ai/claude-code
       - run: claude plugin validate --strict .
       - name: Build plugin packages

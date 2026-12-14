@@ -1,7 +1,7 @@
 import json, os, subprocess, sys
 from pathlib import Path
 
-SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
+SCRIPTS = (Path(__file__).resolve().parents[1] / "plugin") / "scripts"
 
 
 def run(script, arg, payload, env=None):
@@ -43,7 +43,7 @@ def test_missing_pydantic_fails_closed(tmp_path):
 def test_migrate_plan_keeps_existing_and_asks_only_new(tmp_path):
     import json, subprocess, sys
     from pathlib import Path
-    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_migrate.py"
+    script = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_migrate.py"
     def plan(frm, have):
         return json.loads(subprocess.run([sys.executable, str(script), "plan", "--from", frm, "--have", have], capture_output=True, text=True, check=True).stdout)
     old = plan("0.9.0", "platforms,applications,answers,profile")
@@ -57,7 +57,7 @@ def test_migrate_plan_keeps_existing_and_asks_only_new(tmp_path):
 def test_migrate_notice_on_version_change(tmp_path, monkeypatch):
     import subprocess, sys, os
     from pathlib import Path
-    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_migrate.py"
+    script = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_migrate.py"
     import time
     env = {**os.environ, "JOBHUNT_STATE_DIR": str(tmp_path)}
     (tmp_path / "latest").write_text(f"{time.time()} 0.0.0")  # no network: a newer release on GitHub must not change this test
@@ -78,7 +78,7 @@ def test_shotprep_makes_small_data_url(tmp_path):
     img = tmp_path / "s.png"
     PIL.new("RGB", (1600, 900), (240, 243, 250)).save(img)
     out = tmp_path / "o.json"
-    script = Path(__file__).resolve().parent.parent / "scripts" / "shotprep.py"
+    script = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "shotprep.py"
     subprocess.run([sys.executable, str(script), str(img), str(out)], check=True)
     d = json.loads(out.read_text())
     assert d["dataUrl"].startswith("data:image/jpeg;base64,") and d["bytes"] <= 120_000
@@ -87,7 +87,7 @@ def test_shotprep_makes_small_data_url(tmp_path):
 def test_update_notice_when_newer_version_published(tmp_path):
     import json, os, subprocess, sys
     from pathlib import Path
-    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_migrate.py"
+    script = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_migrate.py"
     latest = tmp_path / "plugin.json"
     latest.write_text(json.dumps({"version": "99.0.0"}))
     env = {**os.environ, "JOBHUNT_STATE_DIR": str(tmp_path / "state"), "JOBHUNT_LATEST_URL": latest.as_uri()}
@@ -105,7 +105,7 @@ def test_update_notice_when_newer_version_published(tmp_path):
 def test_plan_lanes_and_waves():
     import json, subprocess, sys
     from pathlib import Path
-    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
+    script = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_workflow.py"
     def plan(n, names):
         data = {"platforms": [{"name": x, "logged_in": x != "Foundit"} for x in names], "max_parallel": n, "company_site_hunt": False}
         return json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(data), capture_output=True, text=True, check=True).stdout)
@@ -118,7 +118,7 @@ def test_plan_lanes_and_waves():
 def test_plan_explore_and_budget():
     import json, subprocess, sys
     from pathlib import Path
-    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
+    script = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_workflow.py"
     def plan(**k):
         d = {"platforms": [{"name": "LinkedIn"}], "company_site_hunt": False, **k}
         return json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
@@ -131,7 +131,7 @@ def test_plan_explore_and_budget():
 def test_plan_drops_company_sites_when_quick_only():
     import json, subprocess, sys
     from pathlib import Path
-    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
+    script = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_workflow.py"
     d = {"platforms": [{"name": "LinkedIn"}], "keep_exploring": True, "explore_sources": ["google_jobs", "company_sites"], "quick_apply_only": True, "company_site_hunt": False}
     out = json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
     assert out["explore"] == ["google_jobs"]
@@ -140,7 +140,7 @@ def test_plan_drops_company_sites_when_quick_only():
 def _crawl(cmd, data):
     import json, subprocess, sys
     from pathlib import Path
-    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_crawl.py"
+    script = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_crawl.py"
     return json.loads(subprocess.run([sys.executable, str(script), cmd], input=json.dumps(data), capture_output=True, text=True, check=True).stdout)
 
 
@@ -174,7 +174,7 @@ def test_crawl_dedupe_filters():
 def test_plan_accepts_web_crawler_source():
     import json, subprocess, sys
     from pathlib import Path
-    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
+    script = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_workflow.py"
     d = {"platforms": [{"name": "LinkedIn"}], "keep_exploring": True, "explore_sources": ["web_crawler", "company_sites"], "company_site_hunt": False}
     out = json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
     assert out["explore"] == ["web_crawler", "company_sites"]
@@ -183,7 +183,7 @@ def test_plan_accepts_web_crawler_source():
 def _plan(d):
     import json, subprocess, sys
     from pathlib import Path
-    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
+    script = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_workflow.py"
     return json.loads(subprocess.run([sys.executable, str(script), "plan"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
 
 
@@ -241,7 +241,7 @@ def test_catchup_detects_stopped_and_missed_runs():
 def _catch(d):
     import json, subprocess, sys
     from pathlib import Path
-    script = Path(__file__).resolve().parent.parent / "scripts" / "jobhunt_workflow.py"
+    script = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_workflow.py"
     return json.loads(subprocess.run([sys.executable, str(script), "catchup"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)
 
 

@@ -8,7 +8,7 @@ import jobhunt.gates as g
 from jobhunt.pace import PaceInput, pace
 from jobhunt.workflow import RouteInput, routes
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = (Path(__file__).resolve().parents[1] / "plugin")
 NOW = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
 
 

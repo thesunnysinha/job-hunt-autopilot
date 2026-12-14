@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-DASH = Path(__file__).resolve().parent.parent / "skills" / "setup-dashboard" / "references" / "dashboard.html"
+DASH = (Path(__file__).resolve().parents[1] / "plugin") / "skills" / "setup-dashboard" / "references" / "dashboard.html"
 HTML = DASH.read_text()
 SECTIONS = ["overview", "attention", "schedule", "queue", "inbox", "memory", "applications", "documents", "platforms", "answers", "profile"]
 
@@ -70,15 +70,15 @@ def test_hooks_and_new_skills_exist():
 
 
 def test_sync_accounts_and_palette_wired():
-    html = (Path(__file__).resolve().parent.parent / "skills/setup-dashboard/references/dashboard.html").read_text()
+    html = ((Path(__file__).resolve().parents[1] / "plugin") / "skills/setup-dashboard/references/dashboard.html").read_text()
     for needle in ("syncView", "accountsView", 'listen(db,"accounts"', "syncTodo", 'id="cmd"', "toggleTheme"):
         assert needle in html, needle
-    assert (Path(__file__).resolve().parent.parent / "skills/sync-platforms/SKILL.md").is_file()
-    assert (Path(__file__).resolve().parent.parent / "agents/account-creator.md").is_file()
+    assert ((Path(__file__).resolve().parents[1] / "plugin") / "skills/sync-platforms/SKILL.md").is_file()
+    assert ((Path(__file__).resolve().parents[1] / "plugin") / "agents/account-creator.md").is_file()
 
 
 def test_setup_ends_with_schedule():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     assert "setup-schedule" in (root / "skills/setup-job-profile/SKILL.md").read_text()
     assert "setup-schedule" in (root / "skills/start-job-hunt/SKILL.md").read_text()
     body = (root / "skills/setup-schedule/SKILL.md").read_text().lower().replace("endsat", "endsAt")
@@ -87,7 +87,7 @@ def test_setup_ends_with_schedule():
 
 
 def test_gmail_handler_is_single_mail_owner():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     agent = (root / "agents/gmail-handler.md").read_text()
     for needle in ("`reply` gate", "lint", "Only the user sets `approved`", "Never forward"):
         assert needle in agent, needle
@@ -96,7 +96,7 @@ def test_gmail_handler_is_single_mail_owner():
 
 
 def test_blocked_reply_and_screenshot_wired():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     html = (root / "skills/setup-dashboard/references/dashboard.html").read_text()
     for needle in ("replyBox", "shotImg", "lightbox", "userAction", "Open the page where it is blocked", 'collection("shots")'):
         assert needle in html, needle
@@ -104,7 +104,7 @@ def test_blocked_reply_and_screenshot_wired():
 
 
 def test_parallel_lane_rules_documented():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     agent = (root / "agents/platform-runner.md").read_text()
     for needle in ("own tab", "tabId", "claims/", "no `ifVersion`", "Do not write `runs`", "never type a password"):
         assert needle in agent, needle
@@ -113,7 +113,7 @@ def test_parallel_lane_rules_documented():
 
 
 def test_explore_settings_wired():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     html = (root / "skills/setup-dashboard/references/dashboard.html").read_text()
     for k in ("keepExploring", "exploreGoogleJobs", "runBudgetMinutes", "explorePercent"):
         assert k in html, k
@@ -123,7 +123,7 @@ def test_explore_settings_wired():
 
 
 def test_mail_opportunity_team_flow():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     chk = (root / "skills/check-inbox/SKILL.md").read_text()
     for n in ("opportunity", "leads/{id}", "attachResume", "Never write `queue`", "Never share a file or change its Drive permissions"):
         assert n in chk, n
@@ -135,7 +135,7 @@ def test_mail_opportunity_team_flow():
 
 
 def test_platform_syncer_runs_every_run():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     agent = (root / "agents/platform-syncer.md").read_text()
     for n in ("every run", "own browser tab", "sync` gate", "not_checked", "autoFixProfiles"):
         assert n in agent, n
@@ -145,7 +145,7 @@ def test_platform_syncer_runs_every_run():
 
 
 def test_schedule_prompt_single_source_and_refresh():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     prompt = (root / "skills/setup-schedule/references/scheduled-prompt.md").read_text()
     for n in ("platform-syncer", "gmail-handler", "mail leads", "parallelPlatforms", "keepExploring", "endsAt", "Never type passwords"):
         assert n in prompt, n
@@ -156,7 +156,7 @@ def test_schedule_prompt_single_source_and_refresh():
 
 
 def test_run_records_parallel_mode():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     pipe = (root / "skills/run-pipeline/SKILL.md").read_text()
     for n in ("fallbackReason", "`mode`", "Never fall back silently"):
         assert n in pipe, n
@@ -164,7 +164,7 @@ def test_run_records_parallel_mode():
 
 
 def test_crawler_wired():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     agent = (root / "agents/job-crawler.md").read_text()
     for n in ("jobhunt_crawl.py plan", "jobhunt_crawl.py dedupe", "Never click Apply", "link-validator", "WebSearch"):
         assert n in agent, n
@@ -177,7 +177,7 @@ def test_crawler_wired():
 
 
 def test_company_site_hunt_wired():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     pipe = (root / "skills/run-pipeline/SKILL.md").read_text()
     for n in ("## Company-site hunt (every run)", "company_site_hunt", "companySiteHunt", "`Company site` lane", "account-creator", "sheet-tracker", "companySites:"):
         assert n in pipe, n
@@ -195,7 +195,7 @@ def test_company_site_hunt_wired():
 
 
 def test_five_extras_wired():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     read = lambda p: (root / p).read_text()
     html = read("skills/setup-dashboard/references/dashboard.html")
     for n in ('["answerRecruiterQuestions"', '["useChromeWhenSignedOut"', '["catchUpMissedRuns"', '["noticeOptionRule"',
@@ -306,7 +306,7 @@ def test_referrals_section_wired():
 
 
 def test_run_checker_wired():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     agent = (root / "agents/run-checker.md").read_text()
     for n in ("jobhunt_runcheck.py check", "get_permissions" if False else "get_file_permissions", "needs_attention", "Never change sharing"):
         assert n in agent, n
@@ -317,7 +317,7 @@ def test_run_checker_wired():
         assert n in html, n
 
 def test_blocker_rules_wired():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     sk = (root / "skills/report-blocker/SKILL.md").read_text()
     for n in ("nextStep", "never \"Role not recorded\"", "Company site, quick apply only", "transition"):
         assert n in sk, n
@@ -325,7 +325,7 @@ def test_blocker_rules_wired():
 
 
 def test_upload_approval_wired():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     html = (root / "skills/setup-dashboard/references/dashboard.html").read_text()
     for n in ("function uploadTodo", "Allow uploads of this resume", "Resume uploads paused", "uploadApproval:{version:v.version"):
         assert n in html, n
@@ -336,7 +336,7 @@ def test_upload_approval_wired():
 
 
 def test_interview_prep_wired():
-    root = Path(__file__).resolve().parent.parent
+    root = (Path(__file__).resolve().parents[1] / "plugin")
     for n in ('listen(db,"preps","preps")', "function prepDrawer", '"Prep pack"', "S.preps=[{"):
         assert n in HTML, n
     assert "jobhunt_prep.py plan" in (root / "skills/run-pipeline/SKILL.md").read_text()
@@ -344,7 +344,7 @@ def test_interview_prep_wired():
 
 
 def test_inbox_drafts_first_and_count_badges_on_every_section():
-    html = (Path(__file__).resolve().parent.parent / "skills/setup-dashboard/references/dashboard.html").read_text()
+    html = ((Path(__file__).resolve().parents[1] / "plugin") / "skills/setup-dashboard/references/dashboard.html").read_text()
     assert 'mailRank=m=>m.draftStatus==="proposed"?0:m.draftStatus==="approved"?1' in html
     assert "sort((a,b)=>mailRank(a)-mailRank(b)" in html
     assert "function navCounts(at)" in html

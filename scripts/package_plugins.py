@@ -1,34 +1,67 @@
 #!/usr/bin/env python3
-"""Build the Claude and Codex release archives from the current Git commit."""
+"""Build the Claude and Codex release archives from the current Git commit.
+
+Each archive holds the plugin folder's files at its top, the repo's LICENSE, README and notices, and a
+marketplace file that points at the archive itself, so an extracted archive installs as a local marketplace.
+"""
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import subprocess
+import zipfile
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[1]
+PLUGIN = "plugin"
+# From the repo root, not the plugin folder.
+REPO_FILES = ("LICENSE", "README.md", "THIRD_PARTY_NOTICES.md")
+# Paths inside the plugin folder.
 COMMON = (
-    "LICENSE", "README.md", "THIRD_PARTY_NOTICES.md", "agents", "assets", "docs", "requirements-runtime.txt",
+    "CHANGELOG.md", "agents", "assets", "docs", "requirements-runtime.txt",
     "scripts/guardlib.py", "scripts/jobhunt", "scripts/jobhunt_crawl.py", "scripts/jobhunt_runcheck.py", "scripts/jobhunt_feeds.py", "scripts/jobhunt_followups.py", "scripts/jobhunt_formscan.py", "scripts/jobhunt_gates.py", "scripts/jobhunt_insights.py", "scripts/jobhunt_answers.py", "scripts/jobhunt_live.py", "scripts/jobhunt_match.py", "scripts/jobhunt_posting.py", "scripts/jobhunt_prep.py", "scripts/jobhunt_recipes.py", "scripts/jobhunt_referrals.py",
     "scripts/jobhunt_workflow.py", "scripts/shotprep.py", "skills",
 )
 HOSTS = {
     "claude": (
-        ".claude-plugin", ".mcp.json", "hooks", "scripts/ensure-deps.sh",
+        ".claude-plugin/plugin.json", ".mcp.json", "hooks", "scripts/ensure-deps.sh",
         "scripts/guard.py", "scripts/jobhunt_migrate.py", "scripts/jobhunt_userconfig.py", "workflows",
     ),
     "codex": (
-        ".agents/plugins/marketplace.json", ".codex-plugin", ".codex/agents", "codex-hooks", "codex-site",
+        ".codex-plugin", ".codex/agents", "codex-hooks", "codex-site",
         "codex-skills", "scripts/codex_gate.py", "scripts/codex_guard.py",
         "scripts/jobhunt_site.py",
     ),
 }
+# The repo's marketplace file for each host, written into the archive with the plugin at "./".
+MARKETPLACE = {"claude": ".claude-plugin/marketplace.json", "codex": ".agents/plugins/marketplace.json"}
 
 
 def git(*args: str) -> bytes:
-    return subprocess.check_output(["git", *args], cwd=ROOT)
+    return subprocess.check_output(["git", *args], cwd=REPO)
+
+
+def local_marketplace(host: str) -> bytes:
+    data = json.loads(git("show", f"HEAD:{MARKETPLACE[host]}"))
+    for plugin in data["plugins"]:
+        if host == "claude":
+            plugin["source"] = "./"
+        else:
+            plugin["source"]["path"] = "./"
+    return (json.dumps(data, indent=2) + "\n").encode()
+
+
+def archive(host: str, paths: tuple[str, ...]) -> bytes:
+    prefix = f"job-hunt-autopilot-{host}/"
+    payload = git("archive", "--format=zip", f"--prefix={prefix}", f"HEAD:{PLUGIN}", "--", *COMMON, *paths)
+    buf = io.BytesIO(payload)
+    with zipfile.ZipFile(buf, "a", zipfile.ZIP_DEFLATED) as z:
+        for name in REPO_FILES:
+            z.writestr(prefix + name, git("show", f"HEAD:{name}"))
+        z.writestr(prefix + MARKETPLACE[host], local_marketplace(host))
+    return buf.getvalue()
 
 
 def main() -> None:
@@ -37,7 +70,7 @@ def main() -> None:
     parser.add_argument("--tag", help="Check that this release tag matches both plugin versions.")
     args = parser.parse_args()
     versions = {
-        host: json.loads(git("show", f"HEAD:.{host}-plugin/plugin.json"))["version"]
+        host: json.loads(git("show", f"HEAD:{PLUGIN}/.{host}-plugin/plugin.json"))["version"]
         for host in HOSTS
     }
     if len(set(versions.values())) != 1:
@@ -46,13 +79,7 @@ def main() -> None:
     if args.tag and args.tag != expected_tag:
         parser.error(f"Tag {args.tag} does not match plugin version {expected_tag}")
 
-    archives = {
-        f"job-hunt-autopilot-{host}.zip": git(
-            "archive", "--format=zip", f"--prefix=job-hunt-autopilot-{host}/",
-            "HEAD", "--", *COMMON, *paths,
-        )
-        for host, paths in HOSTS.items()
-    }
+    archives = {f"job-hunt-autopilot-{host}.zip": archive(host, paths) for host, paths in HOSTS.items()}
     args.output.mkdir(parents=True, exist_ok=True)
     for name, payload in archives.items():
         output = args.output / name

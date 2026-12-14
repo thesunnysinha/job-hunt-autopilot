@@ -5,11 +5,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = (Path(__file__).resolve().parents[1] / "plugin")
 sys.path.insert(0, str(ROOT / "scripts"))
 import jobhunt_recipes as R  # noqa: E402
 
-FORMS = ROOT / "tests" / "fixtures" / "forms"
+FORMS = ROOT.parent / "tests" / "fixtures" / "forms"
 FIX = json.loads((FORMS / "profile.json").read_text())
 WORKDAY = (FORMS / "workday-application-questions.html").read_text()
 URL = "https://acme.wd3.myworkdayjobs.com/en-US/careers/job/Bengaluru/AI-Engineer_R123/apply"

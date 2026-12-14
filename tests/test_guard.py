@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = (Path(__file__).resolve().parents[1] / "plugin")
 sys.path.insert(0, str(ROOT / "scripts"))
 import guardlib  # noqa: E402
 

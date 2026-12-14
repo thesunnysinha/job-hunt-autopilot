@@ -5,7 +5,7 @@ from pathlib import Path
 
 import jobhunt_insights as ins
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "jobhunt_insights.py"
+SCRIPT = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_insights.py"
 NOW = "2026-12-13T10:00:00Z"
 
 

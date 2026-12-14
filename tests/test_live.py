@@ -5,7 +5,7 @@ from pathlib import Path
 
 import jobhunt_live as live
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = (Path(__file__).resolve().parents[1] / "plugin")
 
 
 def test_plan_picks_the_right_check_per_ats():

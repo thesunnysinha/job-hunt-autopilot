@@ -3,6 +3,6 @@
   "interface": { "displayName": "Job Hunt Autopilot" },
   "plugins": [{
     "name": "job-hunt-autopilot",
-    "source": { "source": "local", "path": "./" }
+    "source": { "source": "local", "path": "./plugin" }
   }]
 }

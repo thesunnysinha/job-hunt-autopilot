@@ -5,7 +5,7 @@ from pathlib import Path
 
 import jobhunt_feeds as feeds
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = (Path(__file__).resolve().parents[1] / "plugin")
 NOW = "2026-12-13T00:00:00Z"
 
 

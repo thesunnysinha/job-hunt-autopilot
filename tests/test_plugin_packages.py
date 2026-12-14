@@ -1,3 +1,4 @@
+import json
 import stat
 import subprocess
 import sys
@@ -5,13 +6,14 @@ from pathlib import Path
 from zipfile import ZipFile
 
 
-ROOT = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[1]
+ROOT = REPO / "plugin"
 
 
 def build(output, *args):
     return subprocess.run(
-        [sys.executable, str(ROOT / "scripts/package_plugins.py"), str(output), *args],
-        cwd=ROOT, capture_output=True, text=True,
+        [sys.executable, str(REPO / "scripts/package_plugins.py"), str(output), *args],
+        cwd=REPO, capture_output=True, text=True,
     )
 
 
@@ -44,6 +46,11 @@ def test_packages_include_their_install_and_runtime_files(tmp_path):
             other = "codex" if host == "claude" else "claude"
             assert f".{other}-plugin/plugin.json" not in names
             assert ".github/workflows/validate.yml" not in names
+            assert {"LICENSE", "README.md", "CHANGELOG.md"} <= names
+            assert not any(n.startswith(("plugin/", "tests/")) for n in names)
+            market = ".claude-plugin/marketplace.json" if host == "claude" else ".agents/plugins/marketplace.json"
+            entry = json.loads(archive.read(f"{root}/{market}"))["plugins"][0]["source"]
+            assert entry in ("./", {"source": "local", "path": "./"})
             if host == "claude":
                 mode = archive.getinfo(f"{root}/scripts/ensure-deps.sh").external_attr >> 16
                 assert mode & stat.S_IXUSR

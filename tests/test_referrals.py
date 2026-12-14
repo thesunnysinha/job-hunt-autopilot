@@ -9,7 +9,7 @@ from pydantic import ValidationError
 import jobhunt_referrals as R
 from jobhunt.gates.referral import ReferralInput, ReferralSendInput, referral_gate, referral_send_gate
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "jobhunt_referrals.py"
+SCRIPT = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_referrals.py"
 NOW = "2026-12-13T10:00:00Z"
 AT = "@"  # built here so the repo check does not read test addresses as real ones
 JOB = {"id": "acme-ml", "company": "Acme", "role": "ML Engineer", "url": "https://acme.example.com/jobs/1"}

@@ -9,7 +9,7 @@ import pytest
 from jobhunt.gates.safety import SafetyInput, safety_gate
 from jobhunt.workflow import RecoverInput, recover
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = (Path(__file__).resolve().parents[1] / "plugin")
 sys.path.insert(0, str(ROOT / "scripts"))
 import guardlib  # noqa: E402
 

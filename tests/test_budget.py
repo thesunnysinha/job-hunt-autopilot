@@ -5,7 +5,7 @@ from pathlib import Path
 
 from jobhunt.workflow import BudgetInput, budget
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "jobhunt_workflow.py"
+SCRIPT = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_workflow.py"
 RUN = "2026-12-13T10:00:00Z"
 
 

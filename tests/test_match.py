@@ -5,7 +5,7 @@ from pathlib import Path
 
 import jobhunt_match as m
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "jobhunt_match.py"
+SCRIPT = (Path(__file__).resolve().parents[1] / "plugin") / "scripts" / "jobhunt_match.py"
 
 PROFILE = {
     "roles": ["AI Engineer", "Machine Learning Engineer"],
