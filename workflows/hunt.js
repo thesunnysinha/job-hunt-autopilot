@@ -1,6 +1,6 @@
 export const meta = {
   name: 'hunt',
-  description: 'Run one job hunt pass as a background workflow: shared pre-work, discovery, one lane per platform in waves, then record and report. Same stages, gates and rules as the run-pipeline skill.',
+  description: 'Run one job hunt pass as a background workflow: shared pre-work, discovery, one lane per platform in waves, record and report, then the run check. Same stages, gates and rules as the run-pipeline skill.',
 }
 
 // Each step is one subagent. A step starts the plugin's own agent of that name when it can, so the
@@ -58,13 +58,15 @@ const checkSchema = {
 
 // Last step of every run, even one that stopped early: the run-checker checks the run on its own and
 // writes `check` on the runs doc. The final text always leads with its result (run-pipeline, "Last step").
-async function checkRun(runId, how) {
+// `broken` says the workflow itself did not finish the run (no report), which the check script cannot see
+// from the runs doc, so the check is told and its result is never shown as a pass.
+async function checkRun(runId, how, broken) {
   phase('Check')
-  const which = runId
-    ? `Check only the run with id ${runId}.`
-    : 'The pre-work stopped before naming the run. Check only the newest runs doc whose runner is "workflow" and whose status is "running". If there is none, write nothing and return status "fail" with one finding saying the run left no record.'
+  const extra = broken
+    ? ` This run did not finish: ${how}. When you write and return the result, add a finding {id: "run_complete", severity: "fail", message: "${how}", for: "claude", fix: "Relaunch the workflow to finish the run."} and set status to fail.`
+    : ''
   return agent(
-    asAgent('run-checker', `Check this run as the check-run skill says and return {status, findings, user_actions}. ${which} How the run ended: ${how}.`, { runId: runId || null, trigger }),
+    asAgent('run-checker', `Check this run as the check-run skill says and return {status, findings, user_actions}. Check only the run with id ${runId}.${extra}`, { runId, trigger }),
     { schema: checkSchema, label: 'run check', stallMs: 900000 },
   )
 }
@@ -81,8 +83,14 @@ function checkText(check) {
   return lines.join('\n')
 }
 
-async function finish(runId, how, text) {
-  const check = await checkRun(runId, how)
+async function finish(runId, how, text, broken) {
+  // Without a run id there is no way to tell this launch's runs doc from another run's, so nothing is
+  // checked or written; the next run marks a doc left running as aborted.
+  if (!runId) return `Run check: fail.\n- fail: The run has no run id, so it could not be checked. Fix: Relaunch the workflow.\n\n${text}`
+  let check = await checkRun(runId, how, broken)
+  if (check && broken && check.status !== 'fail') {
+    check = { ...check, status: 'fail', findings: [{ id: 'run_complete', severity: 'fail', message: how, for: 'claude', fix: 'Relaunch the workflow to finish the run.' }, ...(check.findings || [])] }
+  }
   return `${checkText(check)}\n\n${text}`
 }
 
@@ -91,16 +99,18 @@ const plan = await agent([
   RULES,
   'You are the orchestrator for the pre-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do, in its order: the Setup section; steps 1 to 4 of "Every run, in this order" (upgrade, schedule check, stale runs, memory, the runs doc, platform-syncer and gmail-handler, mail leads, blocker replies); and steps 1 to 3 of "Parallel lanes" (plan the lanes and group the queue).',
   `Write the runs doc with trigger "${trigger}" and runner "workflow".`,
-  'Do not start any platform-runner, job-crawler or explorer: this workflow starts them. Do not apply to anything.',
+  'Do not start any platform-runner, job-crawler, explorer or run-checker: this workflow starts them. Do not apply to anything.',
+  'If you stop the run after writing its runs doc, first set that doc to status "skipped" with finishedAt and a note giving the reason, so the run check reads it as a run that was skipped on purpose.',
   'Return JSON: stop (true when the run must not go on, for example the schedule period ended), stopReason, runId (the runs doc id), lanes (one per planned lane: platform and the full lane input the skill describes, including its queue items), waves (lane platform names per wave, from the plan), discover (true when the plan\'s explore list is not empty), explore (the plan\'s explore list), knownUrls (links from applications, queue, leads and the tracker, so discovery skips them) and notes (anything the report must say, such as platforms skipped as signed out).',
 ].join('\n\n'), { schema: planSchema, label: 'pre-work', stallMs: 1800000 })
 
-if (!plan) return finish(null, 'the pre-work stopped before planning', 'The hunt stopped before planning. Relaunch the workflow to try again.')
+if (!plan) return finish(null, 'the pre-work stopped', 'The hunt stopped before planning. Relaunch the workflow to try again.', true)
 if (plan.stop) {
   const why = `The hunt did not run: ${plan.stopReason || 'the pre-work said to stop'}.`
   // A stop before the runs doc was written (for example the run period ended) leaves nothing to check.
-  return plan.runId ? finish(plan.runId, 'the pre-work said not to run', why) : `${why} No run was recorded, so there was nothing to check.`
+  return plan.runId ? finish(plan.runId, 'the pre-work said not to run', why, false) : `${why} No run was recorded, so there was nothing to check.`
 }
+if (!plan.runId) return finish(null, 'the pre-work returned no run id', 'The hunt stopped: the pre-work returned no run id, so no lane was started. Relaunch the workflow to try again.', true)
 
 let discovered = { companySite: [], byPlatform: {}, review: 0, searched: 0, found: 0 }
 if (plan.discover) {
@@ -165,5 +175,5 @@ const report = await agent([
 ].join('\n\n'), { label: 'record and report', stallMs: 1800000 })
 
 return report
-  ? finish(plan.runId, 'recorded and reported', report)
-  : finish(plan.runId, 'the lanes finished but recording stopped', 'The lanes finished but recording stopped. Relaunch the workflow to finish recording; finished lanes are not run again.')
+  ? finish(plan.runId, 'recorded and reported', report, false)
+  : finish(plan.runId, 'the lanes finished but recording stopped', 'The lanes finished but recording stopped. Relaunch the workflow to finish recording; finished lanes are not run again.', true)

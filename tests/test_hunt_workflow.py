@@ -78,19 +78,24 @@ def test_script_parses_and_runs_with_fake_agents(tmp_path):
 
 
 @needs_node
-def test_run_check_runs_when_recording_stops(tmp_path):
-    res = run_harness(tmp_path, FULL_PLAN, record_js="null", check_js="null")
+def test_run_check_fails_when_recording_stops(tmp_path):
+    res = run_harness(tmp_path, FULL_PLAN, record_js="null", check_js="{ status: 'pass', findings: [] }")
     assert res["calls"][-2:] == ["record and report", "run check"]
+    assert "This run did not finish: the lanes finished but recording stopped." in res["prompts"]["run check"]
+    assert res["out"].startswith("Run check: fail.\n- fail: the lanes finished but recording stopped Fix: Relaunch the workflow to finish the run.")
+    assert res["out"].endswith("finished lanes are not run again.")
+    res = run_harness(tmp_path, FULL_PLAN, record_js="null", check_js="null")
     assert res["out"].startswith("Run check: it did not finish")
-    assert "recording stopped" in res["out"]
 
 
 @needs_node
-def test_run_check_runs_when_prework_fails(tmp_path):
+def test_no_run_id_checks_nothing(tmp_path):
     res = run_harness(tmp_path, "null")
-    assert res["calls"] == ["pre-work", "run check"]
-    assert "newest runs doc" in res["prompts"]["run check"]
-    assert res["out"].startswith("Run check: warn.") and "stopped before planning" in res["out"]
+    assert res["calls"] == ["pre-work"]
+    assert res["out"].startswith("Run check: fail.\n- fail: The run has no run id") and "stopped before planning" in res["out"]
+    res = run_harness(tmp_path, "{ stop: false, runId: '', waves: [['LinkedIn']], lanes: [{ platform: 'LinkedIn', input: {} }], discover: false }")
+    assert res["calls"] == ["pre-work"]
+    assert "no lane was started" in res["out"]
 
 
 @needs_node
@@ -100,4 +105,6 @@ def test_stop_checks_only_a_recorded_run(tmp_path):
     assert res["out"] == "The hunt did not run: the run period ended. No run was recorded, so there was nothing to check."
     res = run_harness(tmp_path, "{ stop: true, stopReason: 'paused', runId: 'r9', waves: [], lanes: [], discover: false }", check_js="{ status: 'pass', findings: [] }")
     assert res["calls"] == ["pre-work", "run check"]
+    assert "did not finish" not in res["prompts"]["run check"]
     assert res["out"] == "Run check: pass.\n\nThe hunt did not run: paused."
+    assert 'status "skipped"' in res["prompts"]["pre-work"] and "run-checker: this workflow starts them" in res["prompts"]["pre-work"]
