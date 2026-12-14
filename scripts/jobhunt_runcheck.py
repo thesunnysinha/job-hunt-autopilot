@@ -9,7 +9,7 @@ Snapshot: {now, run, platforms[], inbox[], applications[], profile, schedule, cr
 final: true only when the check is the run's own last step (a run still marked running then fails).
 unfinished: a reason the runner knows the run did not finish (for example no report), which fails run_complete.
 close: in the result when a run still marked running is checked with final or unfinished: set the run's status,
-stopReason and savedNothing from it, and leave finishedAt unset so the next run's recovery rebuilds its totals.
+stopReason and savedNothing from it (on a recheck of an aborted run it holds savedNothing alone), and leave finishedAt unset so the next run's recovery rebuilds its totals.
 stopped: the reason a runner stopped the run on purpose; the run is then checked as skipped, whatever its status.
 """
 from __future__ import annotations
@@ -77,6 +77,7 @@ def check(s: dict) -> dict:
             out.append(_f("run_complete", "fail", "Run is still marked running after 3 hours. It stalled or died before writing its end.", fix="Mark it failed and rerun."))
     elif status == "aborted":
         out.append(_f("run_complete", "fail", _stopped_msg(saved, ""), fix="Run it again with Run now." if not saved else "Run it again with Run now; what it saved is kept."))
+        close = {"savedNothing": not saved}  # a recheck refreshes it, so the panel follows what the run saved
     elif status not in DONE:
         out.append(_f("run_complete", "fail", f"Run has status {status!r}, not done, needs_attention, failed or skipped."))
     elif not finished:
@@ -244,8 +245,16 @@ def _saved(s, run):
     if any(a.get("runId") == run.get("id") and a.get("status") in ("applied", "blocked", "to_submit")
            for a in s.get("applications") or [] if isinstance(a, dict)):
         return True
-    return any(isinstance(run.get(k), (int, float)) and not isinstance(run.get(k), bool) and run.get(k) > 0
-               for k in ("applied", "blocked", "toSubmit"))
+    return any(_num(run.get(k)) > 0 for k in ("applied", "blocked", "toSubmit"))
+
+
+def _num(v):
+    if isinstance(v, bool):
+        return 0
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return 0
 
 
 def _stopped_msg(saved, why):

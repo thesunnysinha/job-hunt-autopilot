@@ -97,7 +97,10 @@ async function finish(runId, slug, how, text, broken, deliberate = '') {
   if (!check && broken) return `Run check: fail.\n- fail: The run did not finish: ${how}, and the check did not finish either. Fix: Relaunch the workflow, or ask to check run ${runId}.\n\n${text}`
   if (check && broken) {
     const has = (check.findings || []).some(f => f && f.id === 'run_complete' && f.severity === 'fail')
-    const findings = has ? check.findings : [{ id: 'run_complete', severity: 'fail', message: `The run did not finish: ${how}.`, for: 'claude', fix: 'Relaunch the workflow to finish the run.' }, ...(check.findings || [])]
+    // The check's own fix speaks of Run now; for a workflow run, relaunching it is the fix the text gives.
+    const findings = has
+      ? check.findings.map(f => f && f.id === 'run_complete' && f.severity === 'fail' ? { ...f, fix: 'Relaunch the workflow to finish the run.' } : f)
+      : [{ id: 'run_complete', severity: 'fail', message: `The run did not finish: ${how}.`, for: 'claude', fix: 'Relaunch the workflow to finish the run.' }, ...(check.findings || [])]
     check = { ...check, status: 'fail', findings }
   }
   return `${checkText(check)}\n\n${text}`
@@ -182,6 +185,7 @@ phase('Record')
 const report = await agent([
   RULES,
   'You are the orchestrator for the post-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do step 6 and 6b of "Parallel lanes" and steps 7 and 8 of "Every run" with the lane results below: drive-organizer once, sheet-tracker once, sign-up codes through gmail-handler, the runs doc (mode from the lanes\' real start and finish times, runner "workflow", companySites from the discovery counts), and lessons through the memory gate. A lane whose result is null stopped or failed: record it as failed with "lane stopped" and do not rerun it.',
+  'First set that runs doc back to status "running" and clear its stopReason and savedNothing: a relaunch after recording stopped finds it closed as aborted, and the hourly catch-up must see it as live while you record.',
   `runId: ${plan.runId}`,
   `Lane results (JSON): ${JSON.stringify(results)}`,
   `Discovery counts (JSON): ${JSON.stringify({ searched: discovered.searched || 0, found: discovered.found || 0, review: discovered.review || 0 })}`,

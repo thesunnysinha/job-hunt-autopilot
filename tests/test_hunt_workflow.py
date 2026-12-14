@@ -89,7 +89,8 @@ def test_run_check_fails_when_recording_stops(tmp_path):
     assert res["out"].count("did not finish") == 1
     dup = "{ status: 'warn', findings: [{ id: 'run_complete', severity: 'fail', message: 'Still running.' }] }"
     res = run_harness(tmp_path, FULL_PLAN, record_js="null", check_js=dup)
-    assert res["out"].startswith("Run check: fail.\n- fail: Still running.\n\n")
+    assert res["out"].startswith("Run check: fail.\n- fail: Still running. Fix: Relaunch the workflow to finish the run.\n\n")
+    assert 'back to status "running"' in res["prompts"]["record and report"]
     assert res["out"].endswith("finished lanes are not run again.")
     res = run_harness(tmp_path, FULL_PLAN, record_js="null", check_js="null")
     assert res["out"].startswith("Run check: fail.\n- fail: The run did not finish: the lanes finished but recording stopped, and the check did not finish either.")

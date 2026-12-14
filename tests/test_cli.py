@@ -356,7 +356,9 @@ def test_runcheck_aborted_run_that_saved_nothing_says_so():
     s["applications"] = []
     s["run"].pop("skipped")
     out = _check(json.dumps(s))[1]
-    assert "close" not in out and "saved nothing" in [x for x in out["findings"] if x["id"] == "run_complete"][0]["message"]
+    assert out["close"] == {"savedNothing": True} and "saved nothing" in [x for x in out["findings"] if x["id"] == "run_complete"][0]["message"]
+    s["run"]["toSubmit"] = "2"
+    assert _check(json.dumps(s))[1]["close"] == {"savedNothing": False}
 
 
 def test_runcheck_unfinished_fails_a_done_run_once():
