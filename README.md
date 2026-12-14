@@ -138,19 +138,11 @@ The 18 agents behind them are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE
 - You signed in to each job site in the browser the run uses.
 - Resume uploads: keep your resume uploaded on each site, or connect Claude in Chrome so uploads can come from your
   computer. Uploads without asking happen only for the resume version you allowed on the panel.
-- Python 3.10+.
-  - Claude Desktop runs the safety guard and the gates with the command `python3`. If that command is missing, the guard
-    does not run at all and cannot stop a blocked action for you. Check with `python3 --version` in a terminal; on
-    Windows, make sure that command works (the Microsoft Store Python provides it).
-  - Codex Desktop runs them with the command `python`. Its guard also needs curl and your private Site to check an
-    approved Gmail reply. Codex installs nothing by itself: install pydantic into the Python that Codex Desktop finds as
-    `python`, because without it every gated step stops.
-- pydantic, on Claude Desktop: it installs itself at session start into the plugin's data folder. The install is silent,
-  and it is skipped when pydantic is already there, when the data folder is not set, or when pip or the network is
-  missing. Without pydantic the gates fall back to a manual checklist. To install it by hand, find the folder under
-  `~/.claude/plugins/data/` whose name contains `job-hunt-autopilot`, then run, in a macOS or Linux terminal or Git
-  Bash: `python3 -m pip install --target <that folder>/site "pydantic>=2.6"`. On Debian or Ubuntu, install the
-  `python3-pip` package first.
+- Python 3.10+ and pydantic 2.6 or newer.
+  - Claude runs the safety guard and the gates with the command `python3`, and Codex with `python`. If that command is
+    missing where the plugin runs, the guard does not run at all and cannot stop a blocked action for you.
+  - Claude tries to install pydantic into the plugin's data folder at session start, without telling you if it fails.
+    When pydantic cannot be found, the Claude gates fall back to a manual checklist and the Codex gates stop.
 - Optional: Node.js, so the bundled Playwright and Chrome DevTools MCP servers can start. They use their own browser
   profile, so sign in there once.
 

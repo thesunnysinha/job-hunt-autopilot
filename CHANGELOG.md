@@ -5,7 +5,7 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 ## [Unreleased]
 
 ### Changed
-- README Needs now says which Python command runs the guard and gates on Claude Desktop (`python3`) and on Codex (`python`), that the Claude guard does not run without it, what Codex also needs (curl, the private Site, pydantic installed by you), when the automatic pydantic install is skipped, and how to install pydantic by hand into the plugin's data folder.
+- README Needs now names pydantic 2.6 or newer, the Python command each app runs the guard and gates with (`python3` for Claude, `python` for Codex), that the guard does not run without it, and what the gates do when pydantic is missing.
 
 ### Fixed
 - `docs/CODEX.md` now says 30 shared skills and 18 project agents. `scripts/validate.py` now fails when the skill or agent counts in `docs/CODEX.md` or the README are missing or stop matching the folders, when `.codex/agents` is missing or its agents differ by name from `agents/`, or when `codex-skills/` lacks a shared skill or holds one that is neither shared nor a Codex helper.
