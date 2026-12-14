@@ -402,6 +402,7 @@ t(cronFor(2,"CRON_TZ=X 7 9 * * *",[9,9]).error.includes("empty"),true);
 t(c(2,"CRON_TZ=X 7 9 * * *","9 to 5"),"ERR");t(cronFor(2,"CRON_TZ=X 7 9 * * *","9 to 5").error.includes("could not be read"),true);
 t(cronFor(2,"CRON_TZ=X 7 9 * * *","21:00-02:00").error.includes("midnight"),true);t(c(2,"CRON_TZ=X 7 9 * * *","9:30 AM to 9 PM"),"CRON_TZ=X 7 10-21/2 * * *");
 t(c(2,"CRON_TZ=X 7 9 * * *",[]),"CRON_TZ=X 7 */2 * * *");
+t(c(2,"CRON_TZ=X 7 9 * * *","6 PM to 12 AM"),"CRON_TZ=X 7 18-23/2 * * *");
 t(c(2,"CRON_TZ=X 7 9 * * *","Daytime only (09:00 to 21:00 in the user's timezone)"),"CRON_TZ=X 7 9-21/2 * * *");
 t(c(2,"CRON_TZ=X 7 9 * * *","daytime only (08:00 to 20:00)"),"CRON_TZ=X 7 8-20/2 * * *");t(c(2,"CRON_TZ=X 7 9 * * *",{}),"CRON_TZ=X 7 */2 * * *");
 t(c(2,"CRON_TZ=X 7 9 * * *",["9 AM","9 PM"]),"CRON_TZ=X 7 9-21/2 * * *");t(c(2,"CRON_TZ=X 7 9 * * *","00:00-24:00"),"CRON_TZ=X 7 */2 * * *");
