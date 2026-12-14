@@ -43,24 +43,35 @@ for agent in sorted((root / "agents").glob("*.md")) if (root / "agents").is_dir(
     if not m or m.group(1).strip() != agent.stem:
         errors.append(f"agents/{agent.name}: frontmatter name must match file name")
 
-# The skill and agent counts named in the docs stay in step with the folders.
+# The skill and agent counts named in the docs stay in step with the folders, and the Codex
+# package carries every shared skill and agent.
 try:
-    n_skills = sum(1 for d in (root / "skills").iterdir() if (d / "SKILL.md").is_file())
-    n_agents = len(list((root / "agents").glob("*.md")))
-    codex_doc = (root / "docs" / "CODEX.md").read_text()
-    for said in re.findall(r"all (\d+) shared skills", codex_doc):
-        if int(said) != n_skills:
-            errors.append(f"docs/CODEX.md: says {said} shared skills, skills/ has {n_skills}")
-    for said in re.findall(r"all (\d+) corresponding project agents", codex_doc):
-        if int(said) != n_agents:
-            errors.append(f"docs/CODEX.md: says {said} project agents, agents/ has {n_agents}")
-    for said in re.findall(r"The (\d+) agents behind them", (root / "README.md").read_text()):
-        if int(said) != n_agents:
-            errors.append(f"README.md: says {said} agents, agents/ has {n_agents}")
+    skill_names = {d.name for d in (root / "skills").iterdir() if (d / "SKILL.md").is_file()}
+    agent_names = {p.stem for p in (root / "agents").glob("*.md")}
+    count_claims = [
+        ("docs/CODEX.md", r"all\s+(\d+)\s+shared\s+skills", len(skill_names), "shared skills"),
+        ("docs/CODEX.md", r"all\s+(\d+)\s+corresponding\s+project\s+agents", len(agent_names), "project agents"),
+        ("README.md", r"The\s+(\d+)\s+agents\s+behind\s+them", len(agent_names), "agents"),
+    ]
+    for doc, pattern, actual, what in count_claims:
+        said = re.findall(pattern, (root / doc).read_text())
+        if not said:
+            errors.append(f"{doc}: the sentence giving the number of {what} is missing or reworded (validate.py looks for it)")
+        for n in said:
+            if int(n) != actual:
+                errors.append(f"{doc}: says {n} {what}, the folder has {actual}")
     codex_agents = root / ".codex" / "agents"
-    n_codex_agents = len(list(codex_agents.glob("*.toml"))) if codex_agents.is_dir() else n_agents
-    if n_codex_agents != n_agents:
-        errors.append(f".codex/agents has {n_codex_agents} agents, agents/ has {n_agents}")
+    if not codex_agents.is_dir():
+        errors.append(".codex/agents is missing")
+    else:
+        codex_agent_names = {p.stem for p in codex_agents.glob("*.toml")}
+        for name in sorted(agent_names - codex_agent_names):
+            errors.append(f".codex/agents: no {name}.toml for agents/{name}.md")
+        for name in sorted(codex_agent_names - agent_names):
+            errors.append(f".codex/agents/{name}.toml has no agents/{name}.md")
+    for name in sorted(skill_names):
+        if not (root / "codex-skills" / name / "SKILL.md").is_file():
+            errors.append(f"codex-skills: shared skill {name} is missing")
 except Exception as e:
     errors.append(f"skill and agent counts unreadable: {e}")
 

@@ -5,7 +5,7 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 ## [Unreleased]
 
 ### Fixed
-- `docs/CODEX.md` now says 30 shared skills and 18 project agents, and `scripts/validate.py` fails when the skill and agent counts in `docs/CODEX.md` or the README stop matching the folders, or when `.codex/agents` misses an agent.
+- `docs/CODEX.md` now says 30 shared skills and 18 project agents. `scripts/validate.py` now fails when the skill or agent counts in `docs/CODEX.md` or the README are missing or stop matching the folders, when `.codex/agents` is missing or its agents differ by name from `agents/`, or when `codex-skills/` lacks a shared skill.
 
 ## [0.42.1] - 2026-12-13
 
