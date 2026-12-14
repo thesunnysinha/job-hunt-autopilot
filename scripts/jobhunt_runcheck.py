@@ -8,6 +8,8 @@ pass or warn, 3 for fail, 2 for invalid input.
 Snapshot: {now, run, platforms[], inbox[], applications[], profile, schedule, crawl, min_seconds, final, unfinished, stopped}
 final: true only when the check is the run's own last step (a run still marked running then fails).
 unfinished: a reason the runner knows the run did not finish (for example no report), which fails run_complete.
+close: in the result when a run still marked running is checked with final or unfinished: set the run's status
+and note from it and save savedNothing, and leave finishedAt unset so the next run's recovery rebuilds its totals.
 stopped: the reason a runner stopped the run on purpose; the run is then checked as skipped, whatever its status.
 """
 from __future__ import annotations
@@ -60,14 +62,20 @@ def check(s: dict) -> dict:
     final = s.get("final") is True or prev.get("final") is True
     unfinished = s.get("unfinished") if isinstance(s.get("unfinished"), str) and s["unfinished"].strip() else prev.get("unfinished")
 
-    # run_complete
+    # run_complete. A run the runner knows did not finish is closed as aborted (close below), so the catch-up
+    # check does not treat it as live. finishedAt stays unset, so the next run's recovery still rebuilds its totals.
+    saved = _saved(s, run)
+    close = None
     if status == "running":
-        if final:
-            out.append(_f("run_complete", "fail", "The run was checked as its last step but is still marked running. It stopped before writing its end.", fix="Relaunch the run to finish it."))
+        if final or _text(unfinished):
+            why = f" ({_text(unfinished).rstrip('.')})" if _text(unfinished) else ""
+            out.append(_f("run_complete", "fail", _stopped_msg(saved, why), fix="Run it again with Run now." if not saved else "Run it again with Run now; what it saved is kept."))
+            close = {"status": "aborted", "savedNothing": not saved,
+                     "note": (_text(unfinished).rstrip(".") or "it stopped before writing its end") + "."}
         elif (now - started).total_seconds() > 3 * 3600:
             out.append(_f("run_complete", "fail", "Run is still marked running after 3 hours. It stalled or died before writing its end.", fix="Mark it failed and rerun."))
     elif status == "aborted":
-        out.append(_f("run_complete", "fail", "The run stopped before finishing and was closed as aborted.", fix="Relaunch the run; what its lanes saved is kept."))
+        out.append(_f("run_complete", "fail", _stopped_msg(saved, ""), fix="Run it again with Run now." if not saved else "Run it again with Run now; what it saved is kept."))
     elif status not in DONE:
         out.append(_f("run_complete", "fail", f"Run has status {status!r}, not done, needs_attention, failed or skipped."))
     elif not finished:
@@ -220,7 +228,28 @@ def check(s: dict) -> dict:
         out.append(_f("questions_open", "warn", f"{len(pend)} form question(s) wait for your answer and hold {n} job(s).", "user",
                       "Answer them once in the panel (Answers, Waiting for your answer). Those jobs retry by themselves on the next run."))
         actions.append(f"Answer {len(pend)} waiting question(s) in the panel: " + "; ".join(str(a.get("question") or a.get("id"))[:60] for a in pend[:6]))
-    return _wrap(run, out, actions)
+    res = _wrap(run, out, actions)
+    if close:
+        res["close"] = close
+    return res
+
+
+def _text(v):
+    return v.strip() if isinstance(v, str) else ""
+
+
+def _saved(s, run):
+    """True when the run left anything behind: an application with its run id, or a non-zero total on its doc."""
+    if any(a.get("runId") == run.get("id") for a in s.get("applications") or [] if isinstance(a, dict)):
+        return True
+    return any(isinstance(run.get(k), (int, float)) and not isinstance(run.get(k), bool) and run.get(k) > 0
+               for k in ("applied", "blocked", "failed", "skipped", "toSubmit"))
+
+
+def _stopped_msg(saved, why):
+    if saved:
+        return f"The run stopped before finishing{why}. It was closed as aborted, and what it saved is kept."
+    return f"The run stopped before finishing{why} and saved nothing: no application was applied, blocked or recorded."
 
 
 def _wrap(run, findings, actions=None):

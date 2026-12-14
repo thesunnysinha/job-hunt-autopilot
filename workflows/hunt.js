@@ -60,7 +60,7 @@ const checkSchema = {
 
 // Last step of every run, even one that stopped early: the run-checker checks the run on its own and
 // writes `check` on the runs doc. The final text always leads with its result (run-pipeline, "Last step").
-// `final: true` makes the check script fail a runs doc still marked running, and `unfinished` (the workflow
+// `final: true` makes the check script fail a runs doc still marked running (the checker closes it as aborted), and `unfinished` (the workflow
 // got no report) fails it too. Both reach the doc only if the run-checker copies them into its snapshot, so
 // the text also forces a fail for a broken run. `stopped` makes the check treat a deliberate stop as skipped.
 async function checkRun(runId, slug, how, final, broken, deliberate) {

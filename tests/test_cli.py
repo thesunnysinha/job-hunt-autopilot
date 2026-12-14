@@ -310,6 +310,38 @@ def test_runcheck_running_run_fails_only_as_last_step():
     assert not any(x["id"] == "run_complete" for x in _check(json.dumps(s))[1]["findings"])
 
 
+def test_runcheck_unfinished_running_run_is_closed_as_aborted():
+    s = json.loads(_snap())
+    s["run"]["status"] = "running"
+    s["run"].pop("finishedAt")
+    assert "close" not in _check(json.dumps(s))[1]
+    s["final"] = True
+    out = _check(json.dumps(s))[1]
+    assert out["close"] == {"status": "aborted", "savedNothing": False, "note": "it stopped before writing its end."}
+    rc = [x for x in out["findings"] if x["id"] == "run_complete"]
+    assert "closed as aborted" in rc[0]["message"] and "saved is kept" in rc[0]["fix"]
+    s.pop("final")
+    s["unfinished"] = "recording stopped."
+    out = _check(json.dumps(s))[1]
+    assert out["close"]["note"] == "recording stopped." and "(recording stopped)" in out["findings"][0]["message"]
+
+
+def test_runcheck_aborted_run_that_saved_nothing_says_so():
+    s = json.loads(_snap())
+    s["run"] = {"id": "r9", "status": "running", "startedAt": "2026-12-13T04:00:00Z", "applied": 0}
+    s["final"] = True
+    s["applications"] = [{"id": "a1", "runId": "r8", "status": "applied"}]
+    code, out = _check(json.dumps(s))
+    rc = [x for x in out["findings"] if x["id"] == "run_complete"]
+    assert code == 3 and out["close"]["savedNothing"] is True and "saved nothing" in rc[0]["message"]
+    s["applications"].append({"id": "a2", "runId": "r9", "status": "blocked"})
+    assert _check(json.dumps(s))[1]["close"]["savedNothing"] is False
+    s["run"]["status"] = "aborted"
+    s["applications"] = []
+    out = _check(json.dumps(s))[1]
+    assert "close" not in out and "saved nothing" in [x for x in out["findings"] if x["id"] == "run_complete"][0]["message"]
+
+
 def test_runcheck_unfinished_fails_a_done_run_once():
     s = json.loads(_snap())
     s["unfinished"] = "the report was not written"
