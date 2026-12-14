@@ -8,6 +8,7 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 - README Needs now names pydantic 2.6 or newer, the Python command each app runs the guard and gates with (`python3` for Claude, `python` for Codex), that the guard does not run when that command is missing or not a working Python, when the automatic pydantic install runs, and what the gates do when pydantic is missing.
 
 ### Fixed
+- Panel Schedule page: changing how often the hunt runs keeps the task's own time zone and its daytime-only window (falling back to the saved active hours, then to the browser's time zone) instead of always writing Asia/Calcutta at any hour, saves the new `intervalHours`, and the Interval line reads daily runs and daytime-only runs from the task itself.
 - `docs/CODEX.md` now says 30 shared skills and 18 project agents. `scripts/validate.py` now fails when the skill or agent counts in `docs/CODEX.md` or the README are missing or stop matching the folders, when `.codex/agents` is missing or its agents differ by name from `agents/`, or when `codex-skills/` lacks a shared skill or holds one that is neither shared nor a Codex helper.
 
 ## [0.42.1] - 2026-12-13

@@ -373,3 +373,29 @@ def test_old_rows_can_be_put_away():
 def test_written_answer_drafts_wait_for_approval():
     for s in ('r.kind==="essay"||r.draft', '"Approve this answer"', "It is used only after you approve it."):
         assert s in HTML, s
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_schedule_interval_keeps_zone_and_daytime_window(tmp_path):
+    js = re.search(r"<script>(.*)</script>", HTML, re.S).group(1)
+    pick = lambda name: re.search(rf"^function {name}\(.*?(?=^function |^const |^async |\Z)", js, re.S | re.M).group(0)
+    harness = "\n".join(pick(n) for n in ("cronParts", "localTz", "savedWindow", "cronFor", "hoursOf", "dailyAt")) + """
+const t=(a,b)=>{if(a!==b)throw new Error(JSON.stringify(a)+" != "+JSON.stringify(b))};
+t(cronFor(4,"CRON_TZ=Europe/Berlin 7 9-21/2 * * *"),"CRON_TZ=Europe/Berlin 7 9-21/4 * * *");
+t(cronFor(1,"CRON_TZ=Europe/Berlin 7 9-21/2 * * *"),"CRON_TZ=Europe/Berlin 7 9-21 * * *");
+t(cronFor(24,"CRON_TZ=Europe/Berlin 7 9-21/2 * * *"),"CRON_TZ=Europe/Berlin 7 9 * * *");
+t(cronFor(6,"CRON_TZ=Asia/Calcutta 7 */2 * * *"),"CRON_TZ=Asia/Calcutta 7 */6 * * *");
+t(cronFor(2,"CRON_TZ=Asia/Kolkata 7 10 * * *","daytime"),"CRON_TZ=Asia/Kolkata 7 9-21/2 * * *");
+t(cronFor(2,"CRON_TZ=Asia/Kolkata 7 10 * * *","any time"),"CRON_TZ=Asia/Kolkata 7 */2 * * *");
+t(cronFor(24,"CRON_TZ=Asia/Kolkata 15 10 * * *"),"CRON_TZ=Asia/Kolkata 15 10 * * *");
+t(hoursOf("CRON_TZ=X 7 9-21/3 * * *"),3);t(hoursOf("CRON_TZ=X 7 * * * *"),1);t(hoursOf("7 9 * * *"),24);t(hoursOf(""),null);
+t(dailyAt("CRON_TZ=X 7 9 * * *"),"daily at 09:07");
+if(!/^CRON_TZ=\\S+ 7 \\*\\/2 \\* \\* \\*$/.test(cronFor(2,"")))throw new Error("no zone fallback");
+console.log("ok");
+"""
+    f = tmp_path / "c.js"
+    f.write_text(harness)
+    r = subprocess.run(["node", str(f)], capture_output=True, text=True)
+    assert r.returncode == 0 and r.stdout.strip() == "ok", r.stderr
+    assert "Asia/Calcutta" not in pick("cronFor")
+    assert "{intervalHours:k}" in js

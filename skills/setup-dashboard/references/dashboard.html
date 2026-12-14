@@ -466,15 +466,21 @@ safeUrl(m.gmailLink)?h("div",{},link(m.gmailLink,"Open in Gmail")):null)}
 const SERVER="Claude Code Remote";
 const INTERVALS=[[1,"1 hour"],[2,"2 hours"],[3,"3 hours"],[4,"4 hours"],[6,"6 hours"],[12,"12 hours"],[24,"Daily"]];
 async function mcpCall(tool,input){const m=await claude.use("mcp");if(!m)throw new Error("Schedule control is not available in this view.");const r=await m.callTool(SERVER,tool,input||{});return r&&r.payload!==undefined?r.payload:r}
-function cronFor(n){return n>=24?"CRON_TZ=Asia/Calcutta 7 9 * * *":"CRON_TZ=Asia/Calcutta 7 */"+n+" * * *"}
-function hoursOf(cron){const m=/\*\/(\d+)/.exec(cron||"");return m?Number(m[1]):(cron?24:null)}
+function cronParts(cron){const m=/^\s*(?:CRON_TZ=(\S+)\s+)?(\S+)\s+(\S+)\s+\S+\s+\S+\s+\S+\s*$/.exec(cron||"");if(!m)return null;const hr=m[3];const w=/^(\d{1,2})-(\d{1,2})(?:\/\d+)?$/.exec(hr);const step=/\/(\d+)$/.exec(hr);return{tz:m[1]||"",min:/^\d{1,2}$/.test(m[2])?m[2]:"7",hour:hr,win:w?[Number(w[1]),Number(w[2])]:null,n:/^\d{1,2}$/.test(hr)?24:step?Number(step[1]):(hr==="*"||w)?1:null}}
+function localTz(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"}catch(e){return "UTC"}}
+function savedWindow(a){if(!a)return null;if(typeof a==="object"&&a.start!=null&&a.end!=null)return[parseInt(a.start,10),parseInt(a.end,10)];const s=String(a).toLowerCase();if(/daytime/.test(s))return[9,21];const m=/(\d{1,2})(?::\d{2})?\s*(?:-|to)\s*(\d{1,2})/.exec(s);return m?[Number(m[1]),Number(m[2])]:null}
+function cronFor(n,cron,active){const p=cronParts(cron)||{};const tz=p.tz||localTz();const min=p.min||"7";const w0=p.win||savedWindow(active);const w=w0&&w0[0]>=0&&w0[1]<=23&&w0[0]<w0[1]?w0:null;let hr;
+if(n>=24)hr=p.n===24?p.hour:String(w?w[0]:9);else if(w)hr=w[0]+"-"+w[1]+(n>1?"/"+n:"");else hr=n>1?"*/"+n:"*";
+return "CRON_TZ="+tz+" "+min+" "+hr+" * * *"}
+function hoursOf(cron){const p=cronParts(cron);return p?p.n:null}
+function dailyAt(cron){const p=cronParts(cron);return p&&p.n===24?"daily at "+String(p.hour).padStart(2,"0")+":"+String(p.min).padStart(2,"0"):"daily"}
 async function saveSched(d){if(S.demo||!S.dbh)return;try{const ref=S.dbh.collection("schedule").doc("main");try{await ref.update(d)}catch(e){await ref.set(d)}}catch(e){}}
 async function loadSched(){if(S.demo){return}
 try{const pl=await mcpCall("list_triggers",{});const list=Array.isArray(pl)?pl:(pl&&(pl.triggers||pl.items))||[];const id=S.sched.triggerId;const t=list.find(x=>x.id===id)||list.find(x=>/job hunt/i.test(x.name||""));
 if(t){S.trig=t;S.schedErr="";saveSched({triggerId:t.id,enabled:t.enabled!==false,cron:t.cron_expression||"",nextRunAt:t.next_run_at||"",lastRunAt:t.last_fired_at||"",syncedAt:new Date().toISOString()})}else S.schedErr="No scheduled task named Job hunt was found."}catch(e){S.schedErr=String(e&&e.message||e)}
 if(S.tab==="schedule")render();tick()}
-async function schedAct(tool,input,okMsg){if(S.demo){toast("Sample data: nothing changed");return}const t=S.trig||{};const id=t.id||S.sched.triggerId;if(!id){toast("No scheduled task found");return}
-try{await mcpCall(tool,{trigger_id:id,...input});toast(okMsg);await loadSched()}catch(e){toast("Could not change the schedule: "+String(e&&e.message||e).slice(0,120))}}
+async function schedAct(tool,input,okMsg,extra){if(S.demo){toast("Sample data: nothing changed");return}const t=S.trig||{};const id=t.id||S.sched.triggerId;if(!id){toast("No scheduled task found");return}
+try{await mcpCall(tool,{trigger_id:id,...input});if(extra){Object.assign(S.sched,extra);await saveSched(extra)}toast(okMsg);await loadSched()}catch(e){toast("Could not change the schedule: "+String(e&&e.message||e).slice(0,120))}}
 function cur(){const t=S.trig;const d=S.sched;return{enabled:t?t.enabled!==false:d.enabled!==false&&!!d.triggerId,cron:(t&&t.cron_expression)||d.cron||"",next:(t&&t.next_run_at)||d.nextRunAt||"",last:(t&&t.last_fired_at)||d.lastRunAt||"",live:!!t}}
 function dur(ms){if(ms<0)ms=0;const s=Math.floor(ms/1000),h2=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;const p=n=>String(n).padStart(2,"0");return (h2?h2+":":"")+p(m)+":"+p(x)}
 function runningNow(){return S.runs.find(r=>r.status==="running"&&Date.now()-new Date(r.startedAt)<3*36e5)}
@@ -486,11 +492,11 @@ else if(c.next){const ms=new Date(c.next)-Date.now();big=ms>0?dur(ms):"Due now";
 else{big="Unknown";txt=""}
 const nr=$("nextrun");if(nr)nr.textContent=txt;const cd=$("cd");if(cd)cd.textContent=big}
 function scheduleView(){const c=cur();const n=hoursOf(c.cron);const r=runningNow();
-const seg=h("div",{class:"seg",role:"group","aria-label":"Run every"},INTERVALS.map(([k,l])=>h("button",{"aria-pressed":n===k,onclick:()=>schedAct("update_trigger",{cron_expression:cronFor(k)},"Now runs every "+l.toLowerCase())},l)));
+const seg=h("div",{class:"seg",role:"group","aria-label":"Run every"},INTERVALS.map(([k,l])=>h("button",{"aria-pressed":n===k,onclick:()=>schedAct("update_trigger",{cron_expression:cronFor(k,c.cron,S.sched.activeHours)},k>=24?"Now runs once a day":"Now runs every "+l.toLowerCase(),{intervalHours:k})},l)));
 const state=r?h("span",{class:"chip in_progress"},"running"):c.enabled?h("span",{class:"chip applied"},"on"):h("span",{class:"chip skipped"},"paused");
 const when=iso=>iso?new Date(iso).toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"never";
 const top=h("div",{class:"card"},h("div",{class:"row"},h("div",{class:"grow"},h("div",{class:"sub"},r?"Run in progress":"Next run in"),h("div",{id:"cd",style:"font-size:38px;font-weight:700;line-height:1.1"},"")),state),
-h("dl",{class:"kv"},[["Next run",c.enabled?when(c.next):"paused"],["Last run",when(c.last)],["Interval",n?(n>=24?"daily at 09:07":"every "+n+" hours"):"unknown"],["Source",c.live?"live from your scheduled task":"last saved copy"]].map(([k,v])=>[h("dt",{},k),h("dd",{},v)])),
+h("dl",{class:"kv"},[["Next run",c.enabled?when(c.next):"paused"],["Last run",when(c.last)],["Interval",n?(n>=24?dailyAt(c.cron):n===1?"every hour":"every "+n+" hours")+(n<24&&(cronParts(c.cron)||{}).win?", daytime only":""):"unknown"],["Source",c.live?"live from your scheduled task":"last saved copy"]].map(([k,v])=>[h("dt",{},k),h("dd",{},v)])),
 h("div",{class:"row"},h("button",{class:"btn sm",onclick:()=>schedAct("update_trigger",{enabled:!c.enabled},c.enabled?"Schedule paused":"Schedule resumed")},c.enabled?"Pause schedule":"Resume schedule"),h("button",{class:"btn ghost sm",onclick:()=>schedAct("fire_trigger",{},"Run started. It appears in the history soon.")},"Run now"),h("button",{class:"btn ghost sm",onclick:()=>{toast("Refreshing");loadSched()}},"Refresh")),
 S.schedErr?h("p",{class:"help",style:"margin-top:10px;color:var(--bad)"},S.schedErr):null);
 const cadence=h("div",{class:"card"},h("h2",{},"Run every"),h("p",{class:"help"},"Applies to the scheduled task right away. Times use India Standard Time. Runs start on your computer, so it must be awake with the Claude desktop app open."),seg);
