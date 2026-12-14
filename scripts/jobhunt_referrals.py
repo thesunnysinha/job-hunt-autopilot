@@ -34,6 +34,7 @@ import json
 import re
 import sys
 from datetime import datetime, timedelta, timezone
+from urllib.parse import unquote
 
 from jobhunt_followups import _address, _same_company, _when
 
@@ -210,8 +211,9 @@ def _reply_from(a: dict, inbox: list[dict]) -> dict | None:
 
 
 class Planner:
-    def __init__(self, s: dict, left: dict):
+    def __init__(self, s: dict, left: dict, outreach_connects: set[str] | None = None):
         self.s, self.left = s, dict(left)
+        self.outreach_connects = outreach_connects or set()  # profiles recruiter outreach already sent a request to
         self.actions: list[dict] = []
         self.drafts = 0
 
@@ -297,7 +299,8 @@ def _outreach(p: Planner, base: dict, a: dict, s: dict, now: datetime, hours_lef
     kinds = _kinds(a)
     if "ask" not in kinds:
         if a.get("channel") == "linkedin" and a.get("connection") != "connected":
-            if "connect" in kinds or a.get("connection") == "pending":
+            slug = (re.search(r"linkedin\.com/in/([^/?#\s]+)", str(a.get("linkedinUrl") or a.get("address") or ""), re.I) or [None, ""])[1]
+            if "connect" in kinds or a.get("connection") == "pending" or unquote(slug).lower() in p.outreach_connects - {""}:
                 p.add(base, "check_connection", "connection request sent: check on their profile whether they accepted", a,
                       to=a.get("linkedinUrl"))
             else:
@@ -324,7 +327,9 @@ def plan(d: dict) -> dict:
     outreach_sent = [{"channel": "linkedin", "sent": [{**e, "at": e.get("at") if _when(e.get("at")) else _iso(now)}
                                                       for e in _sent(o) if e["kind"] in ("connect", "message")]}
                      for o in d.get("outreach") or [] if isinstance(o, dict)]
-    p = Planner(s, linkedin_left(all_asks + outreach_sent, s, now))
+    outreach_connects = {unquote(m.group(1)).lower() for o in d.get("outreach") or [] if isinstance(o, dict)
+                         and "connect" in _kinds(o) for m in [re.search(r"linkedin\.com/in/([^/?#\s]+)", str(o.get("recruiterProfile") or ""), re.I)] if m}
+    p = Planner(s, linkedin_left(all_asks + outreach_sent, s, now), outreach_connects)
     for r in d.get("referrals") or []:
         if not isinstance(r, dict) or r.get("state") in ("closed", "skipped"):
             continue

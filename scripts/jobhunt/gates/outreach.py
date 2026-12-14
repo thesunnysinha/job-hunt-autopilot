@@ -17,7 +17,7 @@ from pydantic import Field
 from ..common import Decision, Strict, deny
 from .referral import CONNECT_NOTE_MAX, _addr
 
-NO_REPLY = re.compile(r"^(no-?reply|do-?not-?reply|noreply)\b", re.I)
+NO_REPLY = re.compile(r"^(no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer-daemon|notifications?)\b", re.I)
 
 
 def profile_slug(url: str) -> str:

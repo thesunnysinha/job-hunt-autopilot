@@ -46,7 +46,7 @@ POST_PATH = re.compile(r"^/(posts/[^/]+|feed/update/urn:li:(activity|share|ugcPo
 LOOSE_PROFILE = re.compile(r"linkedin\.com/in/([^/?#\s\"'<>]+)", re.I)
 AGE = re.compile(r"^(\d+)\s*(m|min|mins|h|hr|hrs|d|w|mo|y|yr)s?$", re.I)
 AGE_UNIT = {"m": 1 / 1440, "min": 1 / 1440, "mins": 1 / 1440, "h": 1 / 24, "hr": 1 / 24, "hrs": 1 / 24, "d": 1, "w": 7, "mo": 30, "y": 365, "yr": 365}
-NO_REPLY = re.compile(r"^(no-?reply|do-?not-?reply|noreply)\b", re.I)
+NO_REPLY = re.compile(r"^(no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer-daemon|notifications?)\b", re.I)
 
 
 def _when(ts) -> datetime | None:
@@ -76,8 +76,8 @@ def settings_of(d: dict) -> dict:
             s[k] = "on" if str(v).strip().lower() in ("on", "true", "1", "yes") or v is True else "off"
             continue
         try:
-            n = int(v)
-        except (TypeError, ValueError):
+            n = int(float(v))
+        except (TypeError, ValueError, OverflowError):
             continue
         lo, hi = LIMITS[k]
         s[k] = max(lo, min(n, hi))
@@ -96,6 +96,11 @@ def profile_slug(url) -> str:
     return unquote(parts[1]).lower()
 
 
+def _segment(url) -> str:
+    """The profile's own path segment as written (LinkedIn may treat it case-sensitively)."""
+    return [x for x in urlsplit(str(url or "").strip()).path.split("/") if x][1]
+
+
 def posted_when(v, now: datetime) -> datetime | None:
     """An ISO time, or the age LinkedIn shows on a post card ("3d", "1w", "2mo", "5h")."""
     t = _when(v)
@@ -104,7 +109,8 @@ def posted_when(v, now: datetime) -> datetime | None:
     m = AGE.match(str(v or "").strip().rstrip("•").strip())
     if not m:
         return None
-    return now - timedelta(days=int(m.group(1)) * AGE_UNIT[m.group(2).lower()])
+    days = int(m.group(1)) * AGE_UNIT[m.group(2).lower()]
+    return now - timedelta(days=min(days, 36500))  # anything older is old; keeps a garbled age from overflowing
 
 
 def person_id(slug: str) -> str:
@@ -213,9 +219,10 @@ def _keys_in(text) -> set[str]:
 
 def _contacted(d: dict, outreach: list[dict]) -> set[str]:
     keys: set[str] = set()
-    for c in d.get("contacted") or []:
+    contacted = d.get("contacted")
+    for c in [contacted] if isinstance(contacted, str) else contacted or []:
         keys |= _keys_in(c)
-    for a in d.get("referral_asks") or []:
+    for a in d.get("referral_asks") if isinstance(d.get("referral_asks"), list) else []:
         if isinstance(a, dict):
             for f in ("address", "linkedinUrl"):
                 keys |= _keys_in(a.get(f))
@@ -270,6 +277,10 @@ def pick(d: dict) -> dict:
                 continue
             left["messages"] -= 1
             nxt.append({"id": doc.get("id"), "kind": "message", "recruiterProfile": doc.get("recruiterProfile", "")})
+        elif ("connect" in kinds and "message" not in kinds and doc.get("connection") != "connected"
+                and doc.get("state") not in ("skipped", "closed")):
+            # the lane opens the profile and records `connection` (Message: connected, Pending: pending, Connect: none)
+            nxt.append({"id": doc.get("id"), "kind": "check_connection", "recruiterProfile": doc.get("recruiterProfile", "")})
 
     known_ids = {str(o.get("id")) for o in outreach if o.get("id")}
     known_posts = {post_key(o.get("postUrl")) for o in outreach if post_key(o.get("postUrl"))}
@@ -289,6 +300,9 @@ def pick(d: dict) -> dict:
         if not slug:
             skipped.append({"url": url, "why": "the post is not by a person with a linkedin.com/in/ profile"})
             continue
+        if slug.startswith("acoa"):
+            skipped.append({"url": url, "why": "the author link is a member id, not their public profile link: open the profile and pass that link"})
+            continue
         pid = person_id(slug)
         if pid in known_ids or pid in seen_people or "li:" + slug in contacted:
             skipped.append({"url": url, "why": "this person was already contacted or drafted"})
@@ -306,14 +320,13 @@ def pick(d: dict) -> dict:
         text = str(p.get("text") or "")
         post_mails = _emails(text)
         profile_mails = _emails(str(p.get("profile_email") or ""))
-        if any("mail:" + m in contacted for m in post_mails + profile_mails):
-            skipped.append({"url": url, "why": "the user already wrote to this address"})
+        if any("mail:" + m in contacted for m in profile_mails):
+            skipped.append({"url": url, "why": "the user already wrote to this person's own address"})
             continue
-        # a mailbox outreach already used (shared by recruiters) is not emailed again; the person can still get LinkedIn
-        post_mails = [m for m in post_mails if "mail:" + m not in mailed]
-        if any("mail:" + m in mailed for m in profile_mails):
-            skipped.append({"url": url, "why": "this person was already contacted or drafted"})
-            continue
+        # an address the user or outreach already wrote to (a shared careers inbox) is not emailed again;
+        # the person can still get a LinkedIn connection request or message
+        post_mails = [m for m in post_mails if "mail:" + m not in contacted and "mail:" + m not in mailed]
+        profile_mails = [m for m in profile_mails if "mail:" + m not in mailed]
         connection = p.get("connection") if p.get("connection") in ("connected", "pending", "none") else "unknown"
         if connection == "pending":
             skipped.append({"url": url, "why": "a connection request to this person is already pending"})
@@ -340,7 +353,7 @@ def pick(d: dict) -> dict:
         known_posts.add(key)
         drafts.append({
             "id": pid, "postUrl": key, "recruiterName": str(p.get("author_name") or "").strip(),
-            "recruiterProfile": f"https://www.linkedin.com/in/{slug}", "recruiterHeadline": str(p.get("author_headline") or "").strip(),
+            "recruiterProfile": "https://www.linkedin.com/in/" + _segment(p.get("author_profile")), "recruiterHeadline": str(p.get("author_headline") or "").strip(),
             "company": str(p.get("company") or "").strip(), "role": str(p.get("role") or "").strip(),
             "postedAt": _iso(posted), "channel": channel, "kind": kind,
             "address": address, "addressSource": source, "connection": connection, "links": _links(text),

@@ -106,7 +106,8 @@ def test_skips_people_the_user_already_wrote_to():
                    contacted=["https://www.linkedin.com/in/Recruiter-1"], referral_asks=[])
     assert [d["id"] for d in out["drafts"]] == [O.person_id("recruiter-3")]
     out = run_pick(posts=[post(3, text=f"mail {mail}")], contacted=[f"Recruiter <{mail}>"])
-    assert out["drafts"] == []
+    assert [(d["kind"], d["address"]) for d in out["drafts"]] == [("connect", "")]  # that inbox is not mailed again
+    assert run_pick(posts=[post(3, profile_email=mail)], contacted=mail)["drafts"] == []  # their own address: skip
     asks = [{"address": "https://www.linkedin.com/in/recruiter-4", "channel": "linkedin"}]
     assert run_pick(posts=[post(4)], referral_asks=asks)["drafts"] == []
 
@@ -299,3 +300,46 @@ def test_guard_catches_doubly_escaped_secrets():
     w = "mcp__claude-artifacts__db_write"
     assert guardlib.check_tool(w, {"ops": [{"path": "accounts/x", "data": json.dumps({"password": "hunter2"})}]})
     assert guardlib.check_tool(w, {"ops": [{"path": "profile/main", "data": json.dumps({"uploadApproval": "ok"})}]})
+
+
+# ---------- review round 3 ----------
+
+def test_shared_profile_mailbox_falls_back_to_linkedin():
+    box = "talent" + AT + "acme.example.com"
+    out = run_pick(posts=[post(1, profile_email=box)], outreach=[{"id": "li-x", "address": box, "createdAt": "2026-12-01T00:00:00Z"}])
+    assert [d["kind"] for d in out["drafts"]] == ["connect"]
+
+
+def test_member_id_links_skipped_and_profile_case_kept():
+    out = run_pick(posts=[post(1, author_profile="https://www.linkedin.com/in/ACoAABcDeFg")])
+    assert out["drafts"] == [] and "member id" in out["skipped"][0]["why"]
+    d = run_pick(posts=[post(2, author_profile="https://www.linkedin.com/in/Jane-Doe-42/")])["drafts"][0]
+    assert d["recruiterProfile"] == "https://www.linkedin.com/in/Jane-Doe-42"
+
+
+def test_referral_plan_does_not_send_a_second_request_to_an_outreach_recruiter():
+    import jobhunt_referrals as R
+    ref = {"id": "acme-ml", "company": "Acme", "role": "ML Engineer", "url": "https://acme.example.com/jobs/1", "state": "asking",
+           "createdAt": "2026-12-13T10:00:00Z"}
+    ask = {"id": "acme-ml--c1", "referralId": "acme-ml", "contactId": "c1", "channel": "linkedin", "state": "queued", "wave": 1,
+           "linkedinUrl": "https://www.linkedin.com/in/Jane-Doe", "connection": "none"}
+    od = {"id": "li-j", "recruiterProfile": "https://www.linkedin.com/in/jane-doe", "sent": [{"kind": "connect", "at": NOW}]}
+    acts = [a["action"] for a in R.plan({"now": NOW, "referrals": [ref], "asks": [ask], "outreach": [od]})["actions"]]
+    assert "draft_connect" not in acts and "check_connection" in acts
+    acts = [a["action"] for a in R.plan({"now": NOW, "referrals": [ref], "asks": [ask]})["actions"]]
+    assert "draft_connect" in acts
+
+
+def test_pending_connects_get_a_connection_check():
+    doc = {"id": "li-1", "recruiterProfile": "https://www.linkedin.com/in/a", "connection": "none",
+           "sent": [{"kind": "connect", "at": "2026-12-10T00:00:00Z"}]}
+    assert O.pick({"now": NOW, "settings": ON, "outreach": [doc]})["next"][0]["kind"] == "check_connection"
+
+
+def test_more_no_reply_forms_and_garbled_ages():
+    for local in ("no_reply", "no.reply", "do_not_reply", "notifications"):
+        m = local + AT + "acme.example.com"
+        assert run_pick(posts=[post(1, text=f"write {m}")])["drafts"][0]["channel"] == "linkedin", local
+        assert not outreach_send_gate(OutreachSendInput(**{**MAIL, "to": m, "saved_address": m, "source_text": m})).allow, local
+    assert run_pick(posts=[post(1, posted_at="1" + "0" * 12 + "y")])["drafts"] == []
+    assert O.settings_of({"settings": {"linkedinConnectsPerDay": "20.0"}})["connects_per_day"] == 20
