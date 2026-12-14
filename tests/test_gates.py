@@ -47,7 +47,7 @@ def test_safety_never(a): assert not g.safety_gate(g.SafetyInput(action=a, user_
 def test_submit_needs_hunt():
     assert not g.safety_gate(g.SafetyInput(action="submit_application")).allow
     assert g.safety_gate(g.SafetyInput(action="submit_application", hunt_authorized=True)).allow
-def test_account_needs_approval():
+def test_safety_account_needs_approval():
     assert not g.safety_gate(g.SafetyInput(action="create_account")).allow
     assert g.safety_gate(g.SafetyInput(action="create_account", user_approved=True)).allow
 

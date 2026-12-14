@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Validate plugin structure and block personal data before commit or release."""
 import json
-import sys, re, sys
+import re
+import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
@@ -98,7 +99,7 @@ try:
         errors.append(f"CHANGELOG.md: no section for plugin.json version {ver}")
     if releases and ver and tup(releases[0]) != tup(ver):
         errors.append(f"CHANGELOG.md: newest release {releases[0]} does not match plugin.json version {ver}")
-    if any(tup(a) <= tup(b) for a, b in zip(releases, releases[1:])):
+    if any(tup(a) <= tup(b) for a, b in zip(releases, releases[1:], strict=False)):
         errors.append("CHANGELOG.md: releases must be newest first with no duplicates")
 except (OSError, ValueError) as e:
     errors.append(f"CHANGELOG.md unreadable or malformed: {e}")

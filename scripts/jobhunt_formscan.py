@@ -176,7 +176,6 @@ def scan(html: str) -> dict:
     questions: list[dict] = []
     groups: dict[str, dict] = {}
     last_text = ""
-    in_question: set[int] = set()  # nodes whose text was already used as a label
 
     def add(q: dict):
         q["required"] = q.get("required") or q["label"].rstrip().endswith("*")
@@ -284,7 +283,7 @@ def replay_questions(questions: list[dict], profile: dict, saved_answers: list[d
     gate_profile = {k: profile[k] for k in GATE_FIELDS if k in profile}
     gate_profile["facts"] = {**(profile.get("facts") or {}), **matched["facts"]}
     rows = []
-    for q, r in zip(questions, matched["results"]):
+    for q, r in zip(questions, matched["results"], strict=False):
         row = {"label": q["label"], "type": q["type"], "required": q["required"], "category": r["category"],
                "value": None, "gate": None, "reason": None, "flags": [], "needs": r["needs"]}
         if q["type"] == "file":

@@ -1,0 +1,10 @@
+# Optional local hook: `pip install pre-commit && pre-commit install`.
+# It lints the Python files in each commit. Run `scripts/check.sh` before asking for review for everything CI runs.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff (lint)
+        entry: python3 -m ruff check
+        language: system
+        types: [python]

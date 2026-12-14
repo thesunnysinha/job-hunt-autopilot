@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 import jobhunt_referrals as R
 from jobhunt.gates.referral import ReferralInput, ReferralSendInput, referral_gate, referral_send_gate
@@ -215,7 +216,7 @@ def test_send_gate_email():
     assert not referral_send_gate(ReferralSendInput(**{**fu, "hours_since_last": 10})).allow
     assert referral_send_gate(ReferralSendInput(**{**fu, "hours_since_last": 24})).allow
     assert not referral_send_gate(ReferralSendInput(**{**fu, "hours_since_last": 24, "sent_kinds": ["ask"] + ["followup"] * 3})).allow
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         ReferralSendInput(**{**fu, "followup_hours": 2})
     thanks = {**MAIL, "kind": "thanks", "sent_kinds": ["ask"], "job_state": "given"}
     assert not referral_send_gate(ReferralSendInput(**thanks)).allow
