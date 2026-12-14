@@ -85,13 +85,16 @@ def test_run_check_fails_when_recording_stops(tmp_path):
     assert "How the run ended: the lanes finished but recording stopped." in res["prompts"]["run check"]
     assert '"final":true' in res["prompts"]["run check"] and '"slug":"jh-panel"' in res["prompts"]["run check"]
     assert '"unfinished":"the lanes finished but recording stopped"' in res["prompts"]["run check"]
-    assert res["out"].startswith("Run check: fail.\n- fail: The run did not finish: the lanes finished but recording stopped. Fix: Relaunch the workflow to finish the run.")
+    assert res["out"].startswith("Run check: fail.\n- fail: The run did not finish: the lanes finished but recording stopped. Fix: Run it again with Run now; what it saved is kept.")
     assert res["out"].count("did not finish") == 1
     dup = "{ status: 'warn', findings: [{ id: 'run_complete', severity: 'fail', message: 'Still running.' }] }"
     res = run_harness(tmp_path, FULL_PLAN, record_js="null", check_js=dup)
-    assert res["out"].startswith("Run check: fail.\n- fail: Still running. Fix: Relaunch the workflow to finish the run.\n\n")
-    assert 'back to status "running"' in res["prompts"]["record and report"]
-    assert res["out"].endswith("finished lanes are not run again.")
+    assert res["out"].startswith("Run check: fail.\n- fail: Still running. Fix: Run it again with Run now; what it saved is kept.\n\n")
+    assert 'back to status "running"' not in res["prompts"]["record and report"]
+    assert res["out"].endswith("start a new run with Run now.")
+    own = "{ status: 'fail', findings: [{ id: 'run_complete', severity: 'fail', message: 'Stopped.', fix: 'Run it again with Run now.' }] }"
+    res = run_harness(tmp_path, FULL_PLAN, record_js="null", check_js=own)
+    assert res["out"].startswith("Run check: fail.\n- fail: Stopped. Fix: Run it again with Run now.\n\n")
     res = run_harness(tmp_path, FULL_PLAN, record_js="null", check_js="null")
     assert res["out"].startswith("Run check: fail.\n- fail: The run did not finish: the lanes finished but recording stopped, and the check did not finish either.")
     assert "check run r1" in res["out"].split("\n\n")[0]
