@@ -368,6 +368,13 @@ def test_runcheck_recheck_keeps_stored_unfinished_and_final():
     assert _check(json.dumps(s))[0] == 3
 
 
+def test_runcheck_runner_check_ignores_stored_flags():
+    s = json.loads(_snap())
+    s["run"]["check"] = {"status": "fail", "unfinished": "recording stopped", "final": True}
+    s["final"] = True
+    assert not [x for x in _check(json.dumps(s))[1]["findings"] if x["id"] == "run_complete"]
+
+
 def test_runcheck_aborted_and_stopped_only_while_open():
     s = json.loads(_snap())
     s["run"]["status"] = "aborted"
