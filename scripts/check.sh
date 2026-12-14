@@ -4,6 +4,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# --clean-tree (used by the pre-push hook): refuse when files are uncommitted, since the checks read the working tree.
+if [[ "${1:-}" == "--clean-tree" && -n "$(git status --porcelain)" ]]; then
+  echo "Uncommitted changes: commit or stash them first, so the checks test what you push." >&2
+  exit 1
+fi
+skipped=0
+
 step() { printf '\n== %s\n' "$1"; }
 
 step "ruff (lint)"
@@ -13,15 +20,21 @@ python3 scripts/validate.py
 step "pytest"
 python3 -m pytest -q tests
 step "JavaScript syntax"
-for f in workflows/*.js codex-site/*.js codex-site/*.mjs; do node --check "$f"; done
+git ls-files -z '*.js' '*.mjs' | xargs -0 -n1 node --check
 step "Codex site build"
-node codex-site/build.mjs >/dev/null
+out=$(node codex-site/build.mjs 2>&1) || { echo "$out"; exit 1; }
 step "Codex site worker tests"
-node --experimental-sqlite --test codex-site/worker.test.mjs >/dev/null
+out=$(node --experimental-sqlite --test codex-site/worker.test.mjs 2>&1) || { echo "$out"; exit 1; }
+grep -E "^# (pass|fail)" <<<"$out"
 step "Plugin manifest (strict)"
 if command -v claude >/dev/null 2>&1; then
   claude plugin validate --strict .
 else
   echo "skipped: the claude CLI is not installed (CI runs it)"
+  skipped=1
 fi
-printf '\nAll checks passed.\n'
+if [[ $skipped == 1 ]]; then
+  printf '\nAll checks that ran passed; the plugin manifest check was skipped.\n'
+else
+  printf '\nAll checks passed.\n'
+fi

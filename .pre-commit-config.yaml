@@ -1,5 +1,7 @@
 # Optional local hooks: `pip install pre-commit && pre-commit install`.
 # Commit runs the fast checks; push runs the full `scripts/check.sh`, the same steps CI runs.
+# The push check reads the working tree, so commit or stash other edits first; it refuses to run otherwise.
+default_install_hook_types: [pre-commit, pre-push]
 repos:
   - repo: local
     hooks:
@@ -15,7 +17,7 @@ repos:
         pass_filenames: false
       - id: check
         name: all checks (scripts/check.sh)
-        entry: scripts/check.sh
+        entry: scripts/check.sh --clean-tree
         language: system
         pass_filenames: false
         stages: [pre-push]
