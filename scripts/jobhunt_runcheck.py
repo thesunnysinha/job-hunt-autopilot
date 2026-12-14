@@ -54,9 +54,9 @@ def check(s: dict) -> dict:
     if isinstance(stopped, str) and stopped.strip() and status in ("running", "skipped"):
         return _wrap(run, [_f("skipped", "info", f"Run was stopped on purpose: {stopped.strip().rstrip('.')}.")])
 
-    # final and unfinished are kept on the run's own check, so a later recheck (which passes no final) of a run that
-    # did not finish still fails. A check the runner starts always passes final, so a relaunch that finished is clean.
-    prev = run.get("check") if "final" not in s and isinstance(run.get("check"), dict) else {}
+    # final and unfinished are kept on the run's own check, so a later recheck of a run that did not finish still
+    # fails. Only the runner's own last check passes final: true, so a relaunch that finished starts clean.
+    prev = run.get("check") if s.get("final") is not True and isinstance(run.get("check"), dict) else {}
     final = s.get("final") is True or prev.get("final") is True
     unfinished = s.get("unfinished") if isinstance(s.get("unfinished"), str) and s["unfinished"].strip() else prev.get("unfinished")
 

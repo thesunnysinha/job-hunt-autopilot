@@ -366,6 +366,8 @@ def test_runcheck_recheck_keeps_stored_unfinished_and_final():
     s["run"]["status"] = "running"
     s["run"]["check"] = {"status": "fail", "final": True}
     assert _check(json.dumps(s))[0] == 3
+    s["final"] = False
+    assert _check(json.dumps(s))[0] == 3
 
 
 def test_runcheck_runner_check_ignores_stored_flags():
