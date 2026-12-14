@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+"""Recruiter outreach from LinkedIn hiring posts: python3 jobhunt_outreach.py plan|pick < input.json
+
+`plan` turns the user's roles, hiring phrases and locations into a rotating batch of LinkedIn post searches
+(newest posts from the past week), skipping searches run in the last `cooldown_days`.
+
+`pick` takes the posts the LinkedIn lane read and decides, per recruiter, what to draft:
+- one record per person (`outreach/{id}`, keyed by their linkedin.com/in/ profile), so nobody is contacted
+  twice, and anyone the user already wrote to (referral contacts, past mail) is skipped;
+- email only when the post text or the recruiter's own profile gives an address, never a guessed one;
+- otherwise LinkedIn: a connection request with a short note, or a message when already connected, and one
+  message after a connection request is accepted;
+- at most `outreachPerRun` new drafts per run and `outreachPerDay` per 24 hours;
+- every outside link in the post is listed for link-validator.
+
+Every message is a draft the user approves, edits or skips in the panel; the `outreach_send` gate lets only
+the approved text go. Stdlib only; this script sends and writes nothing.
+
+plan  {now, roles, locations, phrases?, seen: {queryId: {lastRunAt, found}}, cooldown_days?, max_queries?}
+      -> {queries: [{id, keywords, url}], total_combinations, cooling_down, remaining}
+pick  {now, settings, posts: [...], outreach: [...], contacted: [...], referral_asks: [...]}
+      -> {drafts: [...], next: [...], skipped: [{url, why}], left: {run, day, connects, messages, emails}}
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sys
+from datetime import datetime, timedelta, timezone
+from urllib.parse import quote, urlsplit
+
+DEFAULT_PHRASES = ["hiring", "we are hiring", "looking for"]
+DEFAULTS = {"mode": "off", "per_run": 5, "per_day": 10, "max_post_age_days": 14, "connects_per_day": 15,
+            "linkedin_messages_per_day": 30, "emails_per_day": 10}
+PANEL_KEYS = {"mode": "outreachMode", "per_run": "outreachPerRun", "per_day": "outreachPerDay",
+              "max_post_age_days": "outreachMaxPostAgeDays", "connects_per_day": "linkedinConnectsPerDay",
+              "linkedin_messages_per_day": "linkedinMessagesPerDay", "emails_per_day": "outreachEmailsPerDay"}
+LIMITS = {"per_run": (0, 15), "per_day": (0, 30), "max_post_age_days": (1, 60), "connects_per_day": (0, 25),
+          "linkedin_messages_per_day": (0, 50), "emails_per_day": (0, 30)}
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+URL = re.compile(r"https?://[^\s<>\"')\]]+", re.I)
+PROFILE = re.compile(r"^https://(?:[a-z]{2,3}\.|www\.)?linkedin\.com/in/([A-Za-z0-9_%-]+)/?$", re.I)
+POST_PATH = re.compile(r"^/(posts/[^/]+|feed/update/urn:li:(activity|share|ugcPost):\d+)/?$", re.I)
+NO_REPLY = re.compile(r"^(no-?reply|do-?not-?reply|noreply)\b", re.I)
+
+
+def _when(ts) -> datetime | None:
+    try:
+        d = datetime.fromisoformat(str(ts or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def _iso(t: datetime) -> str:
+    return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _h(s: str) -> str:
+    return hashlib.sha1(s.encode()).hexdigest()[:12]
+
+
+def settings_of(d: dict) -> dict:
+    raw = d.get("settings") or {}
+    s = dict(DEFAULTS)
+    for k, panel in PANEL_KEYS.items():
+        v = raw.get(panel, raw.get(k))
+        if v is None or v == "":
+            continue
+        if k == "mode":
+            s[k] = "on" if str(v).strip().lower() in ("on", "true", "1", "yes") or v is True else "off"
+            continue
+        try:
+            n = int(v)
+        except (TypeError, ValueError):
+            continue
+        lo, hi = LIMITS[k]
+        s[k] = max(lo, min(n, hi))
+    return s
+
+
+def profile_slug(url) -> str:
+    m = PROFILE.match(str(url or "").strip().split("?")[0].split("#")[0])
+    return m.group(1).lower() if m else ""
+
+
+def person_id(slug: str) -> str:
+    return "li-" + _h(slug)
+
+
+def post_key(url) -> str:
+    """Canonical https LinkedIn post link, or "" when it is not one."""
+    p = urlsplit(str(url or "").strip())
+    host = (p.hostname or "").lower()
+    if p.scheme != "https" or p.username or p.password or not (host == "linkedin.com" or host.endswith(".linkedin.com")):
+        return ""
+    if not POST_PATH.match(p.path):
+        return ""
+    return "https://www.linkedin.com" + p.path.rstrip("/")
+
+
+# ---------- plan ----------
+
+def build_queries(d: dict) -> list[dict]:
+    roles = [str(r).strip() for r in d.get("roles") or [] if str(r).strip()]
+    locs = [str(x).strip() for x in d.get("locations") or [] if str(x).strip()] or [""]
+    phrases = [str(p).strip() for p in d.get("phrases") or [] if str(p).strip()] or DEFAULT_PHRASES
+    out, seen = [], set()
+    for role in roles:
+        for phrase in phrases:
+            for loc in locs:
+                kw = " ".join(x for x in (phrase, f'"{role}"', loc) if x)
+                qid = _h(kw.lower())
+                if qid in seen:
+                    continue
+                seen.add(qid)
+                url = ("https://www.linkedin.com/search/results/content/?keywords=" + quote(kw, safe="")
+                       + "&datePosted=%22past-week%22&sortBy=%22date_posted%22")
+                out.append({"id": qid, "keywords": kw, "url": url})
+    return out
+
+
+def plan(d: dict) -> dict:
+    now = _when(d.get("now")) or datetime.now(timezone.utc)
+    try:
+        cool = timedelta(days=max(0, int(d.get("cooldown_days", 2))))
+        limit = max(1, min(int(d.get("max_queries", 4)), 20))
+    except (TypeError, ValueError):
+        cool, limit = timedelta(days=2), 4
+    seen = d.get("seen") or {}
+    qs = build_queries(d)
+    ready, cooling = [], 0
+    for q in qs:
+        s = seen.get(q["id"]) if isinstance(seen.get(q["id"]), dict) else {}
+        last = _when(s.get("lastRunAt"))
+        if last and now - last < cool:
+            cooling += 1
+            continue
+        ready.append({**q, "lastRunAt": _iso(last) if last else "", "found": int(s.get("found") or 0)})
+    ready.sort(key=lambda q: (bool(q["lastRunAt"]), q["lastRunAt"], -q["found"], q["id"]))
+    return {"queries": ready[:limit], "total_combinations": len(qs), "cooling_down": cooling,
+            "remaining": max(0, len(ready) - limit)}
+
+
+# ---------- pick ----------
+
+def _sent(doc: dict) -> list[dict]:
+    return [e for e in doc.get("sent") or [] if isinstance(e, dict) and e.get("kind")]
+
+
+def _used_today(outreach: list[dict], referral_asks: list[dict], now: datetime) -> dict:
+    since = now - timedelta(hours=24)
+    used = {"connects": 0, "messages": 0, "emails": 0, "drafts": 0}
+    for doc in outreach:
+        made = _when(doc.get("createdAt"))
+        if made and made >= since:
+            used["drafts"] += 1
+        for e in _sent(doc):
+            t = _when(e.get("at"))
+            if not t or t < since:
+                continue
+            used["connects" if e["kind"] == "connect" else "emails" if e["kind"] == "email" else "messages"] += 1
+    for a in referral_asks:
+        for e in _sent(a):
+            t = _when(e.get("at"))
+            if (e.get("channel") or a.get("channel")) != "linkedin" or not t or t < since:
+                continue
+            used["connects" if e["kind"] == "connect" else "messages"] += 1
+    return used
+
+
+def _contacted(d: dict) -> set[str]:
+    keys: set[str] = set()
+    for c in d.get("contacted") or []:
+        c = str(c or "").strip()
+        slug = profile_slug(c)
+        if slug:
+            keys.add("li:" + slug)
+        for m in EMAIL.findall(c):
+            keys.add("mail:" + m.lower())
+    for a in d.get("referral_asks") or []:
+        for f in ("address", "linkedinUrl"):
+            v = str(a.get(f) or "")
+            if profile_slug(v):
+                keys.add("li:" + profile_slug(v))
+            for m in EMAIL.findall(v):
+                keys.add("mail:" + m.lower())
+    return keys
+
+
+def _emails(text: str) -> list[str]:
+    out = []
+    for m in EMAIL.findall(text or ""):
+        m = m.lower().rstrip(".")
+        if NO_REPLY.match(m) or m in out:
+            continue
+        out.append(m)
+    return out
+
+
+def _links(text: str) -> list[str]:
+    out = []
+    for u in URL.findall(text or ""):
+        u = u.rstrip(".,;:!?")
+        host = (urlsplit(u).hostname or "").lower()
+        if host == "linkedin.com" or host.endswith(".linkedin.com") or u in out:
+            continue
+        out.append(u)
+    return out
+
+
+def pick(d: dict) -> dict:
+    now = _when(d.get("now")) or datetime.now(timezone.utc)
+    s = settings_of(d)
+    outreach = [o for o in d.get("outreach") or [] if isinstance(o, dict)]
+    used = _used_today(outreach, [a for a in d.get("referral_asks") or [] if isinstance(a, dict)], now)
+    left = {"run": s["per_run"], "day": max(0, s["per_day"] - used["drafts"]),
+            "connects": max(0, s["connects_per_day"] - used["connects"]),
+            "messages": max(0, s["linkedin_messages_per_day"] - used["messages"]),
+            "emails": max(0, s["emails_per_day"] - used["emails"])}
+    drafts, nxt, skipped = [], [], []
+
+    # a connection request that was accepted gets one message, drafted for approval
+    for doc in outreach:
+        kinds = [e["kind"] for e in _sent(doc)]
+        if ("connect" in kinds and "message" not in kinds and doc.get("connection") == "connected"
+                and doc.get("draftStatus") not in ("proposed", "approved") and doc.get("state") not in ("skipped", "closed")):
+            nxt.append({"id": doc.get("id"), "kind": "message", "recruiterProfile": doc.get("recruiterProfile", "")})
+
+    if s["mode"] != "on":
+        return {"drafts": [], "next": nxt, "skipped": [], "left": left, "settings": s,
+                "reasons": ["recruiter outreach is off (outreachMode)"]}
+
+    known_ids = {str(o.get("id")) for o in outreach if o.get("id")}
+    known_posts = {post_key(o.get("postUrl")) for o in outreach if post_key(o.get("postUrl"))}
+    contacted = _contacted(d)
+    max_age = timedelta(days=s["max_post_age_days"])
+    seen_people: set[str] = set()
+    for p in d.get("posts") or []:
+        if not isinstance(p, dict):
+            continue
+        url = str(p.get("url") or "")
+        key = post_key(url)
+        if not key:
+            skipped.append({"url": url, "why": "not an https LinkedIn post link"})
+            continue
+        slug = profile_slug(p.get("author_profile"))
+        if not slug:
+            skipped.append({"url": url, "why": "the post is not by a person with a linkedin.com/in/ profile"})
+            continue
+        pid = person_id(slug)
+        if pid in known_ids or pid in seen_people or "li:" + slug in contacted:
+            skipped.append({"url": url, "why": "this person was already contacted or drafted"})
+            continue
+        if key in known_posts:
+            skipped.append({"url": url, "why": "this post was already handled"})
+            continue
+        posted = _when(p.get("posted_at"))
+        if posted and now - posted > max_age:
+            skipped.append({"url": url, "why": f"the post is older than {s['max_post_age_days']} days"})
+            continue
+        text = str(p.get("text") or "")
+        post_mails = _emails(text)
+        profile_mails = _emails(str(p.get("profile_email") or ""))
+        if any("mail:" + m in contacted for m in post_mails + profile_mails):
+            skipped.append({"url": url, "why": "this person was already contacted or drafted"})
+            continue
+        connection = p.get("connection") if p.get("connection") in ("connected", "pending", "none") else "unknown"
+        if post_mails or profile_mails:
+            address, source = (post_mails[0], "post") if post_mails else (profile_mails[0], "profile")
+            channel, kind, cap = "email", "email", "emails"
+        else:
+            address, source, channel = "", "", "linkedin"
+            if connection == "pending":
+                skipped.append({"url": url, "why": "a connection request to this person is already pending"})
+                continue
+            kind, cap = ("message", "messages") if connection == "connected" else ("connect", "connects")
+        if left["run"] < 1 or left["day"] < 1:
+            skipped.append({"url": url, "why": "today's outreach limit is reached: it waits for a later run"})
+            continue
+        if left[cap] < 1:
+            skipped.append({"url": url, "why": f"today's {cap} limit is reached: it waits for a later run"})
+            continue
+        left["run"] -= 1
+        left["day"] -= 1
+        left[cap] -= 1
+        seen_people.add(pid)
+        known_posts.add(key)
+        drafts.append({
+            "id": pid, "postUrl": key, "recruiterName": str(p.get("author_name") or "").strip(),
+            "recruiterProfile": f"https://www.linkedin.com/in/{slug}", "recruiterHeadline": str(p.get("author_headline") or "").strip(),
+            "company": str(p.get("company") or "").strip(), "role": str(p.get("role") or "").strip(),
+            "postedAt": _iso(posted) if posted else "", "channel": channel, "kind": kind,
+            "address": address, "addressSource": source, "connection": connection, "links": _links(text),
+            "state": "drafting", "createdAt": _iso(now),
+        })
+    return {"drafts": drafts, "next": nxt, "skipped": skipped, "left": left, "settings": s, "reasons": []}
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2 or argv[1] not in ("plan", "pick"):
+        print(json.dumps({"ok": False, "reasons": ["usage: jobhunt_outreach.py plan|pick"]}))
+        return 2
+    try:
+        d = json.loads(sys.stdin.read() or "{}")
+    except json.JSONDecodeError as e:
+        print(json.dumps({"ok": False, "reasons": [f"invalid JSON: {e}"]}))
+        return 2
+    if not isinstance(d, dict):
+        print(json.dumps({"ok": False, "reasons": ["input must be a JSON object"]}))
+        return 2
+    print(json.dumps(plan(d) if argv[1] == "plan" else pick(d)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

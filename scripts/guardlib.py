@@ -96,14 +96,16 @@ def check_tool(name: str, tool_input: dict) -> str | None:
         if any(c in body for c in EM):
             return "email contains an em or en dash"
         if not ledger_consume(body, _attachments(tool_input)):
-            return "this exact text (and its attachment) has not passed the reply or referral_send gate in the last 15 minutes (jobhunt_gates.py reply|referral_send)"
+            return "this exact text (and its attachment) has not passed the reply, referral_send or outreach_send gate in the last 15 minutes (jobhunt_gates.py reply|referral_send|outreach_send)"
         return None
     if DB_WRITE.search(name):
         if re.search(r"inbox/", blob) and re.search(r"draftStatus\W+approved", blob):
             return "only the user approves a draft, in the panel"
         if re.search(r"referral(s|_asks)/", blob) and re.search(r"draftStatus\W+approved", blob):
             return "only the user approves a referral message, in the panel"
-        if re.search(r"(referrals|referral_asks|contacts)/", blob) and re.search(r"\"(userAction|userNote|userReplyAt)\"\s*:", blob):
+        if re.search(r"outreach/", blob) and re.search(r"draftStatus\W+approved", blob):
+            return "only the user approves an outreach message, in the panel"
+        if re.search(r"(referrals|referral_asks|contacts|outreach)/", blob) and re.search(r"\"(userAction|userNote|userReplyAt)\"\s*:", blob):
             return "only the user records what a contact said or did (userAction, userNote)"
         if re.search(r"profile/", blob) and re.search(r"\"uploadApproval\"\s*:", blob):
             return "only the user approves resume uploads, in the panel (uploadApproval)"

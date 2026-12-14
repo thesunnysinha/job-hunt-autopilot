@@ -4,6 +4,10 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+- Recruiter outreach from LinkedIn hiring posts, groundwork: `scripts/jobhunt_outreach.py plan` builds rotating LinkedIn post searches (role, hiring phrase and location, past week, newest first) and `pick` decides per recruiter what to draft: a connection request with a note, a message when already connected, or an email only when the post or the recruiter's own profile gives the address. One record per person, so nobody is contacted twice; people you already wrote to are skipped; caps per run and per day, with LinkedIn caps shared with referral messages. Off by default (`outreachMode`).
+- `outreach_send` gate: only the draft you approved goes, to that recruiter's saved profile or to an address that appears in the post or profile text; the guard hook stops Claude approving an outreach draft itself.
+
 ## [0.42.1] - 2026-12-13
 
 ### Changed

@@ -1,0 +1,200 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import guardlib
+import jobhunt_outreach as O
+from jobhunt.gates import GATES
+from jobhunt.gates.outreach import OutreachSendInput, outreach_send_gate
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "jobhunt_outreach.py"
+NOW = "2026-12-14T10:00:00Z"
+AT = "@"  # built here so the repo check does not read test addresses as real ones
+ON = {"outreachMode": "on"}
+
+
+@pytest.fixture(autouse=True)
+def ledger(tmp_path, monkeypatch):
+    monkeypatch.setenv("JOBHUNT_LEDGER_DIR", str(tmp_path))
+
+
+def post(i, **kw):
+    p = {"url": f"https://www.linkedin.com/posts/recruiter-{i}_hiring-activity-7000{i}", "author_name": f"Recruiter {i}",
+         "author_profile": f"https://www.linkedin.com/in/recruiter-{i}/", "author_headline": "Talent at Acme",
+         "text": "We are hiring an ML Engineer in Bengaluru. Apply: https://acme.example.com/jobs/9",
+         "posted_at": "2026-12-12T08:00:00Z", "company": "Acme", "role": "ML Engineer", "connection": "none"}
+    p.update(kw)
+    return p
+
+
+def run_pick(**kw):
+    d = {"now": NOW, "settings": ON, "posts": [], "outreach": [], "contacted": []}
+    d.update(kw)
+    return O.pick(d)
+
+
+# ---------- plan ----------
+
+def test_plan_rotates_role_phrase_location_and_cools_down():
+    d = {"now": NOW, "roles": ["ML Engineer", "AI Engineer"], "locations": ["Bengaluru", "Remote"], "max_queries": 20}
+    out = O.plan(d)
+    assert out["total_combinations"] == 2 * 3 * 2
+    q = out["queries"][0]
+    assert q["url"].startswith("https://www.linkedin.com/search/results/content/?keywords=")
+    assert "datePosted=%22past-week%22" in q["url"] and '"' not in q["url"]
+    seen = {q["id"]: {"lastRunAt": "2026-12-14T00:00:00Z", "found": 3} for q in out["queries"][:5]}
+    again = O.plan({**d, "seen": seen})
+    assert again["cooling_down"] == 5
+    assert not {q["id"] for q in again["queries"]} & set(seen)
+
+
+def test_plan_never_run_first_then_oldest():
+    d = {"now": NOW, "roles": ["ML Engineer"], "locations": ["Remote"], "max_queries": 3}
+    ids = [q["id"] for q in O.plan(d)["queries"]]
+    seen = {ids[0]: {"lastRunAt": "2026-12-01T00:00:00Z"}, ids[1]: {"lastRunAt": "2026-11-01T00:00:00Z"}}
+    order = [q["id"] for q in O.plan({**d, "seen": seen})["queries"]]
+    assert order == [ids[2], ids[1], ids[0]]
+
+
+# ---------- pick ----------
+
+def test_off_by_default_drafts_nothing():
+    out = O.pick({"now": NOW, "posts": [post(1)]})
+    assert out["drafts"] == [] and "off" in out["reasons"][0]
+
+
+def test_connect_when_not_connected_and_links_for_validation():
+    d = run_pick(posts=[post(1)])["drafts"][0]
+    assert d["kind"] == "connect" and d["channel"] == "linkedin"
+    assert d["recruiterProfile"] == "https://www.linkedin.com/in/recruiter-1"
+    assert d["links"] == ["https://acme.example.com/jobs/9"]
+    assert d["id"] == O.person_id("recruiter-1")
+
+
+def test_message_when_connected_and_pending_is_skipped():
+    out = run_pick(posts=[post(1, connection="connected"), post(2, connection="pending")])
+    assert [d["kind"] for d in out["drafts"]] == ["message"]
+    assert "pending" in out["skipped"][0]["why"]
+
+
+def test_email_only_from_post_or_profile():
+    mail = "jobs" + AT + "acme.example.com"
+    d = run_pick(posts=[post(1, text=f"Hiring! Send your resume to {mail}.")])["drafts"][0]
+    assert (d["channel"], d["address"], d["addressSource"]) == ("email", mail, "post")
+    prof = "r2" + AT + "acme.example.com"
+    d = run_pick(posts=[post(2, profile_email=prof)])["drafts"][0]
+    assert (d["address"], d["addressSource"]) == (prof, "profile")
+    noreply = "no-reply" + AT + "acme.example.com"
+    d = run_pick(posts=[post(3, text=f"Questions? {noreply}")])["drafts"][0]
+    assert d["channel"] == "linkedin" and d["address"] == ""
+
+
+def test_never_the_same_person_twice():
+    existing = [{"id": O.person_id("recruiter-1"), "postUrl": "https://www.linkedin.com/posts/other"}]
+    out = run_pick(posts=[post(1), post(1, url="https://www.linkedin.com/posts/recruiter-1_again-7")], outreach=existing)
+    assert out["drafts"] == [] and all("already" in s["why"] for s in out["skipped"])
+    out = run_pick(posts=[post(2), post(2, url="https://www.linkedin.com/posts/recruiter-2_second")])
+    assert len(out["drafts"]) == 1
+
+
+def test_skips_people_the_user_already_wrote_to():
+    mail = "r3" + AT + "acme.example.com"
+    out = run_pick(posts=[post(1), post(3, text=f"mail {mail}")],
+                   contacted=["https://www.linkedin.com/in/Recruiter-1"], referral_asks=[])
+    assert [d["id"] for d in out["drafts"]] == [O.person_id("recruiter-3")]
+    out = run_pick(posts=[post(3, text=f"mail {mail}")], contacted=[f"Recruiter <{mail}>"])
+    assert out["drafts"] == []
+    asks = [{"address": "https://www.linkedin.com/in/recruiter-4", "channel": "linkedin"}]
+    assert run_pick(posts=[post(4)], referral_asks=asks)["drafts"] == []
+
+
+def test_bad_links_and_company_pages_and_old_posts_skipped():
+    out = run_pick(posts=[
+        post(1, url="http://www.linkedin.com/posts/x"),
+        post(2, url="https://evil.example.com/posts/x"),
+        post(3, author_profile="https://www.linkedin.com/company/acme"),
+        post(4, posted_at="2026-11-01T00:00:00Z"),
+        post(5, url="https://user:pw" + AT + "www.linkedin.com/posts/x"),
+    ])
+    assert out["drafts"] == [] and len(out["skipped"]) == 5
+
+
+def test_caps_per_run_per_day_and_linkedin_shared_with_referrals():
+    out = run_pick(posts=[post(i) for i in range(1, 9)], settings={**ON, "outreachPerRun": 3})
+    assert len(out["drafts"]) == 3 and out["left"]["run"] == 0
+    today = [{"id": f"x{i}", "createdAt": "2026-12-14T05:00:00Z"} for i in range(10)]
+    assert run_pick(posts=[post(1)], outreach=today)["drafts"] == []
+    asks = [{"channel": "linkedin", "sent": [{"kind": "connect", "at": "2026-12-14T09:00:00Z"}] * 15}]
+    out = run_pick(posts=[post(1), post(2, connection="connected")], referral_asks=asks)
+    assert [d["kind"] for d in out["drafts"]] == ["message"] and out["left"]["connects"] == 0
+
+
+def test_settings_clamped_and_bad_values_ignored():
+    s = O.settings_of({"settings": {"outreachMode": True, "outreachPerRun": 99, "outreachPerDay": "x"}})
+    assert s["mode"] == "on" and s["per_run"] == 15 and s["per_day"] == O.DEFAULTS["per_day"]
+
+
+def test_accepted_connection_gets_one_message():
+    doc = {"id": "li-1", "recruiterProfile": "https://www.linkedin.com/in/a", "connection": "connected",
+           "sent": [{"kind": "connect", "at": "2026-12-10T00:00:00Z"}]}
+    assert O.pick({"now": NOW, "outreach": [doc]})["next"] == [{"id": "li-1", "kind": "message", "recruiterProfile": doc["recruiterProfile"]}]
+    done = {**doc, "sent": doc["sent"] + [{"kind": "message", "at": "2026-12-11T00:00:00Z"}]}
+    waiting = {**doc, "draftStatus": "proposed"}
+    assert O.pick({"now": NOW, "outreach": [done, waiting]})["next"] == []
+
+
+def test_cli_round_trip():
+    r = subprocess.run([sys.executable, str(SCRIPT), "pick"], input=json.dumps({"now": NOW, "settings": ON, "posts": [post(1)]}),
+                       capture_output=True, text=True, check=True)
+    assert json.loads(r.stdout)["drafts"][0]["kind"] == "connect"
+    bad = subprocess.run([sys.executable, str(SCRIPT), "pick"], input="[]", capture_output=True, text=True)
+    assert bad.returncode == 2
+
+
+# ---------- gate ----------
+
+LI = {"kind": "connect", "draft_status": "approved", "approved_body": "Hi Asha, saw your ML Engineer post. Would love to connect.",
+      "send_body": "Hi Asha, saw your ML Engineer post. Would love to connect.", "to": "https://www.linkedin.com/in/asha-r/",
+      "saved_profile": "https://www.linkedin.com/in/asha-r", "connection": "none", "sent_today": 2, "daily_cap": 15}
+MAILTO = "asha" + AT + "acme.example.com"
+MAIL = {"kind": "email", "draft_status": "approved", "approved_body": "Hi Asha, I'd like to apply.", "send_body": "Hi Asha, I'd like to apply.",
+        "to": MAILTO, "saved_address": MAILTO, "address_source": "post", "source_text": f"Send CVs to {MAILTO} today", "daily_cap": 10}
+
+
+def test_gate_registered():
+    assert GATES["outreach_send"][1] is outreach_send_gate
+
+
+def test_gate_allows_only_the_approved_text_to_the_saved_person():
+    assert outreach_send_gate(OutreachSendInput(**LI)).allow
+    for change in ({"draft_status": "proposed"}, {"send_body": LI["send_body"] + " Also"}, {"to": "https://www.linkedin.com/in/someone"},
+                   {"connection": "connected"}, {"connection": "pending"}, {"sent_today": 15}, {"already_contacted": True},
+                   {"sent_kinds": ["connect"]}, {"sent_kinds": ["email"]}, {"cc": ["x"]},
+                   {"send_body": "a — b", "approved_body": "a — b"}, {"send_body": "x" * 201, "approved_body": "x" * 201}):
+        assert not outreach_send_gate(OutreachSendInput(**{**LI, **change})).allow, change
+
+
+def test_gate_message_needs_connection_and_goes_once():
+    msg = {**LI, "kind": "message", "connection": "connected", "sent_kinds": ["connect"]}
+    assert outreach_send_gate(OutreachSendInput(**msg)).allow
+    assert not outreach_send_gate(OutreachSendInput(**{**msg, "connection": "none"})).allow
+    assert not outreach_send_gate(OutreachSendInput(**{**msg, "sent_kinds": ["connect", "message"]})).allow
+
+
+def test_gate_email_needs_an_address_from_the_post_or_profile_and_opens_the_send_window():
+    assert outreach_send_gate(OutreachSendInput(**MAIL)).allow
+    assert guardlib.check_tool("mcp__Gmail__send_message", {"body": MAIL["send_body"]}) is None
+    guessed = "asha.r" + AT + "acme.example.com"
+    for change in ({"source_text": "Send CVs via the careers page"}, {"address_source": ""}, {"to": guessed, "saved_address": guessed},
+                   {"to": "other" + AT + "acme.example.com"}, {"sent_kinds": ["connect"]}, {"sent_today": 10}):
+        assert not outreach_send_gate(OutreachSendInput(**{**MAIL, **change})).allow, change
+
+
+def test_guard_stops_claude_approving_outreach_or_writing_user_fields():
+    w = "mcp__claude-artifacts__db_write"
+    assert guardlib.check_tool(w, {"ops": [{"path": "outreach/li-1", "data": {"draftStatus": "approved"}}]})
+    assert guardlib.check_tool(w, {"ops": [{"path": "outreach/li-1", "data": {"userAction": "skip"}}]})
+    assert guardlib.check_tool(w, {"ops": [{"path": "outreach/li-1", "data": {"draftStatus": "proposed"}}]}) is None

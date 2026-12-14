@@ -23,6 +23,7 @@ Run with: `echo '<json>' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.p
 | `transition` | before writing an application status to the panel | `current`, `new`, `reason`; for `blocked` or `failed` also `company`, `role`, `kind`, `url`, `next_step`, `quick_apply_only`, `user_queued` |
 | `referral` | before moving a `referrals` job record to a new state (see `referrals`) | `current`, `new`, `outcome`, `given_by`, `user_said`, `live_verdict`, `followups_done`, `all_declined`, `close_risk`, `asked_count` |
 | `referral_send` | before sending an approved referral email or LinkedIn message | `kind`, `channel`, `draft_status`, `approved_body`, `send_body`, `saved_address`, `to`, `cc`, `sent_kinds`, `job_state`, `is_referrer`, `hours_since_last`, `followup_hours`, `max_followups`, `connection`, `sent_today`, `daily_cap` |
+| `outreach_send` | before sending an approved connection request, LinkedIn message or email to a recruiter found through a hiring post (see `jobhunt_outreach.py`) | `kind` (`connect`, `message`, `email`), `draft_status`, `approved_body`, `send_body`, `to`, `cc`, `saved_profile`, `saved_address`, `address_source` (`post` or `profile`), `source_text` (the text the address was read from), `sent_kinds`, `already_contacted`, `connection`, `sent_today`, `daily_cap` |
 
 ## Building the inputs
 
