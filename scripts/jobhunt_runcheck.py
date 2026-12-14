@@ -143,7 +143,8 @@ def check(s: dict) -> dict:
 
     # jobs blocked on a form question must be tied to a pending answer, and be retried once it is answered
     ans = {a.get("id"): a for a in s.get("answers") or [] if isinstance(a, dict)}
-    done = {k for k, a in ans.items() if a.get("pending") is not True and str(a.get("answer") or "").strip()}
+    from jobhunt_answers import answered
+    done = {k for k, a in ans.items() if answered({**a, "id": k})}
     asked = re.compile(r"\b(answer|question|years of|skill years|rounding|screening)\b", re.I)
     unlinked, stuck = [], []
     for a in s.get("applications") or []:

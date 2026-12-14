@@ -277,3 +277,23 @@ def test_years_from_the_resume_are_saved_as_the_figure_and_user_edits_win():
 def test_years_value_forms():
     assert A.years_value("4 years.") == 4.0 and A.years_value("4 year(s)") == 4.0 and A.years_value(".5") == 0.5
     assert A.years_value("+4") is None and A.years_value("4+") is None
+
+
+def test_resume_update_takes_effect_and_user_edits_with_units_win():
+    profile = {**PROFILE, "skill_years": {}, "source_facts": {"resume": {"skill_years": {"python": 4.5}}}}
+    saved = {"id": "src-skill-years-python", "skill": "python", "answer": "3.6", "factValue": "3.6", "foundIn": "resume"}
+    assert A.skill_years_known(profile, [saved])["python"] == (4.5, "resume")
+    out = A.match({"questions": [{"label": "Years of experience in Python?"}], "answers": [saved], "profile": profile})
+    assert out["found"][0]["answer"] == "4.5" and out["found"][0]["factValue"] == "4.5"
+    for edit in ("5 years", "5", "5 yrs"):
+        assert A.skill_years_known(profile, [{**saved, "answer": edit}])["python"][0] == 5.0, edit
+
+
+def test_years_question_is_asked_as_one_number_and_bad_rounding_is_asked_again():
+    saved = [{"id": "years-java", "skill": "java", "kind": "years", "answer": "", "pending": True, "options": ["0-2 Years", "3-5 Years"]}]
+    out = A.gaps({"answers": saved, "now": "2026-12-14T10:00:00Z",
+                  "jobs": [{"key": "j1", "denied": [{"question": "Years of Java", "reason": "no stated years for this skill", "skill": "java"}]}]})
+    assert out["writes"][0]["doc"]["options"] == []
+    bad = [{"id": "year-rounding", "answer": "round it", "profileField": "yearRounding"}]
+    r = A.ready({"answers": bad, "applications": [{"id": "a", "status": "blocked", "waitingOn": ["year-rounding"]}]})
+    assert r["retry"] == [] and r["reask"] == ["year-rounding"]

@@ -140,9 +140,12 @@ def _g(v) -> str:
 
 
 def answered(a: dict | None) -> bool:
-    """An answer the hunt can use: given, not pending, and for a skill's years a number it can read."""
+    """An answer the hunt can use: given, not pending, for a skill's years a number it can read, and for the rounding
+    question one of nearest, up or down."""
     if not a or a.get("pending") is True or not str(a.get("answer", "")).strip():
         return False
+    if a.get("profileField") == "yearRounding" or a.get("id") == "year-rounding":
+        return str(a["answer"]).strip().lower() in ("nearest", "up", "down")
     return not a.get("skill") or years_value(a.get("answer")) is not None
 
 
@@ -155,12 +158,15 @@ def skill_years_known(profile: dict, answers: list[dict]) -> dict:
             if (n := years_value(v)) is not None:
                 out[canon_skill(k)] = (n, src)
     for a in answers:
-        # Older versions saved the form option picked for a resume or LinkedIn figure ("4 Years" for 3.6). While that
-        # page still states the skill, its own number wins over such a label; a bare number (the figure itself, or the
-        # user's own correction) is read like any answer.
-        if (a.get("foundIn") in SOURCES and canon_skill(a.get("skill", "")) in out
-                and not re.fullmatch(r"\s*\d+(?:\.\d+)?\s*", str(a.get("answer", "")))):
-            continue
+        # A years answer saved from the resume or LinkedIn gives way to the page while the page still states the skill,
+        # so an updated resume takes effect, unless the user changed it (it no longer equals the figure saved with it).
+        # Older versions saved the form option picked for the figure ("4 Years" for 3.6) and no figure; such a label
+        # gives way too.
+        if a.get("foundIn") in SOURCES and canon_skill(a.get("skill", "")) in out:
+            n, saved = years_value(a.get("answer")), years_value(a.get("factValue"))
+            bare = re.fullmatch(r"\s*(?:\d+(?:\.\d*)?|\.\d+)\s*", str(a.get("answer", ""))) is not None
+            if n is None or (n == saved if saved is not None else not bare):
+                continue
         if a.get("skill") and a.get("pending") is not True and (n := years_value(a.get("answer"))) is not None:
             out[canon_skill(a["skill"])] = (n, "answer:" + str(a.get("id", "")))
     for k, v in (profile.get("skill_years") or {}).items():
@@ -425,6 +431,7 @@ def match(d: dict) -> dict:
         # next run reads it without looking again. The user can edit or remove it there.
         "found": [{"id": "src-" + _slug(r["match"]["field"]), "question": r["label"], "answer": _g(r["match"].get("years", r["proposal"]["value"])),
                    "source": "stated", "foundIn": r["match"]["via"], "factKey": r["match"]["field"], "pending": False,
+                   **({"factValue": _g(r["match"]["years"])} if "years" in r["match"] else {}),
                    **({"skill": r["skill"], "kind": "years"} if r.get("skill") else {})}
                   for r in results if r["proposal"] and r["match"] and r["match"].get("via") in SOURCES],
         "answered": sum(1 for r in results if r["proposal"]),
@@ -460,6 +467,8 @@ def gaps(d: dict) -> dict:
             reuse.append({"jobKey": job, "id": aid})
             return
         doc = writes.get(aid) or {**base, **{k: v for k, v in (cur or {}).items() if k != "id"}}
+        if doc.get("skill") and doc.get("options"):
+            doc["options"] = []  # a skill's years are asked as one number; form options like "3-5 Years" cannot be read as one
         doc.setdefault("answer", "")
         doc.update(pending=True, source=doc.get("source") or "stated", askedAt=doc.get("askedAt") or now)
         jobs = list(dict.fromkeys([*(doc.get("jobs") or []), job]))
@@ -510,7 +519,8 @@ def ready(d: dict) -> dict:
     blocked = [a for a in d.get("applications", []) if isinstance(a, dict) and a.get("status") == "blocked" and a.get("waitingOn")]
     retry = [a.get("id") for a in blocked if all(w in done for w in a["waitingOn"])]
     # A waited-on answer that was given but cannot be used (a years answer like "4+") is asked again: merge
-    # {pending: true} into each of these answers docs so it shows as waiting on the user.
+    # {pending: true, options: []} into each of these answers docs so it shows as waiting on the user, with a number
+    # box rather than form options that cannot be read as one number.
     reask = sorted({w for a in blocked for w in a["waitingOn"] if w in answers and w not in done
                     and answers[w].get("pending") is not True and str(answers[w].get("answer", "")).strip()})
     patch = {}
