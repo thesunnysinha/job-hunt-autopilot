@@ -65,7 +65,7 @@ def check(s: dict) -> dict:
     elif status in ("done", "needs_attention") and (finished - started).total_seconds() < int(s.get("min_seconds", 120)):
         out.append(_f("run_complete", "fail", f"Run took {int((finished - started).total_seconds())} seconds. Too short to have synced, read mail and run lanes."))
 
-    if isinstance(s.get("unfinished"), str) and s["unfinished"].strip() and not any(f["id"] == "run_complete" for f in out):
+    if status != "skipped" and isinstance(s.get("unfinished"), str) and s["unfinished"].strip() and not any(f["id"] == "run_complete" for f in out):
         out.append(_f("run_complete", "fail", f"The run did not finish: {s['unfinished'].strip().rstrip('.')}.", fix="Relaunch the run to finish it."))
 
     if status == "skipped":

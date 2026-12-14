@@ -29,7 +29,7 @@ function asAgent(name, task, data) {
 const anyObject = { type: 'object' }
 const planSchema = {
   type: 'object',
-  required: ['stop', 'runId', 'slug', 'waves', 'lanes', 'discover'],
+  required: ['stop', 'deliberate', 'runId', 'slug', 'waves', 'lanes', 'discover'],
   properties: {
     stop: { type: 'boolean' },
     stopReason: { type: 'string' },
@@ -87,6 +87,11 @@ async function finish(runId, slug, how, text, broken, deliberate = '') {
   // Without a run id there is no way to tell this launch's runs doc from another run's, so nothing is
   // checked or written; the next run marks a doc left running as aborted.
   if (!runId) return `Run check: fail.\n- fail: The run has no run id, so it could not be checked. Fix: Relaunch the workflow.\n\n${text}`
+  // The run-checker reads the panel by its slug, so without one it cannot check anything.
+  if (!slug) {
+    const lead = broken ? `Run check: fail.\n- fail: The run did not finish: ${how}. Fix: Relaunch the workflow.` : 'Run check: not run.'
+    return `${lead}\n- The pre-work did not return the panel slug, so run ${runId} could not be checked. Ask to check run ${runId} to run it.\n\n${text}`
+  }
   // A deliberate stop (its reason in `deliberate`) is checked as skipped, not as an unfinished run.
   let check = await checkRun(runId, slug, how, !deliberate, broken, deliberate)
   if (!check && broken) return `Run check: fail.\n- fail: The run did not finish: ${how}, and the check did not finish either. Fix: Relaunch the workflow, or ask to check run ${runId}.\n\n${text}`
@@ -112,11 +117,11 @@ if (!plan) return finish(null, '', 'the pre-work stopped', 'The hunt stopped bef
 if (plan.stop) {
   const why = `The hunt did not run: ${plan.stopReason || 'the pre-work said to stop'}.`
   // A stop before the runs doc was written (for example the run period ended) leaves nothing to check.
-  if (!plan.runId) return `${why} No run was recorded, so there was nothing to check.`
+  if (!plan.runId) return plan.deliberate === true ? `${why} No run was recorded, so there was nothing to check.` : finish(null, '', 'the pre-work stopped', `${why} No run was recorded.`, true)
   // Only a stop the pre-work calls deliberate is checked as skipped; any other stop is checked as a run that did not finish.
   return plan.deliberate === true
     ? finish(plan.runId, plan.slug, 'the pre-work stopped it on purpose', why, false, plan.stopReason || 'the pre-work said to stop')
-    : finish(plan.runId, plan.slug, `the pre-work stopped it: ${plan.stopReason || 'no reason given'}`, why, true)
+    : finish(plan.runId, plan.slug, `the pre-work stopped (${plan.stopReason || 'no reason given'})`, why, true)
 }
 if (!plan.runId) return finish(null, '', 'the pre-work returned no run id', 'The hunt stopped: the pre-work returned no run id, so no lane was started. Relaunch the workflow to try again.', true)
 
