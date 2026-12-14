@@ -5,9 +5,10 @@ Pure standard library, no network. The run-checker agent reads the panel, the sc
 Drive link sharing, builds one snapshot, and this script decides pass, warn or fail per check. Exit 0 for
 pass or warn, 3 for fail, 2 for invalid input.
 
-Snapshot: {now, run, platforms[], inbox[], applications[], profile, schedule, crawl, min_seconds, final, unfinished}
+Snapshot: {now, run, platforms[], inbox[], applications[], profile, schedule, crawl, min_seconds, final, unfinished, stopped}
 final: true only when the check is the run's own last step (a run still marked running then fails).
 unfinished: a reason the runner knows the run did not finish (for example no report), which fails run_complete.
+stopped: the reason a runner stopped the run on purpose; the run is then checked as skipped, whatever its status.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ import re
 import sys
 from datetime import datetime, timezone
 
-DONE = {"done", "failed", "skipped"}
+DONE = {"done", "failed", "skipped", "needs_attention"}
 
 
 def _t(ts):
@@ -47,6 +48,10 @@ def check(s: dict) -> dict:
     if not run.get("id") or not started:
         return {"status": "fail", "run_id": run.get("id"), "findings": [_f("run_recorded", "fail", "No run record with a start time. The run left no log.")], "user_actions": []}
 
+    stopped = s.get("stopped")
+    if isinstance(stopped, str) and stopped.strip():
+        return _wrap(run, [_f("skipped", "info", f"Run was stopped on purpose: {stopped.strip().rstrip('.')}.")])
+
     # run_complete
     if status == "running":
         if s.get("final") is True:
@@ -61,7 +66,7 @@ def check(s: dict) -> dict:
         out.append(_f("run_complete", "fail", f"Run took {int((finished - started).total_seconds())} seconds. Too short to have synced, read mail and run lanes."))
 
     if isinstance(s.get("unfinished"), str) and s["unfinished"].strip() and not any(f["id"] == "run_complete" for f in out):
-        out.append(_f("run_complete", "fail", f"The run did not finish: {s['unfinished'].strip()}.", fix="Relaunch the run to finish it."))
+        out.append(_f("run_complete", "fail", f"The run did not finish: {s['unfinished'].strip().rstrip('.')}.", fix="Relaunch the run to finish it."))
 
     if status == "skipped":
         return _wrap(run, out + [_f("skipped", "info", run.get("note") or "Run was skipped on purpose.")])

@@ -60,11 +60,12 @@ const checkSchema = {
 // Last step of every run, even one that stopped early: the run-checker checks the run on its own and
 // writes `check` on the runs doc. The final text always leads with its result (run-pipeline, "Last step").
 // `final: true` makes the check script fail a runs doc still marked running, and `unfinished` (the workflow
-// got no report) fails it too, so the check written on the doc and the text agree that the run did not finish.
-async function checkRun(runId, slug, how, final, broken) {
+// got no report) fails it too. Both reach the doc only if the run-checker copies them into its snapshot, so
+// the text also forces a fail for a broken run. `stopped` makes the check treat a deliberate stop as skipped.
+async function checkRun(runId, slug, how, final, broken, deliberate) {
   phase('Check')
   return agent(
-    asAgent('run-checker', `Check this run as the check-run skill says, as the last step of the run, and return {status, findings, user_actions}. Check only the run with id ${runId}. How the run ended: ${how}.`, { slug, runId, trigger, final, ...(broken ? { unfinished: how } : {}) }),
+    asAgent('run-checker', `Check this run as the check-run skill says, as the last step of the run, and return {status, findings, user_actions}. Check only the run with id ${runId}. How the run ended: ${how}.`, { slug, runId, trigger, final, ...(broken ? { unfinished: how } : {}), ...(deliberate ? { stopped: deliberate } : {}) }),
     { schema: checkSchema, label: 'run check', stallMs: 900000 },
   )
 }
@@ -81,12 +82,13 @@ function checkText(check) {
   return lines.join('\n')
 }
 
-async function finish(runId, slug, how, text, broken, deliberate = false) {
+async function finish(runId, slug, how, text, broken, deliberate = '') {
   // Without a run id there is no way to tell this launch's runs doc from another run's, so nothing is
   // checked or written; the next run marks a doc left running as aborted.
   if (!runId) return `Run check: fail.\n- fail: The run has no run id, so it could not be checked. Fix: Relaunch the workflow.\n\n${text}`
-  // A deliberate stop is checked without final, so a doc the pre-work left running is not called unfinished.
-  let check = await checkRun(runId, slug, how, !deliberate, broken)
+  // A deliberate stop (its reason in `deliberate`) is checked as skipped, not as an unfinished run.
+  let check = await checkRun(runId, slug, how, !deliberate, broken, deliberate)
+  if (!check && broken) return `Run check: fail.\n- fail: The run did not finish: ${how}, and the check did not finish either. Fix: Relaunch the workflow, or ask to check run ${runId}.\n\n${text}`
   if (check && broken) {
     const has = (check.findings || []).some(f => f && f.id === 'run_complete' && f.severity === 'fail')
     const findings = has ? check.findings : [{ id: 'run_complete', severity: 'fail', message: `The run did not finish: ${how}.`, for: 'claude', fix: 'Relaunch the workflow to finish the run.' }, ...(check.findings || [])]
@@ -109,7 +111,7 @@ if (!plan) return finish(null, '', 'the pre-work stopped', 'The hunt stopped bef
 if (plan.stop) {
   const why = `The hunt did not run: ${plan.stopReason || 'the pre-work said to stop'}.`
   // A stop before the runs doc was written (for example the run period ended) leaves nothing to check.
-  return plan.runId ? finish(plan.runId, plan.slug, 'the pre-work said not to run', why, false, true) : `${why} No run was recorded, so there was nothing to check.`
+  return plan.runId ? finish(plan.runId, plan.slug, 'the pre-work said not to run', why, false, plan.stopReason || 'the pre-work said to stop') : `${why} No run was recorded, so there was nothing to check.`
 }
 if (!plan.runId) return finish(null, '', 'the pre-work returned no run id', 'The hunt stopped: the pre-work returned no run id, so no lane was started. Relaunch the workflow to try again.', true)
 

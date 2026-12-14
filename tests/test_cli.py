@@ -318,6 +318,29 @@ def test_runcheck_unfinished_fails_a_done_run_once():
     assert code == 3 and len(rc) == 1 and "the report was not written" in rc[0]["message"]
 
 
+def test_runcheck_unfinished_reason_ends_in_one_period():
+    s = json.loads(_snap())
+    s["unfinished"] = "no report."
+    rc = [x for x in _check(json.dumps(s))[1]["findings"] if x["id"] == "run_complete"]
+    assert rc[0]["message"] == "The run did not finish: no report."
+
+
+def test_runcheck_stopped_run_is_skipped_even_if_still_running():
+    s = json.loads(_snap())
+    s["run"]["status"] = "running"
+    s["stopped"] = "paused"
+    code, out = _check(json.dumps(s))
+    assert code == 0 and out["status"] == "pass"
+    assert [x["id"] for x in out["findings"]] == ["skipped"]
+
+
+def test_runcheck_needs_attention_counts_as_ended():
+    s = json.loads(_snap())
+    s["run"]["status"] = "needs_attention"
+    ids = {x["id"] for x in _check(json.dumps(s))[1]["findings"] if x["severity"] == "fail"}
+    assert "run_complete" not in ids
+
+
 def test_runcheck_missing_lane_and_stale_sync_fail():
     s = json.loads(_snap())
     s["run"]["lanes"] = s["run"]["lanes"][:1]

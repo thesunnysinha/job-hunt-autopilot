@@ -92,6 +92,9 @@ def test_run_check_fails_when_recording_stops(tmp_path):
     assert res["out"].startswith("Run check: fail.\n- fail: Still running.\n\n")
     assert res["out"].endswith("finished lanes are not run again.")
     res = run_harness(tmp_path, FULL_PLAN, record_js="null", check_js="null")
+    assert res["out"].startswith("Run check: fail.\n- fail: The run did not finish: the lanes finished but recording stopped, and the check did not finish either.")
+    assert "check run r1" in res["out"].split("\n\n")[0]
+    res = run_harness(tmp_path, FULL_PLAN, check_js="null")
     assert res["out"].startswith("Run check: it did not finish")
 
 
@@ -114,4 +117,5 @@ def test_stop_checks_only_a_recorded_run(tmp_path):
     assert res["calls"] == ["pre-work", "run check"]
     assert res["out"] == "Run check: pass.\n\nThe hunt did not run: paused."
     assert '"final":false' in res["prompts"]["run check"] and "unfinished" not in res["prompts"]["run check"]
+    assert '"stopped":"paused"' in res["prompts"]["run check"]
     assert 'status "skipped"' in res["prompts"]["pre-work"] and "run-checker: this workflow starts them" in res["prompts"]["pre-work"]
