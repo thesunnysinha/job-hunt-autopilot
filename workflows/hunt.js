@@ -46,6 +46,46 @@ const planSchema = {
   },
 }
 
+const checkSchema = {
+  type: 'object',
+  required: ['status'],
+  properties: {
+    status: { type: 'string', enum: ['pass', 'warn', 'fail'] },
+    findings: { type: 'array', items: anyObject },
+    user_actions: { type: 'array', items: { type: 'string' } },
+  },
+}
+
+// Last step of every run, even one that stopped early: the run-checker checks the run on its own and
+// writes `check` on the runs doc. The final text always leads with its result (run-pipeline, "Last step").
+async function checkRun(runId, how) {
+  phase('Check')
+  const which = runId
+    ? `Check only the run with id ${runId}.`
+    : 'The pre-work stopped before naming the run. Check only the newest runs doc whose runner is "workflow" and whose status is "running". If there is none, write nothing and return status "fail" with one finding saying the run left no record.'
+  return agent(
+    asAgent('run-checker', `Check this run as the check-run skill says and return {status, findings, user_actions}. ${which} How the run ended: ${how}.`, { runId: runId || null, trigger }),
+    { schema: checkSchema, label: 'run check', stallMs: 900000 },
+  )
+}
+
+function checkText(check) {
+  if (!check) return 'Run check: it did not finish, so this run is not confirmed. Ask to "check the last run" to run it again.'
+  const lines = [`Run check: ${check.status}.`]
+  for (const a of check.user_actions || []) lines.push(`- For you: ${a}`)
+  const rank = { fail: 0, warn: 1 }
+  const shown = (check.findings || [])
+    .filter(f => f && (f.severity === 'fail' || f.severity === 'warn'))
+    .sort((a, b) => (a.for === 'user' ? 0 : 1) - (b.for === 'user' ? 0 : 1) || rank[a.severity] - rank[b.severity])
+  for (const f of shown) lines.push(`- ${f.severity}: ${f.message || f.id}${f.fix ? ` Fix: ${f.fix}` : ''}`)
+  return lines.join('\n')
+}
+
+async function finish(runId, how, text) {
+  const check = await checkRun(runId, how)
+  return `${checkText(check)}\n\n${text}`
+}
+
 phase('Prepare')
 const plan = await agent([
   RULES,
@@ -55,8 +95,12 @@ const plan = await agent([
   'Return JSON: stop (true when the run must not go on, for example the schedule period ended), stopReason, runId (the runs doc id), lanes (one per planned lane: platform and the full lane input the skill describes, including its queue items), waves (lane platform names per wave, from the plan), discover (true when the plan\'s explore list is not empty), explore (the plan\'s explore list), knownUrls (links from applications, queue, leads and the tracker, so discovery skips them) and notes (anything the report must say, such as platforms skipped as signed out).',
 ].join('\n\n'), { schema: planSchema, label: 'pre-work', stallMs: 1800000 })
 
-if (!plan) return 'The hunt stopped before planning. Relaunch the workflow to try again.'
-if (plan.stop) return `The hunt did not run: ${plan.stopReason || 'the pre-work said to stop'}.`
+if (!plan) return finish(null, 'the pre-work stopped before planning', 'The hunt stopped before planning. Relaunch the workflow to try again.')
+if (plan.stop) {
+  const why = `The hunt did not run: ${plan.stopReason || 'the pre-work said to stop'}.`
+  // A stop before the runs doc was written (for example the run period ended) leaves nothing to check.
+  return plan.runId ? finish(plan.runId, 'the pre-work said not to run', why) : `${why} No run was recorded, so there was nothing to check.`
+}
 
 let discovered = { companySite: [], byPlatform: {}, review: 0, searched: 0, found: 0 }
 if (plan.discover) {
@@ -117,7 +161,9 @@ const report = await agent([
   `Lane results (JSON): ${JSON.stringify(results)}`,
   `Discovery counts (JSON): ${JSON.stringify({ searched: discovered.searched || 0, found: discovered.found || 0, review: discovered.review || 0 })}`,
   `Notes from pre-work (JSON): ${JSON.stringify(plan.notes || [])}`,
-  'Then run the reporter agent and return its report text exactly, in the order the run-pipeline skill gives for the final report.',
+  'Then run the reporter agent and return its report text exactly, in the order the run-pipeline skill gives for the final report. Do not start the run-checker: this workflow starts it next and puts its result at the top.',
 ].join('\n\n'), { label: 'record and report', stallMs: 1800000 })
 
-return report || 'The lanes finished but recording stopped. Relaunch the workflow to finish recording; finished lanes are not run again.'
+return report
+  ? finish(plan.runId, 'recorded and reported', report)
+  : finish(plan.runId, 'the lanes finished but recording stopped', 'The lanes finished but recording stopped. Relaunch the workflow to finish recording; finished lanes are not run again.')

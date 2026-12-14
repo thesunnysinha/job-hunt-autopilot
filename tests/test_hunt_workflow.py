@@ -31,35 +31,73 @@ def test_no_banned_calls():
 
 def test_agents_it_names_exist():
     names = set(re.findall(r"asAgent\('([a-z-]+)'", source()))
-    assert names == {"job-crawler", "explorer", "platform-runner"}
+    assert names == {"job-crawler", "explorer", "platform-runner", "run-checker"}
     for n in names | {"reporter", "fit-triager", "link-validator"}:
         assert (ROOT / "agents" / f"{n}.md").exists(), n
     assert "job-hunt-autopilot:run-pipeline" in source()
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
-def test_script_parses_and_runs_with_fake_agents(tmp_path):
+def run_harness(tmp_path, plan_js, record_js="'report'", check_js="{ status: 'warn', findings: [{ id: 'x', severity: 'warn', message: 'Lane slow.', for: 'claude' }, { id: 'y', severity: 'fail', message: 'Task disabled.', for: 'user', fix: 'Turn it on.' }, { id: 'z', severity: 'info', message: 'fine' }], user_actions: ['Turn on the schedule'] }"):
     body = source().replace("export const meta", "const meta", 1)
     harness = tmp_path / "h.mjs"
     harness.write_text(
-        "const calls = [];\n"
+        "const calls = []; const prompts = {};\n"
         "globalThis.phase = () => {}; globalThis.log = () => {};\n"
         "globalThis.args = { trigger: 'scheduled' };\n"
         "globalThis.agent = async (prompt, opts) => {\n"
-        "  calls.push(opts.label);\n"
-        "  if (opts.label === 'pre-work') return { stop: false, runId: 'r1', discover: true, explore: ['web_crawler'],\n"
-        "    waves: [['LinkedIn', 'Naukri'], ['Company site']],\n"
-        "    lanes: [{ platform: 'LinkedIn', input: {} }, { platform: 'Naukri', input: {} }, { platform: 'Company site', input: {} }] };\n"
+        "  calls.push(opts.label); prompts[opts.label] = prompt;\n"
+        f"  if (opts.label === 'pre-work') return {plan_js};\n"
         "  if (opts.label === 'triage') return { companySite: [{ link: 'https://jobs.example.com/1' }], byPlatform: {} };\n"
-        "  if (opts.label === 'record and report') return 'report';\n"
+        f"  if (opts.label === 'record and report') return {record_js};\n"
+        f"  if (opts.label === 'run check') return {check_js};\n"
         "  return { ok: true };\n"
         "};\n"
         "const run = async () => {\n" + body + "\n};\n"
         "const out = await run();\n"
-        "console.log(JSON.stringify({ out, calls }));\n"
+        "console.log(JSON.stringify({ out, calls, prompts }));\n"
     )
     p = subprocess.run(["node", str(harness)], capture_output=True, text=True, timeout=30)
     assert p.returncode == 0, p.stderr
-    res = json.loads(p.stdout.strip().splitlines()[-1])
-    assert res["out"] == "report"
-    assert res["calls"] == ["pre-work", "job-crawler", "triage", "LinkedIn", "Naukri", "Company site", "record and report"]
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+FULL_PLAN = ("{ stop: false, runId: 'r1', discover: true, explore: ['web_crawler'], waves: [['LinkedIn', 'Naukri'], ['Company site']], "
+             "lanes: [{ platform: 'LinkedIn', input: {} }, { platform: 'Naukri', input: {} }, { platform: 'Company site', input: {} }] }")
+needs_node = pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+
+
+@needs_node
+def test_script_parses_and_runs_with_fake_agents(tmp_path):
+    res = run_harness(tmp_path, FULL_PLAN)
+    assert res["calls"] == ["pre-work", "job-crawler", "triage", "LinkedIn", "Naukri", "Company site", "record and report", "run check"]
+    out = res["out"]
+    assert out.startswith("Run check: warn.\n- For you: Turn on the schedule\n- fail: Task disabled. Fix: Turn it on.\n- warn: Lane slow.")
+    assert "fine" not in out and out.endswith("\n\nreport")
+    assert "Check only the run with id r1." in res["prompts"]["run check"]
+    assert "Do not start the run-checker" in res["prompts"]["record and report"]
+
+
+@needs_node
+def test_run_check_runs_when_recording_stops(tmp_path):
+    res = run_harness(tmp_path, FULL_PLAN, record_js="null", check_js="null")
+    assert res["calls"][-2:] == ["record and report", "run check"]
+    assert res["out"].startswith("Run check: it did not finish")
+    assert "recording stopped" in res["out"]
+
+
+@needs_node
+def test_run_check_runs_when_prework_fails(tmp_path):
+    res = run_harness(tmp_path, "null")
+    assert res["calls"] == ["pre-work", "run check"]
+    assert "newest runs doc" in res["prompts"]["run check"]
+    assert res["out"].startswith("Run check: warn.") and "stopped before planning" in res["out"]
+
+
+@needs_node
+def test_stop_checks_only_a_recorded_run(tmp_path):
+    res = run_harness(tmp_path, "{ stop: true, stopReason: 'the run period ended', runId: '', waves: [], lanes: [], discover: false }")
+    assert res["calls"] == ["pre-work"]
+    assert res["out"] == "The hunt did not run: the run period ended. No run was recorded, so there was nothing to check."
+    res = run_harness(tmp_path, "{ stop: true, stopReason: 'paused', runId: 'r9', waves: [], lanes: [], discover: false }", check_js="{ status: 'pass', findings: [] }")
+    assert res["calls"] == ["pre-work", "run check"]
+    assert res["out"] == "Run check: pass.\n\nThe hunt did not run: paused."
