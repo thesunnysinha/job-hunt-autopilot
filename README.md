@@ -140,12 +140,12 @@ The 18 agents behind them are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE
   computer. Uploads without asking happen only for the resume version you allowed on the panel.
 - Python 3.10+ and pydantic 2.6 or newer.
   - Claude runs the safety guard and the gates with the command `python3`, and Codex with `python`. If that command is
-    missing or is not a working Python where the plugin runs (on Windows, `python3` can be a Microsoft Store shortcut
-    that only opens the store), the guard does not run at all and cannot stop a blocked action for you.
+    missing or is not a working Python where the plugin runs (on Windows, `python3` and `python` can be Microsoft Store
+    shortcuts that only open the store), the guard does not run at all and cannot stop a blocked action for you.
   - Claude tries to install pydantic into the plugin's data folder at session start, only when no pydantic can be
     imported, and without telling you if it fails. An older pydantic already installed has to be upgraded by hand.
   - When pydantic cannot be found, the gates exit with an error. Claude's skills then apply the written rules by hand;
-    Codex reports that the gate could not run and stops before typing or submitting anything.
+    Codex reports that the gate could not run before typing or submitting anything.
 - Optional: Node.js, so the bundled Playwright and Chrome DevTools MCP servers can start. They use their own browser
   profile, so sign in there once.
 
