@@ -13,14 +13,24 @@ def safety(**kw):
 
 def test_always_allowed_uploads_cover_a_new_base_resume():
     assert not safety(action="upload_file", file_version="v2", approved_version="v1").allow
-    d = safety(action="upload_file", file_version="v2", approved_version="v1", always_allowed=True, base_version="v2")
+    d = safety(action="upload_file", file_version="v2", approved_version="v1", always_allowed=True, base_version="v2",
+               file_kind="resume")
     assert d.allow and "always" in d.reasons[0].lower()
     assert not safety(action="upload_file", always_allowed=True).allow   # not known to be the base resume
     assert not safety(action="upload_file", always_allowed=True, file_version="v2").allow   # base version unknown
     # a file made from an older base resume, or any other file, is not the user's current base resume
     assert not safety(action="upload_file", always_allowed=True, file_version="v1", base_version="v2").allow
     assert not safety(action="upload_file", always_allowed=True, file_version="v2", base_version="v2",
-                      tailor_allowed=False).allow
+                      file_kind="resume", tailor_allowed=False).allow
+    # a cover letter is new writing the user has not seen: Always allow for resumes never covers it
+    for kind in ("cover_letter", ""):
+        assert not safety(action="upload_file", always_allowed=True, file_version="v2", base_version="v2",
+                          file_kind=kind).allow
+
+
+def test_a_panel_approval_never_covers_a_file_from_an_older_base_resume():
+    assert not safety(action="upload_file", file_version="v1", approved_version="v1", base_version="v2").allow
+    assert safety(action="upload_file", file_version="v2", approved_version="v2", base_version="v2").allow
 
 
 def test_a_file_the_tailor_gate_refused_is_never_uploaded():
@@ -32,6 +42,11 @@ def test_guard_blocks_claude_writing_always_allow():
     for payload in ({"path": "profile/main", "data": {"alwaysAllow": {"upload_file": "now"}}},
                     {"docs": [{"path": "profile/main", "data": "{\"alwaysAllow\": {}}"}]}):
         assert guardlib.check_tool("mcp__claude-artifacts__db_write", payload)
+    # a write from a local file hides its fields from the guard, so protected collections refuse it
+    files = {"slug": "x", "files": [{"op": "merge", "path": "profile/main", "file_path": "/w/p.json"}]}
+    assert guardlib.check_tool("mcp__claude-artifacts__db_write_files", files)
+    other = {"slug": "x", "files": [{"op": "set", "path": "runs/r1", "file_path": "/w/r.json"}]}
+    assert guardlib.check_tool("mcp__claude-artifacts__db_write_files", other) is None
 
 
 def test_profile_updates_keep_their_own_standing_yes():
@@ -69,7 +84,12 @@ def test_runs_pass_the_panel_choice_to_the_gate():
     assert "always_allowed" in gates and "alwaysAllow" in gates
     for f in ("skills/apply-job-boards/SKILL.md", "agents/applicator.md", "skills/sync-platforms/SKILL.md"):
         text = (PLUGIN / f).read_text()
-        assert "alwaysAllow.upload_file" in text and "base_version" in text, f
+        assert "alwaysAllow.upload_file" in text and "base_version" in text and "file_kind" in text, f
     linkedin = (PLUGIN / "skills/apply-linkedin/SKILL.md").read_text()
-    assert "alwaysAllow.follow_company" in linkedin and "`follow_company`" in linkedin
+    assert "alwaysAllow.follow_company" in linkedin and "`follow_company`" in linkedin and "user_approved" in linkedin
     assert "alwaysAllow" in (PLUGIN / "docs/SETTINGS.md").read_text()
+
+
+def test_stop_always_allowing_clears_the_saved_kind():
+    html = (PLUGIN / "skills/setup-dashboard/references/dashboard.html").read_text()
+    assert "m[k]=on?new Date().toISOString():null" in html and "delete m[k]" not in html   # the panel's update merges, so a missing key stays

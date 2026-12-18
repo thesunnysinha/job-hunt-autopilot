@@ -30,6 +30,7 @@ class SafetyInput(Strict):
     auto_fix_profiles: bool = False
     file_version: str = Field("", description="upload_file: checksum of the base resume the file was made from")
     approved_version: str = Field("", description="upload_file: profile uploadApproval.version, set only by the user on the panel")
+    file_kind: str = Field("", description="upload_file: resume or cover_letter; only a resume can be always allowed")
     base_version: str = Field("", description="upload_file: profile baseResumeVersion.version, the user's current base resume")
     tailor_allowed: bool | None = Field(None, description="upload_file of a tailored file: the tailor gate result")
     user_allowed_check: bool = Field(False, description="complete_human_check: the runtime's own per-check tool answered that the user allowed this one check")
@@ -76,14 +77,16 @@ def safety_gate(i: SafetyInput) -> Decision:
 def _upload(i: SafetyInput) -> Decision:
     """A standing upload approval covers one resume version, the one the user approved on the panel, or every
     version of the user's own base resume once they pressed Always allow."""
-    if i.always_allowed and i.file_version and i.file_version == i.base_version:
+    if i.always_allowed and i.file_kind == "resume" and i.file_version and i.file_version == i.base_version:
         return Decision(allow=True, reasons=["the user always allows uploads of their base resume on the panel"])
-    if i.always_allowed and (not i.file_version or not i.base_version):
+    if i.always_allowed and i.file_kind == "resume" and (not i.file_version or not i.base_version):
         return deny("the resume version of this file or of the base resume is unknown, so it may not be the user's base resume; ask the user")
     if not i.approved_version:
         return deny("upload_file needs explicit user approval in chat, or the user approving this resume version on the panel")
     if not i.file_version:
         return deny("the resume version of this file is unknown, so the panel approval cannot cover it; ask the user")
+    if i.base_version and i.file_version != i.base_version:
+        return deny("this file was made from an older base resume; ask the user")
     if i.file_version != i.approved_version:
         return deny("the base resume changed since the user approved uploads; ask them to approve the new version on the panel")
     return Decision(allow=True, reasons=["the user approved uploads of this resume version on the panel"])
