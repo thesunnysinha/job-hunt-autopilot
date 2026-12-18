@@ -96,3 +96,56 @@ def test_every_matched_proposal_passes_the_gate():
     for label in ["Years of Python experience", "Years of experience in Generative AI?", "Total experience (years)"]:
         r = match(label)
         assert g.answer_gate(g.AnswerInput(profile=PROFILE, proposal=r["proposal"])).allow, label
+
+
+def test_skill_named_at_the_start_of_a_short_label():
+    assert match("Python experience in years")["proposal"]["skill"] == "python"
+    k = match("Kubernetes experience (years)")
+    assert k["category"] == "skill_years" and k["needs"] == "answer"
+    for label in ["Years of total IT experience", "Years of relevant work experience", "Overall professional experience (years)",
+                  "Years of full-time work experience", "Total experience in years?"]:
+        assert match(label)["proposal"]["topic"] == "total_exp", label
+
+
+def test_dropdowns_never_go_above_the_cap():
+    r = match("Years of Python experience", options=["1", "2", "3", "4", "5+"])
+    assert r["proposal"]["value"] == "4"
+    assert g.answer_gate(g.AnswerInput(profile=PROFILE, proposal=r["proposal"])).allow
+    assert not gate(topic="skill", skill="python", value="5+", options=["1", "2", "3", "4", "5+"]).allow
+    assert not gate(topic="skill", skill="genai", value="3-5", options=["1-2", "3-5"]).allow
+    assert gate(topic="skill", skill="genai", value="1-2", options=["1-2", "3-5"]).allow
+
+
+def test_ai_tools_are_capped_but_never_filled_from_the_ai_field():
+    p = {**PROFILE, "skill_years": {"langchain": 4}}
+    assert not g.answer_gate(g.AnswerInput(profile=p, proposal=dict(question="q", kind="years", topic="skill", skill="LangChain", value=4, source="stated"))).allow
+    assert skill_cap("langchain", 4, 4.2, 2.5) == 2.5
+    assert skill_cap("pytorch", None, 4.2, 2.5) is None
+
+
+def test_gate_reads_skill_names_the_way_the_bank_does():
+    assert gate(topic="skill", skill="Machine Learning", value=2).allow
+    assert gate(topic="skill", skill="K8s", value=1).allow is False
+    assert gate(topic="skill", skill="Python", value=4.2).allow
+
+
+def test_a_years_proposal_naming_a_skill_follows_the_skill_rule_whatever_its_topic():
+    assert not gate(topic="other", skill="rust", value=3, source="estimate").allow
+    assert not gate(topic="other", skill="genai", value=3).allow
+
+
+def test_numbers_stored_as_text_are_read():
+    p = {**PROFILE, "total_exp": "4.2", "ai_exp": "2.5"}
+    r = A.match({"questions": [{"label": "Years of Python experience"}, {"label": "Years of LLM experience"}], "answers": [], "profile": p})["results"]
+    assert [x["proposal"]["value"] for x in r] == [4.2, 2.5]
+
+
+def test_match_names_the_cap_that_applied():
+    p = {**PROFILE, "total_exp": 2.0, "skill_years": {}}
+    r = A.match({"questions": [{"label": "Years of GenAI experience"}], "answers": [], "profile": p})["results"][0]
+    assert r["proposal"]["value"] == 2.0 and r["match"]["field"] == "total_exp"
+
+
+def test_form_replay_passes_the_ai_field_to_the_gate():
+    import jobhunt_formscan as F
+    assert "ai_exp" in F.GATE_FIELDS

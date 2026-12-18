@@ -264,7 +264,7 @@ def scan(html: str) -> dict:
     return {"questions": out}
 
 
-GATE_FIELDS = ("total_exp", "skill_years", "ctc_current", "ctc_expected", "ctc_min", "notice_days", "notice_rule", "locations",
+GATE_FIELDS = ("total_exp", "ai_exp", "skill_years", "ctc_current", "ctc_expected", "ctc_min", "notice_days", "notice_rule", "locations",
                "deal_breakers", "mnc_relax", "max_exp_gap", "facts", "avoid_ats", "year_rounding", "quick_apply_only")
 
 

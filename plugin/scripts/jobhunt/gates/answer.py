@@ -9,7 +9,7 @@ from pydantic import Field
 
 from ..common import Decision, Strict, deny
 from ..models import Profile
-from ..skillyears import AI_SKILLS, skill_cap
+from ..skillyears import AI_SKILLS, AI_TOOLS, canon_skill, skill_cap
 
 
 class AnswerProposal(Strict):
@@ -50,6 +50,7 @@ def answer_gate(i: AnswerInput) -> Decision:
     if a.kind == "years" and a.topic == "total_exp" and (a.skill or "").strip():
         return deny(f"the question asks about {a.skill}: answer with that skill's years, never total experience")
     if a.kind == "years" and a.whole_number and not a.options:
+        # Rounding is monotonic, so a skill rounded by the saved rule never passes total (or AI) experience rounded the same way.
         base = p.total_exp if a.topic == "total_exp" else _skill_years(p, a.skill)
         if base is None:
             return deny("no stated years for this skill: ask the user once")
@@ -76,12 +77,12 @@ def answer_gate(i: AnswerInput) -> Decision:
         return _match(a, float(p.notice_days), "notice period", flags, rule=p.notice_rule, days=True)
     if a.kind == "years" and a.options and a.topic == "total_exp":
         return _match(a, p.total_exp, "total experience", flags)
-    if a.kind == "years" and a.topic == "skill":
+    if a.kind == "years" and (a.topic == "skill" or (a.topic == "other" and (a.skill or "").strip())):
         known = _skill_years(p, a.skill)
         if known is None:
             return deny(f"no stated years for {a.skill or 'this skill'}: ask the user")
         if a.options:
-            return _match(a, known, f"{a.skill} years", flags)
+            return _match(a, known, f"{a.skill} years", flags, rule="shorter")
         n = _num(a.value)
         if n is None:
             return deny("years answer must be a number")
@@ -112,12 +113,13 @@ def answer_gate(i: AnswerInput) -> Decision:
 
 
 def _skill_years(p: Profile, skill: str | None) -> float | None:
-    s = (skill or "").strip().lower()
-    return skill_cap(s, p.skill_years.get(s), p.total_exp, p.ai_exp)
+    s = canon_skill(skill)
+    stated = next((v for k, v in p.skill_years.items() if canon_skill(k) == s), None)
+    return skill_cap(s, stated, p.total_exp, p.ai_exp)
 
 
 def _ai_note(p: Profile, skill: str | None) -> str:
-    return f" or AI experience {p.ai_exp:g}" if (skill or "").strip().lower() in AI_SKILLS and p.ai_exp is not None else ""
+    return f" or AI experience {p.ai_exp:g}" if canon_skill(skill) in AI_SKILLS | AI_TOOLS and p.ai_exp is not None else ""
 
 
 _RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:-|to)\s*(\d+(?:\.\d+)?)")
