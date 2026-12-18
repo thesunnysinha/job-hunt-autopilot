@@ -24,7 +24,7 @@ Keep tokens out of source, automation prompts and chat. The local CLI is `python
 
 ## Skills and project agents
 
-The Codex plugin includes all 30 shared skills plus Codex setup and run helpers. A trusted local checkout provides all 18 corresponding project agents. The [Codex workflow guide](CODEX-WORKFLOW.md) explains how they use the Site, browser, and connectors.
+The Codex plugin includes all 31 shared skills plus Codex setup and run helpers. A trusted local checkout provides all 18 corresponding project agents. The [Codex workflow guide](CODEX-WORKFLOW.md) explains how they use the Site, browser, and connectors.
 
 ## Verify and run
 

@@ -29,7 +29,7 @@ COMMON = (
 HOSTS = {
     "claude": (
         ".claude-plugin/plugin.json", ".mcp.json", "hooks", "scripts/ensure-deps.sh",
-        "scripts/guard.py", "scripts/jobhunt_migrate.py", "scripts/jobhunt_userconfig.py", "workflows",
+        "scripts/guard.py", "scripts/jobhunt_migrate.py", "scripts/jobhunt_userconfig.py", "scripts/jobhunt_telegram.py", "workflows",
     ),
     "codex": (
         ".codex-plugin", ".codex/agents", "codex-hooks", "codex-site",

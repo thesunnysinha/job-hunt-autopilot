@@ -95,8 +95,9 @@ def test_package_bytes_depend_only_on_the_commit(tmp_path, monkeypatch):
 
 
 ROOT_ONLY = {"scripts/check.sh", "scripts/release.py", "scripts/validate.py", "scripts/package_plugins.py"}
-# Shared skills name these behind Claude-only session notes; Codex has its own upgrade and setup skills.
-CLAUDE_ONLY = {"scripts/jobhunt_migrate.py", "scripts/jobhunt_userconfig.py"}
+# Shared skills name these behind Claude-only session notes or steps; Codex has its own upgrade and setup skills
+# and no Telegram mode yet.
+CLAUDE_ONLY = {"scripts/jobhunt_migrate.py", "scripts/jobhunt_userconfig.py", "scripts/jobhunt_telegram.py"}
 NAMING = {"claude": ("skills", "agents", "workflows", "hooks"),
           "codex": ("skills", "agents", "codex-skills", ".codex", "codex-hooks")}
 

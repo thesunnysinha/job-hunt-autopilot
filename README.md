@@ -103,7 +103,7 @@ manual installs.
 | Finding | `crawl-jobs`, `explore-sources`, `sync-platforms` |
 | Applying | `apply-linkedin`, `apply-job-boards`, `browser-fallback`, `validate-link`, `create-account`, `report-blocker`, `handoff-to-user` |
 | Answers and writing | `record-answers`, `answer-recruiter-questions`, `tailor-resume`, `humanize-text`, `job-gates` |
-| Mail, referrals, interviews | `check-inbox`, `referrals`, `interview-prep` |
+| Mail, referrals, interviews | `check-inbox`, `referrals`, `interview-prep`, `setup-telegram` (see drafts and run summaries in your own Telegram bot, skip or rewrite drafts; approving stays on the panel) |
 
 The 18 agents behind them are listed in [plugin/docs/ARCHITECTURE.md](plugin/docs/ARCHITECTURE.md#the-parts).
 
