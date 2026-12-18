@@ -8,7 +8,7 @@ up, and the new run takes it over with the version it read. A run releases the l
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any
 
 from pydantic import BeforeValidator, ConfigDict, Field, TypeAdapter, field_validator, model_validator
@@ -18,7 +18,7 @@ from .workflow import _utc
 
 
 _TIME = TypeAdapter(datetime)
-UNKNOWN_COLLECTION = re.compile(r"unknown collection|^\s*404\b", re.I)
+UNKNOWN_COLLECTION = re.compile(r"unknown collection", re.I)
 
 
 def _time_or_none(v: Any) -> datetime | None:
@@ -36,6 +36,14 @@ Text = Annotated[str, BeforeValidator(lambda v: v if isinstance(v, str) else "")
 OptText = Annotated[str | None, BeforeValidator(lambda v: v if isinstance(v, str) else None)]
 
 
+def _unwrap(v: Any) -> Any:
+    """The Codex Site returns a doc as {id, data, revision}. Read as it is, every field would be lost (a lock would name
+    no run, a finished runs doc would read as running), so read the doc inside it."""
+    if isinstance(v, dict) and isinstance(v.get("data"), dict) and "revision" in v:
+        return v["data"]
+    return v
+
+
 class RunLock(Strict):
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
 
@@ -45,20 +53,15 @@ class RunLock(Strict):
     trigger: OptText = None
     releasedAt: Any = None
 
-    @model_validator(mode="before")
-    @classmethod
-    def _unwrap(cls, v: Any) -> Any:
-        # The Codex Site returns a doc as {id, data, revision}. Read as it is, every field would be lost and the lock
-        # would look like one that names no run, so read the doc inside it.
-        if isinstance(v, dict) and isinstance(v.get("data"), dict) and "runId" not in v:
-            return v["data"]
-        return v
+    _unwrap = model_validator(mode="before")(classmethod(lambda cls, v: _unwrap(v)))
 
 
 class Holder(Strict):
     """The holder's runs doc, when it exists; its other fields are ignored."""
 
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    _unwrap = model_validator(mode="before")(classmethod(lambda cls, v: _unwrap(v)))
 
     status: Annotated[str, BeforeValidator(lambda v: v if isinstance(v, str) and v.strip() else "running")] = "running"
     finishedAt: Annotated[Any, BeforeValidator(lambda v: v if v not in ("", None) else None)] = None
@@ -73,7 +76,8 @@ class LockInput(Strict):
     trigger: str | None = Field(None, description="scheduled, manual or catch_up, for the lock this run writes")
     stale_minutes: int = Field(75, ge=15, le=240, description="no beat for this long means the holder stopped; above the 60-minute lane stall limit")
     ended_grace_minutes: int = Field(30, ge=1, le=60, description="a holder whose runs doc ended keeps the lock this long after its last beat, for its reporter, run check and release")
-    store_error: str | None = Field(None, description="why the panel refused to create lock/run, when it did")
+    store_error: str | None = Field(None, description="why the panel refused to create lock/run, when it did (empty text still means it was refused)")
+    local_offset_minutes: int | None = Field(None, ge=-720, le=840, description="the user's UTC offset, for lock times written without one")
 
     @field_validator("now")
     @classmethod
@@ -94,12 +98,23 @@ class LockDecision(Strict):
     write: RunLock | None = Field(None, description="the lock doc to write when take is true")
 
 
+def _as_utc(t: datetime, offset: int | None, now: datetime) -> datetime:
+    """A time written without its offset is read in the user's offset when it is known. When it is not, the time could
+    be fresh in some time zone, so it counts as the latest it could be (never later than now): a live lock is never
+    handed over because an agent wrote local time."""
+    if t.tzinfo:
+        return _utc(t)
+    if offset is not None:
+        return t.replace(tzinfo=timezone.utc) - timedelta(minutes=offset)
+    return min(t.replace(tzinfo=timezone.utc) + timedelta(hours=12), now)
+
+
 def decide(i: LockInput) -> LockDecision:
     now = _utc(i.now)
     new = RunLock(runId=i.run_id, acquiredAt=now, heartbeatAt=now, trigger=i.trigger)
     lock = i.lock
     if lock is None:
-        if i.store_error:
+        if i.store_error is not None:
             # The create was refused yet no lock reads back. Running unlocked could start a second run beside this one,
             # so stop either way. Only a refused collection (a Codex Site deployed before the run lock) means the panel
             # cannot keep the lock and must be redeployed; any other refusal is a passing failure.
@@ -119,7 +134,7 @@ def decide(i: LockInput) -> LockDecision:
     name = lock.runId or "(unnamed)"
     soon = now + timedelta(minutes=5)
     stamps = [lock.acquiredAt, lock.heartbeatAt, *i.lane_beats]
-    beats = [b for b in (_utc(s) for s in stamps if s is not None) if b <= soon]
+    beats = [b for b in (_as_utc(s, i.local_offset_minutes, now) for s in stamps if s is not None) if b <= soon]
     last = max(beats) if beats else None
     started = _utc(lock.acquiredAt).isoformat() if lock.acquiredAt else "at an unknown time"
     h = i.holder

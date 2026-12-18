@@ -103,18 +103,20 @@ phase('Apply')
 const laneOf = Object.fromEntries((plan.lanes || []).map(l => [l.platform, l]))
 const results = []
 let lost = false
-const check = () => agent([RULES, `${beat(plan.runId)} Do that once now and nothing else. Return held: false when lock/run is missing, names another run or has releasedAt.`].join('\n\n'),
-    { label: 'lock', stallMs: 600000, schema: { type: 'object', required: ['held'], properties: { held: { type: 'boolean' } } } })
+let skipped = false
+const check = () => agent([RULES, `${beat(plan.runId)} Do that once now and nothing else. Return held: false when lock/run is missing, names another run or has releasedAt, and other: true only when it names another run.`].join('\n\n'),
+    { label: 'lock', stallMs: 600000, schema: { type: 'object', required: ['held'], properties: { held: { type: 'boolean' }, other: { type: 'boolean' } } } })
 // A check that stopped is tried once more; a second stop is treated as lost, since a lane started without the lock
 // could run beside another run.
 const holds = async () => {
   const lock = (await check()) || (await check())
-  if (!lock || lock.held === false) lost = lock ? 'took' : 'unknown'
+  // Without a clear "no other run", assume another run holds it, so this run never releases a lock that may be theirs.
+  if (!lock || lock.held === false) lost = !lock ? 'unknown' : lock.other === false ? 'gone' : 'took'
   return !lost
 }
 for (const wave of plan.waves || []) {
   // Check the run lock before each wave, so a run that another run took over starts no new lane.
-  if (!(await holds())) break
+  if (!(await holds())) { skipped = true; break }
   const runs = wave.filter(p => laneOf[p]).map(platform => {
     const extra = platform === 'Company site' ? discovered.companySite || [] : (discovered.byPlatform || {})[platform] || []
     const laneInput = { ...laneOf[platform].input, discoveredJobs: extra, runId: plan.runId }
@@ -136,7 +138,7 @@ const report = await agent([
   `runId: ${plan.runId}`,
   // When the lock was lost the record step must still finish, so it gets no beat (whose stop clause would end it).
   ...(lost
-    ? [`${lost === 'took' ? 'Another run took over the run lock' : 'The run lock could not be checked'}, so the lanes after that point were not started: say so in the report. Finish recording all the same and do not beat the lock${lost === 'took' ? ', or release it, since it is another run\'s' : ''}.`]
+    ? [`${{ took: 'Another run took over the run lock', gone: 'The run lock was missing or released', unknown: 'The run lock could not be checked' }[lost]}${skipped ? ', so the lanes after that point were not started' : ' after every lane had finished'}: say so in the report. Finish recording all the same and do not beat the lock${lost === 'took' ? ', or release it, since it is another run\'s' : ''}.`]
     : [beat(plan.runId)]),
   `Lane results (JSON): ${JSON.stringify(results)}`,
   `Discovery counts (JSON): ${JSON.stringify({ searched: discovered.searched || 0, found: discovered.found || 0, review: discovered.review || 0 })}`,

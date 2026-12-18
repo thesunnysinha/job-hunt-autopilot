@@ -154,7 +154,7 @@ def test_aborted_holder_that_still_beats_keeps_the_lock():
 
 def test_future_beat_is_ignored():
     d = _held(holder={"status": "running"})
-    d["lock"]["heartbeatAt"] = "2026-12-14T15:30:00"
+    d["lock"]["heartbeatAt"] = "2026-12-14T15:30:00Z"
     d["lock"]["acquiredAt"] = "2026-12-14T08:00:00Z"
     assert _lock(d)[1]["take"] is True
     d["lock"]["heartbeatAt"] = "2026-12-14T10:03:00Z"
@@ -163,9 +163,48 @@ def test_future_beat_is_ignored():
 
 def test_future_acquired_time_does_not_keep_a_dead_holder():
     d = _held(holder={"status": "running"})
-    d["lock"] = {"runId": "r1", "acquiredAt": "2026-12-14T15:30:00"}
+    d["lock"] = {"runId": "r1", "acquiredAt": "2026-12-14T15:30:00Z"}
     out = _lock(d)[1]
     assert out["take"] is True and out["stale"] is True and out["abort_run"] == "r1"
+
+
+def test_time_without_offset_is_read_in_the_users_offset():
+    # 15:30 written without its offset at UTC+5:30 is 10:00Z: a live lock, not one from the future.
+    d = _held(holder={"status": "running"}, local_offset_minutes=330)
+    d["lock"] = {"runId": "r1", "acquiredAt": "2026-12-14T15:30:00"}
+    assert _lock(d)[1]["take"] is False
+    d["lock"]["acquiredAt"] = "2026-12-14T13:00:00"
+    assert _lock(d)[1]["take"] is True
+
+
+def test_time_without_offset_and_no_offset_given_keeps_the_lock():
+    # Without the user's offset the time could be fresh in some time zone, so the lock is not handed over on it.
+    d = _held(holder={"status": "running"})
+    d["lock"] = {"runId": "r1", "acquiredAt": "2026-12-14T15:30:00"}
+    assert _lock(d)[1]["take"] is False
+
+
+def test_codex_envelope_holder_is_read_too():
+    d = _held(holder={"id": "r1", "revision": "x", "data": {"status": "done", "finishedAt": "2026-12-14T09:20:00Z"}})
+    d["lock"]["heartbeatAt"] = "2026-12-14T09:20:00Z"
+    d["lock"]["acquiredAt"] = "2026-12-14T09:00:00Z"
+    out = _lock(d)[1]
+    assert out["take"] is True and out["abort_run"] is None and "has ended" in out["reason"]
+
+
+def test_any_404_is_not_a_redeploy():
+    out = _lock({"now": NOW, "run_id": "r2", "store_error": "404 Not Found"})[1]
+    assert out["take"] is False and out["redeploy"] is False
+
+
+def test_refused_create_with_no_text_does_not_take_the_lock():
+    out = _lock({"now": NOW, "run_id": "r2", "store_error": ""})[1]
+    assert out["take"] is False and out["write"] is None
+
+
+def test_input_that_is_not_an_object_exits_2():
+    r = subprocess.run([sys.executable, str(SCRIPT), "lock"], input="[]", capture_output=True, text=True)
+    assert r.returncode == 2
 
 
 def test_lock_without_times_is_stale_not_an_error():

@@ -84,7 +84,7 @@ def workflow_main(argv: list[str]) -> int:
             print(catch_up(CatchUpInput(**data)).model_dump_json())
             return 0
         res = advance(Ticket(**data["ticket"]), Evidence(**data["evidence"]))
-    except (ValidationError, KeyError, json.JSONDecodeError) as exc:
+    except (ValidationError, KeyError, TypeError, json.JSONDecodeError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)[:500]}))
         return 2
     print(res.model_dump_json())

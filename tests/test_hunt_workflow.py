@@ -76,6 +76,21 @@ def test_script_parses_and_runs_with_fake_agents(tmp_path):
     rec = res["prompts"]["record and report"]
     assert "Another run took over the run lock" in rec and "Finish recording all the same" in rec
     assert "keep the run lock alive" not in rec and "leave the run lock as it is" in rec
+    assert "lanes after that point were not started" in rec
+    # Lost only at the check after the last wave: every lane ran, so the report must not say lanes were skipped.
+    late = harness.read_text().replace("  return { ok: true };", "  if (opts.label === 'lock') return { held: calls.filter(c => c === 'lock').length < 3 };\n  return { ok: true };", 1)
+    (tmp_path / "late.mjs").write_text(late)
+    p = subprocess.run(["node", str(tmp_path / "late.mjs")], capture_output=True, text=True, timeout=30)
+    res = json.loads(p.stdout.strip().splitlines()[-1])
+    assert res["calls"][-2:] == ["Company site", "lock"] or res["calls"][-3:-1] == ["Company site", "lock"]
+    rec = res["prompts"]["record and report"]
+    assert "not started" not in rec and "after every lane had finished" in rec
+    # A lock that is missing or released (no other run named) is not reported as taken over by another run.
+    gone = harness.read_text().replace("  return { ok: true };", "  if (opts.label === 'lock') return { held: false, other: false };\n  return { ok: true };", 1)
+    (tmp_path / "gone.mjs").write_text(gone)
+    p = subprocess.run(["node", str(tmp_path / "gone.mjs")], capture_output=True, text=True, timeout=30)
+    rec = json.loads(p.stdout.strip().splitlines()[-1])["prompts"]["record and report"]
+    assert "Another run took over" not in rec and "missing or released" in rec
     # A lock check that returns nothing twice is treated as lost, and no lane starts.
     blank = harness.read_text().replace("  return { ok: true };", "  if (opts.label === 'lock') return null;\n  return { ok: true };", 1)
     (tmp_path / "blank.mjs").write_text(blank)
