@@ -1,6 +1,6 @@
 ---
 name: setup-job-profile
-description: One-time setup of a job seeker's profile before applying. Use when the user says "set up my job profile", "start job hunt", "configure job search", or when any apply skill finds no job-profile.md.
+description: One-time setup of a job seeker's profile before applying. Use when the user says "set up my job profile", "fill in my profile", "configure job search", or when any apply skill finds no job-profile.md.
 ---
 
 # Set up the job profile

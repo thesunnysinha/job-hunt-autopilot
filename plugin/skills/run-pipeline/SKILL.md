@@ -1,6 +1,6 @@
 ---
 name: run-pipeline
-description: Runs the job hunt as a staged multi-agent workflow with a bounded retry loop (discover, triage, prepare, tailor, apply, verify, record). Use when the user says "run the pipeline", "multi-agent hunt", "workflow run", or when a scheduled hunt starts.
+description: Runs the job hunt as a staged multi-agent workflow with a bounded retry loop (discover, triage, prepare, tailor, apply, verify, record). This is the main way to run the hunt. Use when the user says "run the hunt", "do a pass", "apply now", "run the pipeline", "multi-agent hunt", or when a scheduled hunt run starts.
 ---
 
 # Orchestrator

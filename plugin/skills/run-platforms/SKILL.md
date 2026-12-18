@@ -1,6 +1,6 @@
 ---
 name: run-platforms
-description: Runs one full pass over every enabled platform listed in the user's Job Hunt Control Panel, updating login status and applications. Use when the user says "run the hunt", "apply on my platforms", "do a pass", or when a scheduled job-hunt run starts.
+description: Runs one full pass over every enabled platform listed in the user's Job Hunt Control Panel, updating login status and applications. The one-at-a-time fallback that run-pipeline uses when subagents are not available. Use directly only when the user says "run the platforms one at a time" or "apply on my platforms without parallel lanes".
 ---
 
 # One pass over the user's platforms
