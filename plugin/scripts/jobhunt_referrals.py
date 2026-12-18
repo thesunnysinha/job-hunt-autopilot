@@ -219,7 +219,8 @@ class Planner:
         self.outreach_connects = o.get("connects", set())  # profiles recruiter outreach already sent a request to
         self.outreach_recent = o.get("recent", set())  # profiles and addresses recruiter outreach wrote to in the last 3 days
         self.outreach_declined = o.get("declined", set())  # profiles that turned down outreach's request (checked after it went)
-        self.outreach_open = o.get("open", set())  # profiles and addresses with an outreach draft waiting for approval or sending
+        self.outreach_open = o.get("open", set())  # profiles and addresses with an outreach draft being written, waiting or approved
+        self.outreach_wrote = o.get("wrote", set())  # profiles and addresses outreach ever sent a message or email to
         self.actions: list[dict] = []
         self.drafts = 0
 
@@ -314,6 +315,10 @@ def _outreach(p: Planner, base: dict, a: dict, s: dict, now: datetime, hours_lef
     kinds = _kinds(a)
     keys = _person_keys(a)
     # These come before sending an approved draft, so an approval made earlier never reaches the person twice.
+    if keys & p.outreach_wrote:
+        p.add(base, "wait", "recruiter outreach already wrote to this person: the referral ask does not write to them too", a,
+              hours_left=hours_left)
+        return
     if "ask" not in kinds and keys & p.outreach_open:
         p.add(base, "wait", "recruiter outreach has a message to this person waiting: the referral ask waits so they do not get two cold messages", a,
               hours_left=hours_left)
@@ -370,7 +375,12 @@ def plan(d: dict) -> dict:
         "recent": {k for o in outreach_docs if any(not _when(e.get("at")) or now - _when(e.get("at")) <= timedelta(days=3) for e in _sent(o))
                    for k in _person_keys(o)},
         "declined": {k for o in outreach_docs if _outreach_declined(o) for k in _person_keys(o) if k.startswith("li:")},
-        "open": {k for o in outreach_docs if o.get("draftStatus") in OPEN_DRAFT for k in _person_keys(o)},
+        # a record pick just made (no draft yet, nothing sent) is open too, so a run that stopped mid-draft still blocks
+        "open": {k for o in outreach_docs
+                 if o.get("draftStatus") in OPEN_DRAFT
+                 or (not _sent(o) and o.get("state") not in ("skipped", "closed") and o.get("draftStatus") not in ("rejected", "cancelled"))
+                 for k in _person_keys(o)},
+        "wrote": {k for o in outreach_docs if any(e["kind"] in ("message", "email") for e in _sent(o)) for k in _person_keys(o)},
     }
     p = Planner(s, linkedin_left(all_asks + outreach_sent, s, now), outreach)
     for r in d.get("referrals") or []:

@@ -22,7 +22,7 @@ MAIL_FORWARD = re.compile(r"Gmail__forward$", re.I)
 DB_WRITE = re.compile(r"db_write$|db_str_replace$", re.I)
 DB_WRITE_FILES = re.compile(r"db_write_files$", re.I)
 # Collections with fields only the user may write; a write from a local file hides its fields from the guard.
-USER_GUARDED = re.compile(r"^(profile|inbox|referrals|referral_asks|contacts|recipes|queue|applications|accounts|memory)/")
+USER_GUARDED = re.compile(r"^(profile|inbox|referrals|referral_asks|contacts|recipes|queue|applications|accounts|memory|outreach)/")
 
 
 def ledger_dir() -> Path:

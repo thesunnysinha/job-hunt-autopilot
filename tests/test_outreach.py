@@ -464,3 +464,42 @@ def test_message_after_accept_counts_against_run_and_day_limits():
     sent_today = {**doc, "id": "li-3", "sent": doc["sent"] + [{"kind": "message", "at": "2026-12-14T09:00:00Z"}]}
     out = O.pick({"now": NOW, "settings": {**ON, "outreachPerDay": 1}, "outreach": [sent_today], "posts": [post(1)]})
     assert out["drafts"] == [] and out["left"]["day"] == 0
+
+
+def test_guard_checks_outreach_file_writes_too():
+    assert guardlib.check_tool("mcp__claude-artifacts__db_write_files",
+                               {"files": [{"path": "outreach/li-abc", "content": '{"draftStatus": "approved"}'}]})
+
+
+def test_referral_never_writes_to_someone_outreach_already_wrote_to():
+    for kind in ("message", "email"):
+        od = {"id": "li-j", "recruiterProfile": JANE, "sent": [{"kind": kind, "at": "2026-12-01T00:00:00Z"}]}  # long past the 3-day hold
+        ask = {"id": "acme-ml--c1", "referralId": "acme-ml", "contactId": "c1", "channel": "linkedin", "state": "queued", "wave": 1,
+               "linkedinUrl": JANE, "connection": "unknown"}
+        assert _ref_acts([ask], [od]) == ["wait"]
+        approved = {**ask, "connection": "connected", "draft": "Hi Jane", "draftKind": "ask", "draftStatus": "approved"}
+        assert _ref_acts([approved], [od]) == ["wait"]
+
+
+def test_referral_waits_for_a_new_outreach_record_still_being_drafted():
+    od = {"id": "li-j", "recruiterProfile": JANE, "state": "drafting", "kind": "message", "sent": []}
+    ask = {"id": "acme-ml--c1", "referralId": "acme-ml", "contactId": "c1", "channel": "linkedin", "state": "queued", "wave": 1,
+           "linkedinUrl": JANE, "connection": "connected", "draft": "Hi Jane", "draftKind": "ask", "draftStatus": "approved"}
+    assert _ref_acts([ask], [od]) == ["wait"]
+    skipped = {**od, "state": "skipped"}
+    assert "send_ask" in _ref_acts([ask], [skipped])
+
+
+def test_gate_connect_needs_the_profile_read_as_not_connected():
+    assert outreach_send_gate(OutreachSendInput(**LI)).allow
+    for c in ("unknown", None):
+        d = {**LI, "connection": c} if c else {k: v for k, v in LI.items() if k != "connection"}
+        assert not outreach_send_gate(OutreachSendInput(**d)).allow
+
+
+def test_connection_checks_rotate_oldest_check_first():
+    docs = [{"id": f"li-{i}", "recruiterProfile": f"https://www.linkedin.com/in/r{i}", "connection": "pending",
+             "connectionCheckedAt": f"2026-12-13T{i:02d}:00:00Z", "sent": [{"kind": "connect", "at": "2026-12-10T00:00:00Z"}]} for i in range(15)]
+    docs[14] = {k: v for k, v in docs[14].items() if k != "connectionCheckedAt"}  # never checked: first
+    ids = [n["id"] for n in O.pick({"now": NOW, "settings": ON, "outreach": docs})["next"]]
+    assert ids[0] == "li-14" and ids[1:] == [f"li-{i}" for i in range(9)]

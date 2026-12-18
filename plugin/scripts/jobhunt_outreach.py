@@ -292,7 +292,7 @@ def pick(d: dict) -> dict:
         if isinstance(a, dict) and (any(e["kind"] != "connect" for e in _sent(a))
                                     or (a.get("draftKind") in ("ask", "followup") and a.get("draftStatus") in ("proposed", "approved"))):
             asked |= _keys_in(a.get("linkedinUrl")) | _keys_in(a.get("address"))
-    checks = 0
+    to_check: list[dict] = []
     for doc in outreach:
         kinds = [e["kind"] for e in _sent(doc)]
         if ("connect" in kinds and "message" not in kinds and doc.get("connection") == "connected"
@@ -313,13 +313,16 @@ def pick(d: dict) -> dict:
             nxt.append({"id": doc.get("id"), "kind": "message", "recruiterProfile": doc.get("recruiterProfile", "")})
         elif ("connect" in kinds and "message" not in kinds
                 and (doc.get("connection") in ("pending", "unknown", None) or (doc.get("connection") == "none" and not declined(doc)))
-                and doc.get("state") not in ("skipped", "closed") and checks < CHECKS_PER_RUN
+                and doc.get("state") not in ("skipped", "closed")
                 and any(_when(e.get("at")) and now - _when(e.get("at")) <= timedelta(days=CHECK_DAYS)
                         for e in _sent(doc) if e["kind"] == "connect")):
             # the lane opens the profile and records `connection` (Message: connected, Pending: pending, Connect: none)
             # and `connectionCheckedAt`; none seen after the request means declined or withdrawn, and the record is left alone
-            checks += 1
-            nxt.append({"id": doc.get("id"), "kind": "check_connection", "recruiterProfile": doc.get("recruiterProfile", "")})
+            to_check.append(doc)
+    # never-checked first, then the oldest check, so every pending request is looked at within a few runs
+    to_check.sort(key=lambda o: (_when(o.get("connectionCheckedAt")) is not None,
+                                 _when(o.get("connectionCheckedAt")) or datetime.min.replace(tzinfo=timezone.utc)))
+    nxt += [{"id": o.get("id"), "kind": "check_connection", "recruiterProfile": o.get("recruiterProfile", "")} for o in to_check[:CHECKS_PER_RUN]]
 
     known_ids = {str(o.get("id")) for o in outreach if o.get("id")}
     known_posts = {post_key(o.get("postUrl")) for o in outreach if post_key(o.get("postUrl"))}

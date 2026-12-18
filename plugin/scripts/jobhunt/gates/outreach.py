@@ -90,8 +90,9 @@ def outreach_send_gate(i: OutreachSendInput) -> Decision:
         if i.kind == "connect":
             if i.sent_kinds:
                 return deny("this person was already contacted")
-            if i.connection in ("connected", "pending"):
-                return deny(f"already {i.connection}: no connection request")
+            if i.connection != "none":
+                # unknown may hide a pending request: only a profile read as not connected gets one
+                return deny(f"connection is {i.connection}: a request goes only when the profile shows Connect")
             if len(i.send_body.strip()) > CONNECT_NOTE_MAX:
                 return deny(f"a connection note is at most {CONNECT_NOTE_MAX} characters")
         else:
