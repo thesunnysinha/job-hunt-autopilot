@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Recruiter outreach from LinkedIn hiring posts: python3 jobhunt_outreach.py plan|pick < input.json
+"""Recruiter outreach from LinkedIn hiring posts: python3 jobhunt_outreach.py plan|pick|due < input.json
 
 `plan` turns the user's roles, hiring phrases and locations into a rotating batch of LinkedIn post searches
 (newest posts from the past week), skipping searches run in the last `cooldown_days`.
@@ -16,6 +16,10 @@
 - at most `outreachPerRun` new drafts per run and `outreachPerDay` per 24 hours;
 - every outside link in the post is listed for link-validator.
 
+`due` lists the drafts the user approved that may go now, oldest approval first, within the day's caps, with the
+`outreach_send` gate's fields filled from the record (the lane adds `to` and `connection` from the profile it opens).
+A draft whose approved text, kind or recipient no longer matches the record comes back under `reapprove`.
+
 Every message is a draft the user approves, edits or skips in the panel; the `outreach_send` gate lets only
 the approved text go. Stdlib only; this script sends and writes nothing.
 
@@ -25,6 +29,9 @@ pick  {now, settings, posts: [{url, author_name, author_profile, author_headline
       card's age such as "3d"), company, role, profile_email, connection}], outreach: [...], contacted: [...],
       referral_asks: [...]}
       -> {drafts: [...], next: [...], skipped: [{url, why}], left: {run, day, connects, messages, emails}}
+due   {now, settings, outreach: [...], referral_asks: [...], contacted: [...]}
+      -> {sends: [{id, kind, channel, to, gate}], reapprove: [{id, why}],
+          held: [{id, why, mark_sent?, read_address_from?}], refused: [{id, why}]}
 """
 from __future__ import annotations
 
@@ -290,16 +297,13 @@ def pick(d: dict) -> dict:
 
     # a connection request that was accepted gets one message, drafted for approval, within the message cap and the
     # outreach limits, unless a referral ask already wrote to the person (or has a message waiting): no two cold messages
-    asked: set[str] = set()
-    for a in d.get("referral_asks") if isinstance(d.get("referral_asks"), list) else []:
-        if isinstance(a, dict) and (any(e["kind"] != "connect" for e in _sent(a))
-                                    or (a.get("draftKind") in ("ask", "followup") and a.get("draftStatus") in ("proposed", "approved"))):
-            asked |= _keys_in(a.get("linkedinUrl")) | _keys_in(a.get("address"))
+    asked = _referral_wrote(d.get("referral_asks"))
     to_check: list[dict] = []
     for doc in outreach:
         kinds = [e["kind"] for e in _sent(doc)]
         if (not kinds and doc.get("kind") == "connect" and doc.get("connection") == "connected"
-                and doc.get("draftStatus") not in ("rejected", "cancelled") and doc.get("state") not in ("skipped", "closed")):
+                and doc.get("draftStatus") not in ("rejected", "cancelled") and doc.get("state") not in ("skipped", "closed")
+                and not (doc.get("draftKind") == "message" and doc.get("draftStatus") in ("proposed", "approved"))):
             # the card showed no state and the profile shows Message: the request can never go, so draft a message
             # instead (a new draft for the user to approve); the same limits as the message after an accepted request
             if (_keys_in(doc.get("recruiterProfile")) | _keys_in(doc.get("address"))) & asked:
@@ -390,9 +394,10 @@ def pick(d: dict) -> dict:
             continue
         if post_mails or profile_mails:
             address, source = (post_mails[0], "post") if post_mails else (profile_mails[0], "profile")
+            context = _around(text if source == "post" else str(p.get("profile_email") or ""), address)
             channel, kind, cap = "email", "email", "emails"
         else:
-            address, source, channel = "", "", "linkedin"
+            address, source, channel, context = "", "", "linkedin", ""
             kind, cap = ("message", "messages") if connection == "connected" else ("connect", "connects")
         if left["run"] < 1 or left["day"] < 1:
             skipped.append({"url": url, "why": "today's outreach limit is reached: it waits for a later run"})
@@ -413,15 +418,102 @@ def pick(d: dict) -> dict:
             "recruiterProfile": "https://www.linkedin.com/in/" + _segment(p.get("author_profile")), "recruiterHeadline": str(p.get("author_headline") or "").strip(),
             "company": str(p.get("company") or "").strip(), "role": str(p.get("role") or "").strip(),
             "postedAt": _iso(posted), "channel": channel, "kind": kind,
-            "address": address, "addressSource": source, "connection": connection, "links": _links(text),
+            "address": address, "addressSource": source, "addressContext": context, "connection": connection, "links": _links(text),
             "state": "drafting", "createdAt": _iso(now),
         })
     return {"drafts": drafts, "next": nxt, "skipped": skipped, "left": left, "settings": s, "reasons": []}
 
 
+def _referral_wrote(asks) -> set[str]:
+    """People a referral ask already wrote to (anything but a bare connection request) or has a message waiting for."""
+    out: set[str] = set()
+    for a in asks if isinstance(asks, list) else []:
+        if isinstance(a, dict) and (any(e["kind"] != "connect" for e in _sent(a))
+                                    or (a.get("draftKind") in ("ask", "followup") and a.get("draftStatus") in ("proposed", "approved"))):
+            out |= _keys_in(a.get("linkedinUrl")) | _keys_in(a.get("address"))
+    return out
+
+
+def _around(text: str, address: str, room: int = 300) -> str:
+    """The part of `text` around `address` (at most `room` characters), so the send gate can see where it was read."""
+    want = address.strip().lower()
+    for m in EMAIL.finditer(text or ""):
+        if m.group(0).lower().rstrip(".") == want:  # the whole address, never one that only contains it
+            start = max(0, m.start() - max(0, (room - len(m.group(0))) // 2))
+            return text[start:start + room]
+    return ""
+
+
+# ---------- due ----------
+
+def due(d: dict) -> dict:
+    now = _when(d.get("now")) or datetime.now(timezone.utc)
+    s = settings_of(d)
+    outreach = [o for o in d.get("outreach") or [] if isinstance(o, dict)]
+    asks = [a for a in d.get("referral_asks") or [] if isinstance(a, dict)]
+    sends, reapprove, held, refused = [], [], [], []
+    if s["mode"] != "on":
+        return {"sends": [], "reapprove": [], "held": [], "refused": [], "reasons": ["recruiter outreach is off (outreachMode)"]}
+    used = _used_today(outreach, asks, now)
+    count = {"connect": used["connects"], "message": used["messages"], "email": used["emails"]}
+    cap = {"connect": s["connects_per_day"], "message": s["linkedin_messages_per_day"], "email": s["emails_per_day"]}
+    wrote = _referral_wrote(asks)  # the user wrote to these people outside outreach, the same people pick leaves alone
+    contacted = d.get("contacted")
+    for c in [contacted] if isinstance(contacted, str) else contacted or []:
+        wrote |= _keys_in(c)
+    mailed_now: set[str] = set()
+    ready = [o for o in outreach if o.get("draftStatus") == "approved" and o.get("state") not in ("skipped", "closed")]
+    ready.sort(key=lambda o: (_when(o.get("approvedAt")) or datetime.min.replace(tzinfo=timezone.utc), str(o.get("id"))))
+    for doc in ready:
+        kind = doc.get("draftKind") or doc.get("kind")
+        if kind not in cap:
+            reapprove.append({"id": doc.get("id"), "why": "the draft has no kind this run can send: draft it again"})
+            continue
+        kinds = [e["kind"] for e in _sent(doc)]
+        to = str(doc.get("address") or "").strip().lower() if kind == "email" else str(doc.get("recruiterProfile") or "")
+        body = doc.get("approvedBody") if isinstance(doc.get("approvedBody"), str) else ""
+        approved_to = str(doc.get("approvedTo") or "")
+        same_to = (approved_to.strip().lower() == to and bool(to)) if kind == "email" else (bool(profile_slug(to)) and profile_slug(approved_to) == profile_slug(to))
+        why = ("nothing was saved as the approved text" if not body.strip()
+               else "the draft changed after it was approved" if body.strip() != str(doc.get("draft") or "").strip()
+               else "it was approved as a different kind of message" if doc.get("approvedKind") != kind
+               else "it was approved for someone else" if not same_to else "")
+        if why:
+            reapprove.append({"id": doc.get("id"), "why": why + ": approve it again"})
+            continue
+        if kind in kinds:  # it went, but the record was not marked sent
+            held.append({"id": doc.get("id"), "why": "it already went: mark it sent", "mark_sent": True})
+            continue
+        keys = _keys_in(doc.get("recruiterProfile")) | _keys_in(doc.get("address"))
+        mailbox_used = kind == "email" and (to in mailed_now or any(
+            o is not doc and "email" in [e["kind"] for e in _sent(o)] and str(o.get("address") or "").strip().lower() == to for o in outreach))
+        if keys & wrote or mailbox_used:  # the gate would refuse it; it must not take a slot from a draft that can go
+            refused.append({"id": doc.get("id"), "why": "you already wrote to this person outside outreach: skip this draft" if keys & wrote
+                            else "outreach already emailed this address: skip this draft"})
+            continue
+        if kind == "email" and not str(doc.get("addressContext") or "").strip():
+            held.append({"id": doc.get("id"), "why": "no saved text shows where the address came from: read it again before sending",
+                         "read_address_from": doc.get("postUrl") if doc.get("addressSource") != "profile" else doc.get("recruiterProfile")})
+            continue
+        if count[kind] >= cap[kind]:
+            held.append({"id": doc.get("id"), "why": f"today's {kind} limit ({cap[kind]}) is reached: it goes in a later run"})
+            continue
+        gate = {"kind": kind, "draft_status": "approved", "approved_body": body, "approved_kind": kind, "approved_to": approved_to,
+                "send_body": body, "saved_profile": str(doc.get("recruiterProfile") or ""), "sent_kinds": kinds,
+                "already_contacted": bool(keys & wrote), "sent_today": count[kind], "daily_cap": cap[kind]}
+        if kind == "email":
+            gate.update({"saved_address": to, "address_source": doc.get("addressSource") or "",
+                         "source_text": str(doc.get("addressContext") or ""), "mailbox_used": mailbox_used})
+        count[kind] += 1
+        if kind == "email":
+            mailed_now.add(to)
+        sends.append({"id": doc.get("id"), "kind": kind, "channel": "email" if kind == "email" else "linkedin", "to": to, "gate": gate})
+    return {"sends": sends, "reapprove": reapprove, "held": held, "refused": refused}
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 2 or argv[1] not in ("plan", "pick"):
-        print(json.dumps({"ok": False, "reasons": ["usage: jobhunt_outreach.py plan|pick"]}))
+    if len(argv) != 2 or argv[1] not in ("plan", "pick", "due"):
+        print(json.dumps({"ok": False, "reasons": ["usage: jobhunt_outreach.py plan|pick|due"]}))
         return 2
     try:
         d = json.loads(sys.stdin.read() or "{}")
@@ -431,7 +523,7 @@ def main(argv: list[str]) -> int:
     if not isinstance(d, dict):
         print(json.dumps({"ok": False, "reasons": ["input must be a JSON object"]}))
         return 2
-    print(json.dumps(plan(d) if argv[1] == "plan" else pick(d)))
+    print(json.dumps({"plan": plan, "pick": pick, "due": due}[argv[1]](d)))
     return 0
 
 

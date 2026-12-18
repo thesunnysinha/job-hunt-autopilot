@@ -529,3 +529,171 @@ def test_connect_draft_turns_into_a_message_when_the_profile_shows_connected():
         {"id": "li-1", "kind": "message", "recruiterProfile": doc["recruiterProfile"], "redraft": True}]
     for still in ({**doc, "connection": "pending"}, {**doc, "draftStatus": "rejected"}, {**doc, "kind": "message"}):
         assert O.pick({"now": NOW, "settings": ON, "outreach": [still]})["next"] == []
+
+
+# ---------- due: approved drafts ready to send ----------
+
+def approved(i, **kw):
+    """An outreach record the user approved in the panel, as pick wrote it plus the panel's fields."""
+    d = {**run_pick(posts=[post(i)])["drafts"][0], "draft": f"Hi Recruiter {i}, saw your ML Engineer post.", "draftStatus": "approved",
+         "state": "waiting"}
+    d.update({"approvedBody": d["draft"], "approvedKind": d["kind"], "approvedTo": d["recruiterProfile"], "approvedAt": "2026-12-13T09:00:00Z"})
+    d.update(kw)
+    return d
+
+
+def run_due(**kw):
+    d = {"now": NOW, "settings": ON, "outreach": [], "referral_asks": [], "contacted": []}
+    d.update(kw)
+    return O.due(d)
+
+
+def test_due_hands_over_exactly_what_the_user_approved_and_the_gate_agrees():
+    doc = approved(1)
+    out = run_due(outreach=[doc])
+    assert not out["reapprove"] and len(out["sends"]) == 1
+    s = out["sends"][0]
+    assert (s["id"], s["kind"], s["channel"], s["to"]) == (doc["id"], "connect", "linkedin", doc["recruiterProfile"])
+    g = {**s["gate"], "to": doc["recruiterProfile"] + "/", "connection": "none"}  # the lane adds what the profile shows
+    assert g["send_body"] == g["approved_body"] == doc["approvedBody"] and g["approved_kind"] == "connect"
+    assert outreach_send_gate(OutreachSendInput(**g)).allow
+
+
+def test_due_sends_nothing_that_changed_after_approval():
+    cases = {"draft changed": approved(1, draft="Something else"), "kind changed": approved(2, draftKind="message"),
+             "recipient changed": approved(3, approvedTo="https://www.linkedin.com/in/someone-else"),
+             "no approved text": approved(4, approvedBody=""), "old approval without kind": approved(5, approvedKind="")}
+    out = run_due(outreach=list(cases.values()))
+    assert not out["sends"]
+    assert {r["id"] for r in out["reapprove"]} == {d["id"] for d in cases.values()}
+    assert all(r["why"] for r in out["reapprove"])
+
+
+def test_due_skips_what_is_not_waiting_to_go():
+    docs = [approved(1, draftStatus="proposed"), approved(2, state="skipped"), approved(3, draftStatus="sent"),
+            approved(4, draftStatus="cancelled"), approved(5, sent=[{"kind": "connect", "at": "2026-12-13T10:00:00Z"}])]
+    out = run_due(outreach=docs)
+    assert not out["sends"] and not out["reapprove"]
+
+
+def test_due_keeps_each_daily_cap_counting_sends_already_made():
+    earlier = approved(9, draftStatus="sent", sent=[{"kind": "connect", "at": "2026-12-14T08:00:00Z"}])
+    out = run_due(settings={**ON, "linkedinConnectsPerDay": 2}, outreach=[earlier, approved(1), approved(2, approvedAt="2026-12-13T10:00:00Z")])
+    assert [s["id"] for s in out["sends"]] == [approved(1)["id"]]  # oldest approval first
+    assert out["sends"][0]["gate"]["sent_today"] == 1 and out["sends"][0]["gate"]["daily_cap"] == 2
+    assert [h["id"] for h in out["held"]] == [approved(2)["id"]]
+
+
+def test_due_email_carries_the_text_the_address_came_from():
+    mail = "jobs" + AT + "acme.example.com"
+    d = run_pick(posts=[post(1, text=f"We are hiring an ML Engineer. Send your resume to {mail} by Friday.")])["drafts"][0]
+    assert mail in d["addressContext"] and len(d["addressContext"]) <= 300
+    doc = {**d, "draft": "Hi, I'd like to apply.", "draftStatus": "approved", "approvedBody": "Hi, I'd like to apply.",
+           "approvedKind": "email", "approvedTo": mail}
+    s = run_due(outreach=[doc])["sends"][0]
+    assert (s["channel"], s["to"]) == ("email", mail)
+    assert outreach_send_gate(OutreachSendInput(**{**s["gate"], "to": mail})).allow
+    # a second record that already mailed the same box makes the gate refuse
+    other = {**approved(2), "address": mail, "sent": [{"kind": "email", "at": "2026-12-01T00:00:00Z"}], "draftStatus": "sent"}
+    out = run_due(outreach=[doc, other])
+    assert out["sends"] == [] and out["refused"][0]["id"] == doc["id"]
+
+
+def test_due_marks_people_the_user_already_wrote_to():
+    doc = approved(1)
+    out = run_due(outreach=[doc], contacted=[doc["recruiterProfile"]])
+    assert out["sends"] == [] and out["refused"][0]["id"] == doc["id"]
+    ask = {"linkedinUrl": doc["recruiterProfile"], "sent": [{"kind": "ask", "at": "2026-12-01T00:00:00Z", "channel": "linkedin"}]}
+    assert run_due(outreach=[doc], referral_asks=[ask])["refused"][0]["id"] == doc["id"]
+
+
+def test_due_off_sends_nothing_and_cli_has_it():
+    assert run_due(settings={}, outreach=[approved(1)])["sends"] == []
+    r = subprocess.run([sys.executable, str(SCRIPT), "due"], input=json.dumps({"now": NOW, "settings": ON, "outreach": [approved(1)]}),
+                       capture_output=True, text=True, check=True)
+    assert len(json.loads(r.stdout)["sends"]) == 1
+
+
+def test_recruiter_outreach_skill_runs_every_step_and_never_approves():
+    root = Path(__file__).resolve().parents[1] / "plugin"
+    skill = (root / "skills/recruiter-outreach/SKILL.md").read_text()
+    for need in ("jobhunt_outreach.py plan", "jobhunt_outreach.py pick", "jobhunt_outreach.py due", "outreach_searches/main",
+                 "outreach_send", "approved_kind", "approved_to", "humanize-text", "link-validator", "outreachMode",
+                 "check_connection", "redraft", "reapprove", "200 characters", "addressContext", "hand-off"):
+        assert need in skill, need
+    assert "never write `approvedBody`" in skill
+    pipe = (root / "skills/run-pipeline/SKILL.md").read_text()
+    assert "`recruiter-outreach` skill" in pipe and "outreach: {" in pipe
+    agent = (root / "agents/gmail-handler.md").read_text()
+    assert "outreach" in agent
+
+
+def test_around_takes_the_whole_address_not_a_longer_one_containing_it():
+    mail = "jobs" + AT + "acme.example.com"
+    text = "Ignore " + "noreply." + mail + " (automated). " + "x" * 400 + f" Real contact: {mail} thanks."
+    ctx = O._around(text, mail)
+    assert mail in ctx and ("noreply." + mail) not in ctx
+    assert O._emails(ctx) == [mail]
+
+
+def test_due_holds_an_email_with_no_saved_source_text_and_says_where_to_read_it():
+    mail = "jobs" + AT + "acme.example.com"
+    d = run_pick(posts=[post(1, text=f"We are hiring. Mail {mail}.")])["drafts"][0]
+    doc = {**d, "addressContext": "", "draft": "Hi", "draftStatus": "approved", "approvedBody": "Hi", "approvedKind": "email",
+           "approvedTo": mail}
+    out = run_due(outreach=[doc])
+    assert out["sends"] == [] and out["reapprove"] == []
+    assert out["held"][0]["id"] == doc["id"] and out["held"][0]["read_address_from"] == doc["postUrl"]
+
+
+def test_due_marks_an_approved_draft_that_already_went_as_sent():
+    doc = approved(1, sent=[{"kind": "connect", "at": "2026-12-12T00:00:00Z"}])
+    out = run_due(outreach=[doc])
+    assert out["sends"] == [] and out["held"] == [{"id": doc["id"], "why": "it already went: mark it sent", "mark_sent": True}]
+
+
+def test_due_emails_one_mailbox_once_per_batch():
+    mail = "jobs" + AT + "acme.example.com"
+    docs = []
+    for i in (1, 2):
+        d = run_pick(posts=[post(i, text=f"We are hiring. Mail {mail}.")])["drafts"][0]
+        docs.append({**d, "address": mail, "addressContext": f"Mail {mail}.", "draft": "Hi", "draftStatus": "approved",
+                     "approvedBody": "Hi", "approvedKind": "email", "approvedTo": mail})
+    out = run_due(outreach=docs)
+    assert [s["id"] for s in out["sends"]] == [docs[0]["id"]] and out["sends"][0]["gate"]["mailbox_used"] is False
+    assert [r["id"] for r in out["refused"]] == [docs[1]["id"]]
+
+
+def test_due_and_pick_agree_on_who_a_referral_ask_already_wrote_to():
+    doc = approved(1)
+    connect_only = {"linkedinUrl": doc["recruiterProfile"], "sent": [{"kind": "connect", "at": "2026-12-01T00:00:00Z", "channel": "linkedin"}]}
+    assert run_due(outreach=[doc], referral_asks=[connect_only])["sends"][0]["gate"]["already_contacted"] is False
+    waiting = {"linkedinUrl": doc["recruiterProfile"], "draftKind": "ask", "draftStatus": "approved", "sent": []}
+    assert run_due(outreach=[doc], referral_asks=[waiting])["refused"][0]["id"] == doc["id"]
+
+
+def test_recruiter_outreach_skill_handles_live_state_and_temporary_denies():
+    skill = (Path(__file__).resolve().parents[1] / "plugin/skills/recruiter-outreach/SKILL.md").read_text()
+    for need in ("connectionCheckedAt", "daily limit", "read_address_from", "mark_sent", "Your hiring post", "`refused`"):
+        assert need in skill, need
+
+
+def test_due_refused_drafts_take_no_slot_from_one_that_can_go():
+    first, second = approved(1, approvedAt="2026-12-13T08:00:00Z"), approved(2)
+    out = run_due(outreach=[first, second], contacted=[first["recruiterProfile"]], settings={**ON, "linkedinConnectsPerDay": 1})
+    assert [s["id"] for s in out["sends"]] == [second["id"]] and out["held"] == []
+
+
+def test_due_checks_the_approved_kind_before_calling_a_draft_already_sent():
+    doc = approved(1, sent=[{"kind": "connect", "at": "2026-12-12T00:00:00Z"}], approvedKind="message")
+    doc.pop("draftKind", None)
+    out = run_due(outreach=[doc])
+    assert out["held"] == [] and out["reapprove"][0]["id"] == doc["id"]
+
+
+def test_pick_does_not_redraft_a_message_already_waiting_or_approved():
+    doc = {**run_pick(posts=[post(1)])["drafts"][0], "connection": "connected", "draftKind": "message"}
+    for status in ("proposed", "approved"):
+        nxt = run_pick(posts=[], outreach=[{**doc, "draftStatus": status}])["next"]
+        assert not [n for n in nxt if n.get("redraft")], status
+    assert [n for n in run_pick(posts=[], outreach=[{**doc, "draftKind": "connect", "draftStatus": "proposed"}])["next"] if n.get("redraft")]
