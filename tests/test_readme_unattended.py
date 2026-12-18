@@ -57,3 +57,24 @@ def test_linkedin_never_estimates_a_choice():
     linkedin = (PLUGIN / "skills/apply-linkedin/SKILL.md").read_text()
     assert "answer the conservative option" not in linkedin
     assert "never answered as an estimate" in linkedin
+
+
+def test_chrome_site_approvals_are_explained_where_the_user_sets_up_runs():
+    line = _bullet("Chrome site approvals")
+    for need in ("New permissions required", "Always allow actions on this site", "Automatically approve", "Your turn", "Try again"):
+        assert need in line, need
+    schedule = (PLUGIN / "skills/setup-schedule/SKILL.md").read_text()
+    assert "Always allow actions on this site" in schedule and "Automatically approve" in schedule
+    assert "never change" in schedule  # the setting is the user's to change
+    browser = (PLUGIN / "skills/browser-fallback/SKILL.md").read_text()
+    assert "New permissions required" in browser and "`other`" in browser and "not a job" in browser
+    assert "New permissions required" in (PLUGIN / "skills/report-blocker/SKILL.md").read_text()
+    assert "give the Chrome line from step 4" in schedule
+    prompt = (PLUGIN / "skills/setup-schedule/references/scheduled-prompt.md").read_text()
+    assert "Never answer Claude in Chrome's New permissions required prompt" in prompt and ";;" not in prompt
+    assert "for a sign-in or sync check, leave the platform as it was" in prompt
+
+
+def test_the_button_named_in_the_new_text_is_on_the_panel():
+    dash = (PLUGIN / "skills/setup-dashboard/references/dashboard.html").read_text()
+    assert '"Try again"' in dash and "Try again" in _bullet("Chrome site approvals")

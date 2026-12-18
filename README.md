@@ -148,6 +148,11 @@ with other jobs, and lists what needs you on **Your turn**:
   you to clear.
 - **Resume uploads**: a resume is uploaded only when it comes from the version you approved on Profile or you pressed
   Always allow (which covers resumes, not cover letters); otherwise the run applies with the resume already on that site, or the job waits.
+- **Chrome site approvals**: when a run works in your Chrome, Claude in Chrome asks before acting on each new site
+  ("New permissions required"). Nobody is there to answer, so that job waits on Your turn with the site named. Choose
+  "Always allow actions on this site" on the prompt, or set the extension's mode to "Automatically approve", and later
+  runs pass that site; press Try again on the waiting job. The extension's guide says it still asks before downloads,
+  sensitive entries and authorizations.
 - **Mail, referral and LinkedIn messages**: drafted only; each goes out after you approve it. Drafts for WhatsApp,
   phone or other channels are yours to send.
 - **Answers**: facts such as pay, notice and years, and yes/no or choice questions, are asked on Your turn when your

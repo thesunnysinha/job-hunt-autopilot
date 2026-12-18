@@ -11,7 +11,7 @@ Setup is not finished until a schedule exists or the user has clearly said they 
 
 Read panel `schedule/main`. If it has a `triggerId`, list scheduled tasks and confirm that exact id is in the list.
 
-- It exists: show interval, next run and end date, refresh its saved prompt (step 3b) and ask only whether to change the interval. Do not create a second task.
+- It exists: show interval, next run and end date, refresh its saved prompt (step 3b), give the Chrome line from step 4, and ask only whether to change the interval. Do not create a second task.
 - The id is not in the list (deleted, or the list is empty): the schedule is gone even though the panel says enabled. Do not trust the panel. Recreate the task with the interval, duration and hours already in `schedule/main` without asking again, and write the new id back (step 4). Say plainly that it had disappeared.
 - Catch-up check: if profile `catchUpMissedRuns` is not false, confirm `catchUpTriggerId` in `schedule/main` is in the list too; if it is missing, create it as in step 3c without asking. If the setting is false and the task exists, disable it.
 - More than one task named "Job hunt": keep the one matching `triggerId`, tell the user about the others and do not delete them without asking.
@@ -44,5 +44,7 @@ A scheduled task keeps the prompt it was created with, so it silently misses ste
 Write `schedule/main` `{triggerId, catchUpTriggerId, enabled:true, cron, intervalHours, activeHours, endsAt (ISO or empty for until stopped), nextRunAt, lastRunAt:""}`.
 
 Reply in plain words: the interval, the first run time, the end date, and that it runs only while the Claude desktop app is open on a computer that is awake and signed in to the job sites. Say in one line that an hourly check makes up a run that stopped early. Point to the Schedule page in the panel to pause, change the interval or run now, and to `stop-job-hunt`.
+
+If Claude in Chrome is connected, add one short line, also when step 1 found the task already there: the extension asks before acting on each new site ("New permissions required"), and a scheduled run cannot answer that, so those jobs wait on Your turn. The user can pick "Always allow actions on this site" on each prompt, or set the mode drop-down on the extension's chat box to "Automatically approve", then press Try again on the waiting job. Those settings are the user's: never change them and never answer the prompt.
 
 Scheduled runs use `run-pipeline`. If the user asks for scheduled runs to use the `hunt` workflow instead, say that a scheduled session can start a workflow only with an allow rule for `Workflow` in their Claude Code settings, which they add themselves (never edit their settings), and that a scheduled workflow run does not wait at a usage limit, so the catch-up check stays on.

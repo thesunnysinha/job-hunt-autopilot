@@ -32,6 +32,10 @@ A scheduled run often uses a browser where the user is not signed in, while thei
 
 Playwright and DevTools open their own browser profile, so the user is not signed in there. When a login wall appears, set the platform to `login_required` in the control panel and ask the user to sign in inside that browser window. Never type passwords or one-time codes. Sessions persist in that profile for later runs.
 
+## Chrome's own site prompt
+
+Claude in Chrome asks before it acts on a site it has not been allowed on: a "New permissions required" prompt in the user's Chrome. That prompt is the user's, so never answer it and never look for a way around it. In a run with nobody at the computer the step cannot go on. For a job, report it with `report-blocker` as `blockedKind` `other`, with a `reason` such as "Chrome asks to allow careers.example.com" (name the host; leave out words like "company site" or "redirected to", which the run check reads as a missed hand-over) and a `nextStep` saying to allow that site in Chrome and then press Try again; carry on with other jobs. For a step that is not a job (a sign-in recheck or a sync check in Chrome), leave the platform as it was and name the site in the run report. The user can choose "Always allow actions on this site" on the prompt, or switch the extension to "Automatically approve", so later runs pass that site; the extension's own guide says it still asks before downloads, sensitive entries and authorizations.
+
 ## Never use a fallback to
 
 - solve or skip a CAPTCHA, bot check, or "verify you are human" step
