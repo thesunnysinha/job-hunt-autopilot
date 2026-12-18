@@ -5,7 +5,7 @@ description: Applies to LinkedIn Easy Apply jobs using the saved job profile. Us
 
 # LinkedIn Easy Apply loop
 
-This is the LinkedIn playbook used by `run-platforms` for platforms with applyMode `easy`. Read the profile and saved answers from the Job Hunt Control Panel database (`profile/main`, `answers`). If there is no dashboard, run `setup-dashboard` first. Use the browser the user prefers; the built-in browser works for this. The user must already be signed in. If LinkedIn shows a login page, ask the user to sign in and wait.
+This is the LinkedIn playbook used by `run-platforms` for platforms with applyMode `easy`. Read the profile and saved answers from the Job Hunt Control Panel database (`profile/main`, `answers`). If there is no dashboard, run `setup-dashboard` first. Use the browser the user prefers; the built-in browser works for this. The user must already be signed in. If LinkedIn shows a login page, follow `browser-fallback` (Signed out in the run's browser): use the user's Chrome when they are signed in there, otherwise set LinkedIn to `login_required`, ask the user to sign in, and go on with the other platforms instead of waiting.
 
 ## Find jobs
 

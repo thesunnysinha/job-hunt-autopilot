@@ -134,18 +134,25 @@ The 18 agents behind them are listed in [plugin/docs/ARCHITECTURE.md](plugin/doc
 
 ### When a scheduled run meets a step that needs you
 
-A scheduled run has nobody at the computer to say yes, so it never waits and never guesses. It parks the step,
-carries on with other jobs, and lists the step on **Your turn**:
+A scheduled run has nobody at the computer to say yes, so it does not wait for you. It parks the step, carries on
+with other jobs, and lists what needs you on **Your turn**:
 
 - **LinkedIn Easy Apply**: filled and saved for you to press Submit, unless you set Profile `linkedinSubmit` to let
   the run submit.
-- **New accounts and sign-ins**: a sign-up or login card with the page; you type the password and any code.
-- **Human checks**: listed together for you to clear; the run tries another route to the same job meanwhile.
-- **Resume uploads**: only the resume version you approved on Profile (or Always allow) is uploaded; anything else waits.
-- **Mail, referral and LinkedIn messages**: drafted only; each goes out after you approve its exact text.
-- **Answers it cannot back with your facts**: asked once on Your turn, then reused.
+- **Signed-out platforms**: the run switches to your own Chrome if you are signed in there (Profile
+  `useChromeWhenSignedOut`); otherwise the platform shows as signed out until you sign in and mark it.
+- **New accounts and site sign-ins**: a sign-up or login card with the page; you type the password and any code.
+- **Human checks**: the run first tries another route to the same job (the same posting on another platform, or a
+  mail to the employer or a referral ask, each drafted for your approval); a job with no other route is listed for
+  you to clear.
+- **Resume uploads**: a file is uploaded only when it comes from the resume version you approved on Profile (or you
+  pressed Always allow); otherwise the run applies with the resume already on that site, or the job waits.
+- **Mail, referral and LinkedIn messages**: drafted only; each goes out after you approve it. Drafts for WhatsApp,
+  phone or other channels are yours to send.
+- **Answers**: facts such as pay, notice and years are asked on Your turn when your profile, resume and LinkedIn
+  do not give them. Other answers may be typed as estimates, flagged on the application so you can check them.
 
-So check Your turn after runs; a job that waits there is not lost.
+So look at Your turn after runs; a job that waits there is not lost.
 
 ## Needs
 
