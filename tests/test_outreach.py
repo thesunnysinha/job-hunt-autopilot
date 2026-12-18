@@ -164,11 +164,12 @@ def test_cli_round_trip():
 LI = {"kind": "connect", "draft_status": "approved", "approved_body": "Hi Asha, saw your ML Engineer post. Would love to connect.",
       "send_body": "Hi Asha, saw your ML Engineer post. Would love to connect.", "to": "https://www.linkedin.com/in/asha-r/",
       "saved_profile": "https://www.linkedin.com/in/asha-r", "connection": "none", "sent_today": 2, "daily_cap": 15,
-      "sent_kinds": [], "already_contacted": False}
+      "sent_kinds": [], "already_contacted": False, "approved_kind": "connect", "approved_to": "https://www.linkedin.com/in/asha-r"}
 MAILTO = "asha" + AT + "acme.example.com"
 MAIL = {"kind": "email", "draft_status": "approved", "approved_body": "Hi Asha, I'd like to apply.", "send_body": "Hi Asha, I'd like to apply.",
         "to": MAILTO, "saved_address": MAILTO, "address_source": "post", "source_text": f"Send CVs to {MAILTO} today", "daily_cap": 10,
-        "sent_today": 0, "sent_kinds": [], "already_contacted": False, "mailbox_used": False}
+        "sent_today": 0, "sent_kinds": [], "already_contacted": False, "mailbox_used": False,
+        "approved_kind": "email", "approved_to": MAILTO}
 
 
 def test_gate_registered():
@@ -180,13 +181,15 @@ def test_gate_allows_only_the_approved_text_to_the_saved_person():
     for change in ({"draft_status": "proposed"}, {"send_body": LI["send_body"] + " Also"}, {"to": "https://www.linkedin.com/in/someone"},
                    {"connection": "connected"}, {"connection": "pending"}, {"sent_today": 15}, {"already_contacted": True},
                    {"sent_kinds": ["connect"]}, {"sent_kinds": ["email"]}, {"cc": ["x"]},
-                   {"send_body": "a — b", "approved_body": "a — b"}, {"send_body": "x" * 201, "approved_body": "x" * 201}):
+                   {"send_body": "a — b", "approved_body": "a — b"}, {"send_body": "x" * 201, "approved_body": "x" * 201},
+                   {"approved_kind": "message"}, {"approved_kind": ""}, {"approved_to": "https://www.linkedin.com/in/someone"}, {"approved_to": ""}):
         assert not outreach_send_gate(OutreachSendInput(**{**LI, **change})).allow, change
 
 
 def test_gate_message_needs_connection_and_goes_once():
-    msg = {**LI, "kind": "message", "connection": "connected", "sent_kinds": ["connect"]}
+    msg = {**LI, "kind": "message", "connection": "connected", "sent_kinds": ["connect"], "approved_kind": "message"}
     assert outreach_send_gate(OutreachSendInput(**msg)).allow
+    assert not outreach_send_gate(OutreachSendInput(**{**msg, "approved_kind": "connect"})).allow  # an approved note is not sent as a message
     assert not outreach_send_gate(OutreachSendInput(**{**msg, "connection": "none"})).allow
     assert not outreach_send_gate(OutreachSendInput(**{**msg, "sent_kinds": ["connect", "message"]})).allow
 
@@ -196,7 +199,8 @@ def test_gate_email_needs_an_address_from_the_post_or_profile_and_opens_the_send
     assert guardlib.check_tool("mcp__Gmail__send_message", {"body": MAIL["send_body"]}) is None
     guessed = "asha.r" + AT + "acme.example.com"
     for change in ({"source_text": "Send CVs via the careers page"}, {"address_source": ""}, {"to": guessed, "saved_address": guessed},
-                   {"to": "other" + AT + "acme.example.com"}, {"sent_kinds": ["connect"]}, {"sent_today": 10}):
+                   {"to": "other" + AT + "acme.example.com"}, {"sent_kinds": ["connect"]}, {"sent_today": 10},
+                   {"approved_to": "other" + AT + "acme.example.com"}, {"approved_kind": "connect"}):
         assert not outreach_send_gate(OutreachSendInput(**{**MAIL, **change})).allow, change
 
 

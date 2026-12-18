@@ -190,7 +190,7 @@ def test_chrome_batch_fails_closed_and_joins_pieces():
 def test_approved_text_cannot_be_rewritten_by_claude():
     w = "mcp__claude-artifacts__db_write"
     for path in ("inbox/t1", "referral_asks/r1", "outreach/o1"):
-        for field in ("approvedBody", "approvedAt"):
+        for field in ("approvedBody", "approvedAt", "approvedKind", "approvedTo"):
             op = {"ops": [{"op": "merge", "path": path, "data": {"draft": "new text", field: "new text"}}]}
             assert guardlib.check_tool(w, op), (path, field)
     sr = "mcp__claude-artifacts__db_str_replace"

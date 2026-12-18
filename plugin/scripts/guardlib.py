@@ -135,7 +135,7 @@ def check_tool(name: str, tool_input: dict, mail_rules: bool = True, panel_rules
             return "only the user approves a referral message, in the panel"
         if re.search(r"outreach/", blob) and re.search(r"draftStatus\W+approved", blob):
             return "only the user approves an outreach message, in the panel"
-        if re.search(r"(inbox|referrals|referral_asks|outreach)/", blob) and re.search(r"\\*\"(approvedBody|approvedAt)\\*\"\s*:", blob):
+        if re.search(r"(inbox|referrals|referral_asks|outreach)/", blob) and re.search(r"\\*\"(approvedBody|approvedAt|approvedKind|approvedTo)\\*\"\s*:", blob):
             return "only the user approves a draft, in the panel, so the approved text is theirs to change"
         if re.search(r"(referrals|referral_asks|contacts|outreach)/", blob) and re.search(r"\\*\"(userAction|userNote|userReplyAt)\\*\"\s*:", blob):
             return "only the user records what a contact said or did (userAction, userNote)"

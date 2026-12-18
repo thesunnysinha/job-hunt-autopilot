@@ -38,6 +38,8 @@ class OutreachSendInput(Strict):
     kind: Kind
     draft_status: Literal["none", "proposed", "approved", "rejected", "sent", "cancelled"]
     approved_body: str
+    approved_kind: Kind | Literal[""] = Field(description="the outreach doc's approvedKind: the kind the user approved (only the panel writes it)")
+    approved_to: str = Field(description="the outreach doc's approvedTo: the address or profile link the user approved it for (only the panel writes it)")
     send_body: str
     to: str = Field(description="where this send goes: the email address, or the profile link the browser is on")
     cc: list[str] = Field(default_factory=list)
@@ -58,6 +60,10 @@ def outreach_send_gate(i: OutreachSendInput) -> Decision:
         return deny(f"draft status is {i.draft_status}: only a draft the user approved may be sent")
     if not i.approved_body.strip() or i.send_body.strip() != i.approved_body.strip():
         return deny("text differs from what the user approved: re-propose the edited draft")
+    if i.approved_kind != i.kind:
+        return deny(f"the user approved a {i.approved_kind or 'different'} draft, not a {i.kind}: re-propose it")
+    if (_addr(i.approved_to) != _addr(i.to) or not _addr(i.to)) if i.kind == "email" else (not profile_slug(i.approved_to) or profile_slug(i.approved_to) != profile_slug(i.to)):
+        return deny("the user approved this text for someone else: re-propose it")
     if "—" in i.send_body or "–" in i.send_body:
         return deny("contains an em or en dash")
     if i.cc:

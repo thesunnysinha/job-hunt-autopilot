@@ -472,3 +472,94 @@ console.log("ok");
     assert r.returncode == 0 and r.stdout.strip() == "ok", r.stderr
     assert "Asia/Calcutta" not in pick("cronFor") and "India Standard Time" not in js
     assert "{intervalHours:k,...r.keep}" in js and "ref.set({...S.sched,...d})" in js and "c.live" in js and "catch[- ]?up" in js and "S.schedBusy" in js
+
+
+def _outreach_harness(tmp_path, body: str) -> subprocess.CompletedProcess:
+    js = re.search(r"<script>(.*)</script>", HTML, re.S).group(1)
+    pick = lambda name: re.search(rf"^function {name}\(.*?(?=^function |\Z)", js, re.S | re.M).group(0)
+    consts = "\n".join(re.search(rf"^const {n}=[^\n]*", js, re.M).group(0) for n in ("OUT_KIND", "OUT_NOTE_MAX", "OUT_ON"))
+    harness = """
+const text=n=>n==null?"":n.nodeType===3?n.data:(n.kids||[]).map(text).join(" ");
+const all=n=>n&&n.nodeType===1?[n,...n.kids.flatMap(all)]:[];
+global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},on:{},value:"",set className(v){this.attrs.class=v},
+  addEventListener(k,f){this.on[k]=f},setAttribute(k,v){this.attrs[k]=v},append(c){this.kids.push(c);if(this.tag==="textarea"&&c.nodeType===3)this.value+=c.data}}),
+  createTextNode:s=>({nodeType:3,data:s})};
+const S={outreach:[],profile:{}},saves=[],toasts=[];
+const chip=s=>({nodeType:3,data:"["+s+"]"}),link=(u,t)=>({nodeType:3,data:t}),fmt=t=>String(t).slice(0,10);
+const safeUrl=u=>/^https:\\/\\//.test(u||"")?u:null;let save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
+const toast=m=>toasts.push(m),render=()=>{};
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "outTodo", "outreachView")) + """
+const nodes=()=>outreachView().flatMap(all),btn=(l,i=0)=>nodes().filter(n=>n.tag==="button"&&text(n).trim()===l)[i];
+const view=()=>outreachView().map(text).join(" ");
+(async()=>{
+""" + body + """
+console.log("ok")})().catch(e=>{console.error(e.message);process.exit(1)});
+"""
+    f = tmp_path / "o.js"
+    f.write_text(harness)
+    return subprocess.run(["node", str(f)], capture_output=True, text=True)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_outreach_view_approves_only_the_text_shown(tmp_path):
+    """Outreach sends use approvedBody, which only the panel writes, so approving must store the exact text shown."""
+    r = _outreach_harness(tmp_path, """
+let out=view();
+for(const need of ["Recruiter outreach is off","No recruiters yet"])if(!out.includes(need))throw new Error("empty: missing "+need);
+S.profile.outreachMode="on";if(view().includes("Recruiter outreach is off"))throw new Error("on still says off");
+S.outreach=[
+ {id:"li-a",recruiterName:"Sample Recruiter",recruiterHeadline:"Talent at Acme",company:"Acme",role:"ML Engineer",postUrl:"https://www.linkedin.com/posts/x",recruiterProfile:"https://www.linkedin.com/in/sample-r",channel:"linkedin",kind:"connect",connection:"none",draft:"Hi, saw your post.",draftStatus:"proposed",createdAt:"2026-12-01T00:00:00Z"},
+ {id:"li-b",recruiterName:"Mail Recruiter",company:"Beta",role:"AI Engineer",postUrl:"https://www.linkedin.com/posts/y",channel:"email",kind:"email",address:"jobs@example.com",draft:"Hello",draftStatus:"proposed",draftNote:"Approve it again, please.",createdAt:"2026-12-02T00:00:00Z"},
+ {id:"li-c",recruiterName:"Done Recruiter",company:"Gamma",channel:"linkedin",kind:"message",draftKind:"message",draft:"old",approvedBody:"Kept text",draftStatus:"approved",createdAt:"2026-11-01T00:00:00Z"}];
+out=view();
+for(const need of ["Sample Recruiter","Acme","ML Engineer","connection request","email to jobs@example.com","Approve it again, please.","2 waiting for you","Open the post"])
+  if(!out.includes(need))throw new Error("sample: missing "+need);
+if(outTodo().length!==2)throw new Error("todo count");
+if(!nodes().some(n=>n.tag==="textarea"&&n.value==="Kept text"&&"disabled" in n.attrs))throw new Error("approved shows approvedBody, read-only");
+const order=nodes().filter(n=>n.tag==="textarea").map(n=>n.attrs["aria-label"]);
+if(!/Sample|Mail/.test(order[0])||/Done/.test(order[0]))throw new Error("waiting drafts first: "+order);
+const it=outreachView().flatMap(all).find(n=>n.attrs.class==="item"&&text(n).includes("Sample Recruiter"));const bs=all(it);const ta=bs.find(n=>n.tag==="textarea");ta.value="  Edited note  ";
+const click=l=>bs.find(n=>n.tag==="button"&&text(n).trim()===l).on.click();
+click("Approve to send");await new Promise(r=>setTimeout(r,0));
+if(JSON.stringify(saves[0])!==JSON.stringify(["outreach","li-a",{draft:"Edited note",approvedBody:"Edited note",approvedKind:"connect",approvedTo:"https://www.linkedin.com/in/sample-r",draftNote:"",draftStatus:"approved",approvedAt:saves[0][2].approvedAt}]))throw new Error("approve: "+JSON.stringify(saves));
+saves.length=0;ta.value="   ";click("Approve to send");
+if(saves.length||toasts.pop()!=="Write a message first")throw new Error("empty text was approved");
+ta.value="x".repeat(OUT_NOTE_MAX+1);click("Approve to send");
+if(saves.length||!/at most/.test(toasts.pop()))throw new Error("an over-long connection note was approved");
+click("Skip");
+if(JSON.stringify(saves[0])!==JSON.stringify(["outreach","li-a",{draftStatus:"rejected"}]))throw new Error("skip: "+JSON.stringify(saves));
+saves.length=0;ta.value="Use \u2014 this";click("Approve to send");
+if(saves.length||!/long dash/.test(toasts.pop()))throw new Error("a dash the send gate refuses was approved");
+ta.value="Fine";S.outreach[0]={...S.outreach[0],draftStatus:"cancelled"};click("Approve to send");
+if(saves.length||!/changed/.test(toasts.pop()))throw new Error("a draft cancelled meanwhile was approved");
+S.outreach[0]={...S.outreach[0],draftStatus:"proposed",draftKind:"message"};click("Approve to send");
+if(saves.length||!/changed/.test(toasts.pop()))throw new Error("a draft turned into another kind was approved");
+delete S.outreach[0].draftKind;S.outreach[0].draftStatus="proposed";
+saves.length=0;ta.value="Saved only";click("Save edits");
+if(JSON.stringify(saves[0])!==JSON.stringify(["outreach","li-a",{draft:"Saved only"}]))throw new Error("save edits: "+JSON.stringify(saves));
+saves.length=0;const done=all(outreachView().flatMap(all).find(n=>n.attrs.class==="item"&&text(n).includes("Done Recruiter")));
+done.find(n=>n.tag==="button"&&text(n).trim()==="Take back approval").on.click();
+if(JSON.stringify(saves[0])!==JSON.stringify(["outreach","li-c",{draftStatus:"proposed",approvedBody:"",approvedKind:"",approvedTo:"",approvedAt:""}]))throw new Error("take back: "+JSON.stringify(saves));
+S.outreach[1].address="";const nomail=all(outreachView().flatMap(all).find(n=>n.attrs.class==="item"&&text(n).includes("Mail Recruiter")));saves.length=0;
+nomail.find(n=>n.tag==="button"&&text(n).trim()==="Approve to send").on.click();if(saves.length||!/no address/.test(toasts.pop()))throw new Error("an email with no address was approved");
+S.outreach[2]={...S.outreach[2],draftStatus:"sent"};saves.length=0;done.find(n=>n.tag==="button"&&text(n).trim()==="Take back approval").on.click();if(saves.length)throw new Error("a stale take back wrote");
+if(view().includes("no reply needed"))throw new Error("wrong chip");S.outreach.push({id:"li-d",recruiterName:"New",draftStatus:"none"});if(view().includes("[none]"))throw new Error("none chip shown");
+S.profile.outreachMode=true;if(view().includes("Recruiter outreach is off"))throw new Error("true reads as off");
+""")
+    assert r.returncode == 0 and r.stdout.strip() == "ok", r.stderr + r.stdout
+
+
+def test_outreach_section_wired():
+    for n in ('["outreach","Outreach"]', 'listen(db,"outreach","outreach")', "outreach:outreachView", "outreach:outTodo().length",
+              "outreach:[]", 'TITLES', "outTodo()"):
+        assert n in HTML, n
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("o", Path(__file__).resolve().parents[1] / "plugin/scripts/jobhunt_outreach.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for key in mod.PANEL_KEYS.values():
+        assert f'["{key}"' in HTML, f"panel setting {key} missing"
+    from jobhunt.gates.referral import CONNECT_NOTE_MAX
+    assert f"const OUT_NOTE_MAX={CONNECT_NOTE_MAX}" in HTML
+    skill = (Path(__file__).resolve().parents[1] / "plugin/skills/setup-dashboard/SKILL.md").read_text()
+    assert "- `outreach/{id}`" in skill and "approvedBody" in skill.split("- `outreach/{id}`")[1].split("\n")[0]
