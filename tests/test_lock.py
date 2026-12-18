@@ -35,8 +35,9 @@ def test_own_lock_is_refreshed_not_restarted():
 
 
 def test_ended_holder_gives_up_the_lock():
-    d = _held(holder={"status": "done", "finishedAt": "2026-12-14T09:40:00Z"})
-    d["lock"]["heartbeatAt"] = "2026-12-14T09:40:00Z"
+    d = _held(holder={"status": "done", "finishedAt": "2026-12-14T09:20:00Z"})
+    d["lock"]["heartbeatAt"] = "2026-12-14T09:20:00Z"
+    d["lock"]["acquiredAt"] = "2026-12-14T09:00:00Z"
     out = _lock(d)[1]
     assert out["take"] is True and out["stale"] is True and out["abort_run"] is None
 
@@ -44,6 +45,14 @@ def test_ended_holder_gives_up_the_lock():
 def test_ended_holder_still_beating_keeps_the_lock_for_its_post_work():
     out = _lock(_held(holder={"status": "done", "finishedAt": "2026-12-14T09:55:00Z"}))[1]
     assert out["take"] is False
+
+
+def test_ended_holder_keeps_the_lock_past_one_beat_gap():
+    # A run that ended may wait on its reporter and run check for longer than one 15-minute beat gap.
+    d = _held(holder={"status": "done", "finishedAt": "2026-12-14T09:40:00Z"})
+    d["lock"]["heartbeatAt"] = "2026-12-14T09:40:00Z"
+    d["now"] = "2026-12-14T09:58:00Z"
+    assert _lock(d)[1]["take"] is False
 
 
 def test_badly_written_times_count_as_no_beat():
@@ -56,11 +65,29 @@ def test_badly_written_times_count_as_no_beat():
     assert _lock(d)[1]["take"] is False
 
 
-def test_lock_without_run_id_is_taken():
+def test_lock_without_run_id_is_judged_by_its_times():
+    # A lock that names no run may still be a live run's that was written badly, so a recent one is left alone.
     d = _held()
     d["lock"] = {"acquiredAt": "2026-12-14T09:59:00Z"}
+    assert _lock(d)[1]["take"] is False
+    d["lock"] = {"acquiredAt": "2026-12-14T08:00:00Z"}
     out = _lock(d)[1]
-    assert out["take"] is True and out["abort_run"] is None
+    assert out["take"] is True and out["stale"] is True and out["abort_run"] is None
+
+
+def test_codex_envelope_is_read_as_the_lock_inside_it():
+    # The Codex Site returns {id, data, revision}; passing that whole must not read as a lock that names no run.
+    d = _held(holder={"status": "running"})
+    d["lock"] = {"id": "run", "revision": "abc", "data": d["lock"]}
+    out = _lock(d)[1]
+    assert out["take"] is False and "r1 is in progress" in out["reason"]
+
+
+def test_badly_typed_run_id_and_trigger_do_not_stop_every_run():
+    d = _held()
+    d["lock"] = {"runId": None, "trigger": 1, "acquiredAt": "2026-12-14T08:00:00Z"}
+    code, out = _lock(d)
+    assert code == 0 and out["take"] is True
 
 
 def test_silent_holder_is_stale_and_aborted():
@@ -173,6 +200,13 @@ def test_store_error_with_a_readable_lock_is_judged_normally():
     # A refused create next to a lock doc that reads back is the normal "another run holds it" case.
     out = _lock(_held(holder={"status": "running"}, store_error="already exists"))[1]
     assert out["take"] is False and out["redeploy"] is False and "r1 is in progress" in out["reason"]
+
+
+def test_a_refused_create_and_a_failed_read_back_is_not_called_a_redeploy():
+    # Only a refused collection means the panel must be redeployed; any other refusal with no lock read back stops
+    # this run quietly, without telling the user to redeploy.
+    out = _lock({"now": NOW, "run_id": "r2", "store_error": "409 Record changed"})[1]
+    assert out["take"] is False and out["redeploy"] is False and out["write"] is None
 
 
 def test_free_lock_needs_no_redeploy():

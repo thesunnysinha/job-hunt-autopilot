@@ -7,16 +7,18 @@ working at once. A holder that stopped (its runs doc ended and it went quiet, or
 up, and the new run takes it over with the version it read. A run releases the lock by writing releasedAt rather than deleting it, because a Codex runner may not delete panel docs."""
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
 from typing import Annotated, Any
 
-from pydantic import BeforeValidator, ConfigDict, Field, TypeAdapter, field_validator
+from pydantic import BeforeValidator, ConfigDict, Field, TypeAdapter, field_validator, model_validator
 
 from .common import Strict
 from .workflow import _utc
 
 
 _TIME = TypeAdapter(datetime)
+UNKNOWN_COLLECTION = re.compile(r"unknown collection|^\s*404\b", re.I)
 
 
 def _time_or_none(v: Any) -> datetime | None:
@@ -30,16 +32,27 @@ def _time_or_none(v: Any) -> datetime | None:
 
 
 Time = Annotated[datetime | None, BeforeValidator(_time_or_none)]
+Text = Annotated[str, BeforeValidator(lambda v: v if isinstance(v, str) else "")]
+OptText = Annotated[str | None, BeforeValidator(lambda v: v if isinstance(v, str) else None)]
 
 
 class RunLock(Strict):
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
 
-    runId: str = ""
+    runId: Text = ""
     acquiredAt: Time = None
     heartbeatAt: Time = None
-    trigger: str | None = None
+    trigger: OptText = None
     releasedAt: Any = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _unwrap(cls, v: Any) -> Any:
+        # The Codex Site returns a doc as {id, data, revision}. Read as it is, every field would be lost and the lock
+        # would look like one that names no run, so read the doc inside it.
+        if isinstance(v, dict) and isinstance(v.get("data"), dict) and "runId" not in v:
+            return v["data"]
+        return v
 
 
 class Holder(Strict):
@@ -59,7 +72,7 @@ class LockInput(Strict):
     lane_beats: list[Time] = Field(default_factory=list, description="heartbeatAt (or startedAt) of the holder's lanes docs")
     trigger: str | None = Field(None, description="scheduled, manual or catch_up, for the lock this run writes")
     stale_minutes: int = Field(75, ge=15, le=240, description="no beat for this long means the holder stopped; above the 60-minute lane stall limit")
-    ended_grace_minutes: int = Field(15, ge=1, le=60, description="a holder whose runs doc ended keeps the lock this long after its last beat, for its reporter, run check and release")
+    ended_grace_minutes: int = Field(30, ge=1, le=60, description="a holder whose runs doc ended keeps the lock this long after its last beat, for its reporter, run check and release")
     store_error: str | None = Field(None, description="why the panel refused to create lock/run, when it did")
 
     @field_validator("now")
@@ -87,20 +100,23 @@ def decide(i: LockInput) -> LockDecision:
     lock = i.lock
     if lock is None:
         if i.store_error:
-            # The create was refused yet no lock reads back, so this panel does not keep the lock (a Codex Site deployed
-            # before the run lock refuses the collection). Running unlocked could start a second run beside this one.
-            return LockDecision(take=False, redeploy=True,
-                                reason=f"the panel did not store the run lock ({i.store_error}): redeploy the panel, then run again")
+            # The create was refused yet no lock reads back. Running unlocked could start a second run beside this one,
+            # so stop either way. Only a refused collection (a Codex Site deployed before the run lock) means the panel
+            # cannot keep the lock and must be redeployed; any other refusal is a passing failure.
+            if UNKNOWN_COLLECTION.search(i.store_error):
+                return LockDecision(take=False, redeploy=True,
+                                    reason=f"the panel did not store the run lock ({i.store_error}): redeploy the panel, then run again")
+            return LockDecision(take=False,
+                                reason=f"the run lock could not be created or read back ({i.store_error}): try the run again later")
         return LockDecision(take=True, reason="no run holds the lock", write=new)
     if lock.releasedAt not in (None, "", False):
         return LockDecision(take=True, reason=f"run {lock.runId or '(unnamed)'} released the lock", write=new)
-    if not lock.runId:
-        return LockDecision(take=True, stale=True, reason="the lock names no run", write=new)
-    if lock.runId == i.run_id:
+    if lock.runId and lock.runId == i.run_id:
         return LockDecision(take=True, mine=True, reason="this run already holds the lock",
                             write=RunLock(runId=i.run_id, acquiredAt=lock.acquiredAt or now, heartbeatAt=now, trigger=lock.trigger))
     # A time more than a few minutes in the future (for example local time written without its offset) is ignored, so
     # it cannot hold the lock for hours after its run stopped. A lock with no usable time at all is treated as stale.
+    name = lock.runId or "(unnamed)"
     soon = now + timedelta(minutes=5)
     stamps = [lock.acquiredAt, lock.heartbeatAt, *i.lane_beats]
     beats = [b for b in (_utc(s) for s in stamps if s is not None) if b <= soon]
@@ -113,12 +129,12 @@ def decide(i: LockInput) -> LockDecision:
     # while it beats; once it has been quiet for a short while it has left the lock behind.
     ended = h is not None and (h.status not in ("running", "aborted") or h.finishedAt is not None)
     if ended and (last is None or now - last > timedelta(minutes=i.ended_grace_minutes)):
-        why = f"run {lock.runId} has ended ({h.status}) but left the lock"
+        why = f"run {name} has ended ({h.status}) but left the lock"
     elif last is None:
-        why = f"run {lock.runId} left a lock with no usable time"
+        why = f"run {name} left a lock with no usable time"
     elif now - last > timedelta(minutes=i.stale_minutes):
-        why = f"run {lock.runId} has not been heard from since {last.isoformat()}"
+        why = f"run {name} has not been heard from since {last.isoformat()}"
     else:
-        return LockDecision(take=False, reason=f"run {lock.runId} is in progress (started {started}, last heard {last.isoformat()})")
-    abort = lock.runId if h is not None and h.status == "running" and h.finishedAt is None else None
+        return LockDecision(take=False, reason=f"run {name} is in progress (started {started}, last heard {last.isoformat()})")
+    abort = (lock.runId or None) if h is not None and h.status == "running" and h.finishedAt is None else None
     return LockDecision(take=True, stale=True, abort_run=abort, reason=why, write=new)
