@@ -185,3 +185,19 @@ def test_chrome_batch_fails_closed_and_joins_pieces():
                           for g in CARD.split()]}
     assert guardlib.check_tool(CHROME + "browser_batch", pieces)
     assert guardlib.check_tool(CHROME + "fill", {"value": "my password"})
+
+
+def test_approved_text_cannot_be_rewritten_by_claude():
+    w = "mcp__claude-artifacts__db_write"
+    for path in ("inbox/t1", "referral_asks/r1", "outreach/o1"):
+        for field in ("approvedBody", "approvedAt"):
+            op = {"ops": [{"op": "merge", "path": path, "data": {"draft": "new text", field: "new text"}}]}
+            assert guardlib.check_tool(w, op), (path, field)
+    sr = "mcp__claude-artifacts__db_str_replace"
+    for field, old, new in (("approvedBody", "Thanks", "Other"), ("draftStatus", "un", ""), ("userAction", "a", "b")):
+        assert guardlib.check_tool(sr, {"path": "inbox/t1", "field": field, "old_str": old, "new_str": new}), field
+    assert guardlib.check_tool(sr, {"path": "recipes/r1", "field": "password", "old_str": "x", "new_str": "y"})
+    assert guardlib.check_tool(sr, {"path": "memory/main", "field": "text", "old_str": "a", "new_str": "b"})
+    assert guardlib.check_tool(sr, {"path": "inbox/t1", "field": "draft", "old_str": "Tuesday", "new_str": "Wednesday"}) is None
+    assert guardlib.check_tool(w, {"ops": [{"op": "merge", "path": "inbox/t1",
+                                            "data": {"draft": "new text", "draftStatus": "proposed"}}]}) is None

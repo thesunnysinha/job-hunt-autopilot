@@ -91,6 +91,12 @@ def _find(obj, keys) -> str:
     return ""
 
 
+# Fields whose rules depend on the whole value. A partial edit (db_str_replace) could build a refused value from
+# allowed pieces, so these are only written with db_write.
+STR_REPLACE_REFUSED = {"draftStatus", "status", "approvedBody", "approvedAt", "userAction", "userNote", "userReplyAt",
+                       "uploadApproval", "alwaysAllow", "userDisabled"}
+
+
 def check_tool(name: str, tool_input: dict, mail_rules: bool = True, panel_rules: bool = True) -> str | None:
     """Return a denial reason, or None to allow. The hook turns mail and panel rules off outside job hunt work
     (guardscope); typing rules always apply."""
@@ -116,12 +122,21 @@ def check_tool(name: str, tool_input: dict, mail_rules: bool = True, panel_rules
                 return f"write {f.get('path')} with db_write, not from a local file, so its fields can be checked"
         return None
     if DB_WRITE.search(name):
+        field = tool_input.get("field")
+        if isinstance(field, str):  # db_str_replace edits part of one field, so the rules below cannot see its result
+            if field in STR_REPLACE_REFUSED:
+                return f"write {field} with db_write, so the guard sees the whole new value"
+            if str(tool_input.get("path", "")).startswith("memory/"):
+                return "write memory with db_write, so the guard sees the whole new text"
+            blob += json.dumps({"path": tool_input.get("path"), "data": {field: tool_input.get("new_str")}}, ensure_ascii=False)
         if re.search(r"inbox/", blob) and re.search(r"draftStatus\W+approved", blob):
             return "only the user approves a draft, in the panel"
         if re.search(r"referral(s|_asks)/", blob) and re.search(r"draftStatus\W+approved", blob):
             return "only the user approves a referral message, in the panel"
         if re.search(r"outreach/", blob) and re.search(r"draftStatus\W+approved", blob):
             return "only the user approves an outreach message, in the panel"
+        if re.search(r"(inbox|referrals|referral_asks|outreach)/", blob) and re.search(r"\\*\"(approvedBody|approvedAt)\\*\"\s*:", blob):
+            return "only the user approves a draft, in the panel, so the approved text is theirs to change"
         if re.search(r"(referrals|referral_asks|contacts|outreach)/", blob) and re.search(r"\\*\"(userAction|userNote|userReplyAt)\\*\"\s*:", blob):
             return "only the user records what a contact said or did (userAction, userNote)"
         if re.search(r"profile/", blob) and re.search(r"\\*\"uploadApproval\\*\"\s*:", blob):
