@@ -13,11 +13,25 @@ def safety(**kw):
 
 def test_always_allowed_uploads_cover_a_new_base_resume():
     assert not safety(action="upload_file", file_version="v2", approved_version="v1").allow
-    d = safety(action="upload_file", file_version="v2", approved_version="v1", always_allowed=True)
+    d = safety(action="upload_file", file_version="v2", approved_version="v1", always_allowed=True, base_version="v2")
     assert d.allow and "always" in d.reasons[0].lower()
-    assert safety(action="upload_file", always_allowed=True, file_version="v2").allow
     assert not safety(action="upload_file", always_allowed=True).allow   # not known to be the base resume
-    assert not safety(action="upload_file", always_allowed=True, file_version="v2", tailor_allowed=False).allow
+    assert not safety(action="upload_file", always_allowed=True, file_version="v2").allow   # base version unknown
+    # a file made from an older base resume, or any other file, is not the user's current base resume
+    assert not safety(action="upload_file", always_allowed=True, file_version="v1", base_version="v2").allow
+    assert not safety(action="upload_file", always_allowed=True, file_version="v2", base_version="v2",
+                      tailor_allowed=False).allow
+
+
+def test_a_file_the_tailor_gate_refused_is_never_uploaded():
+    assert not safety(action="upload_file", user_approved=True, tailor_allowed=False).allow
+
+
+def test_guard_blocks_claude_writing_always_allow():
+    import guardlib
+    for payload in ({"path": "profile/main", "data": {"alwaysAllow": {"upload_file": "now"}}},
+                    {"docs": [{"path": "profile/main", "data": "{\"alwaysAllow\": {}}"}]}):
+        assert guardlib.check_tool("mcp__claude-artifacts__db_write", payload)
 
 
 def test_profile_updates_keep_their_own_standing_yes():
@@ -53,6 +67,9 @@ def test_panel_offers_allow_and_always_allow_per_kind():
 def test_runs_pass_the_panel_choice_to_the_gate():
     gates = (PLUGIN / "skills/job-gates/SKILL.md").read_text()
     assert "always_allowed" in gates and "alwaysAllow" in gates
-    assert "alwaysAllow.upload_file" in (PLUGIN / "skills/apply-job-boards/SKILL.md").read_text()
-    assert "alwaysAllow.follow_company" in (PLUGIN / "skills/apply-linkedin/SKILL.md").read_text()
+    for f in ("skills/apply-job-boards/SKILL.md", "agents/applicator.md", "skills/sync-platforms/SKILL.md"):
+        text = (PLUGIN / f).read_text()
+        assert "alwaysAllow.upload_file" in text and "base_version" in text, f
+    linkedin = (PLUGIN / "skills/apply-linkedin/SKILL.md").read_text()
+    assert "alwaysAllow.follow_company" in linkedin and "`follow_company`" in linkedin
     assert "alwaysAllow" in (PLUGIN / "docs/SETTINGS.md").read_text()

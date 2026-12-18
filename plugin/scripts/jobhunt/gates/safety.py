@@ -30,6 +30,7 @@ class SafetyInput(Strict):
     auto_fix_profiles: bool = False
     file_version: str = Field("", description="upload_file: checksum of the base resume the file was made from")
     approved_version: str = Field("", description="upload_file: profile uploadApproval.version, set only by the user on the panel")
+    base_version: str = Field("", description="upload_file: profile baseResumeVersion.version, the user's current base resume")
     tailor_allowed: bool | None = Field(None, description="upload_file of a tailored file: the tailor gate result")
     user_allowed_check: bool = Field(False, description="complete_human_check: the runtime's own per-check tool answered that the user allowed this one check")
     own_browser: bool = Field(False, description="complete_human_check: the check is in the run's own browser, not the user's Chrome")
@@ -60,6 +61,8 @@ def safety_gate(i: SafetyInput) -> Decision:
         return deny(f"{i.action} is never done by Claude; hand it to the user")
     if i.action == "submit_application":
         return Decision(allow=True, reasons=["hunt authorized"]) if i.hunt_authorized else deny("hunt not started by the user")
+    if i.action == "upload_file" and i.tailor_allowed is False:
+        return deny("the tailor gate refused this file")
     if i.action == "upload_file" and not i.user_approved:
         return _upload(i)
     if i.action in NEEDS_APPROVAL and not i.user_approved:
@@ -73,12 +76,10 @@ def safety_gate(i: SafetyInput) -> Decision:
 def _upload(i: SafetyInput) -> Decision:
     """A standing upload approval covers one resume version, the one the user approved on the panel, or every
     version of the user's own base resume once they pressed Always allow."""
-    if i.tailor_allowed is False:
-        return deny("the tailor gate refused this file")
-    if i.always_allowed and i.file_version:
+    if i.always_allowed and i.file_version and i.file_version == i.base_version:
         return Decision(allow=True, reasons=["the user always allows uploads of their base resume on the panel"])
-    if i.always_allowed:
-        return deny("the resume version of this file is unknown, so it may not be the user's base resume; ask the user")
+    if i.always_allowed and (not i.file_version or not i.base_version):
+        return deny("the resume version of this file or of the base resume is unknown, so it may not be the user's base resume; ask the user")
     if not i.approved_version:
         return deny("upload_file needs explicit user approval in chat, or the user approving this resume version on the panel")
     if not i.file_version:
