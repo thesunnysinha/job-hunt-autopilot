@@ -92,7 +92,7 @@ def test_run_check_fails_when_recording_stops(tmp_path):
     res = run_harness(tmp_path, FULL_PLAN, record_js="null", check_js=dup)
     assert res["out"].startswith("Run check: fail.\n- fail: Still running. Fix: Run it again with Run now; what it saved is kept.\n\n")
     assert 'back to status "running"' not in res["prompts"]["record and report"]
-    assert res["out"].endswith("start a new run with Run now.")
+    assert res["out"].endswith("The lanes finished but recording stopped; what the lanes saved is kept, and the run check above says what to do next.")
     own = "{ status: 'fail', findings: [{ id: 'run_complete', severity: 'fail', message: 'Stopped.', fix: 'Run it again with Run now.' }] }"
     res = run_harness(tmp_path, FULL_PLAN, record_js="null", check_js=own)
     assert res["out"].startswith("Run check: fail.\n- fail: Stopped. Fix: Run it again with Run now.\n\n")
@@ -151,7 +151,10 @@ def test_no_slug_or_failed_early_stop_is_not_checked(tmp_path):
 @needs_node
 def test_missing_slug_stops_before_lanes(tmp_path):
     res = run_harness(tmp_path, FULL_PLAN.replace("slug: 'jh-panel'", "slug: ''"))
-    assert res["calls"] == ["pre-work"]
+    # The pre-work took the lock, so it is released at once and a relaunch is not refused.
+    assert res["calls"] == ["pre-work", "release lock"]
+    assert "only when lock/run holds run r1" in res["prompts"]["release lock"]
+    assert 'release the run lock first' in res["prompts"]["pre-work"] and "never another run's" in res["prompts"]["pre-work"]
     assert res["out"].startswith("Run check: fail.\n- fail: The run did not finish: the pre-work returned no panel slug.")
     assert "no lane was started" in res["out"]
 

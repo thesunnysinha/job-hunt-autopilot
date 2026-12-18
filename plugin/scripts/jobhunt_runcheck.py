@@ -10,7 +10,7 @@ final: true only when the check is the run's own last step (a run still marked r
 unfinished: a reason the runner knows the run did not finish (for example no report), which fails run_complete.
 close: in the result when a run still marked running is checked with final or unfinished: set the run's status,
 stopReason and savedNothing from it (on a recheck of an aborted run it holds savedNothing alone), and leave finishedAt unset so the next run's recovery rebuilds its totals.
-stopped: the reason a runner stopped the run on purpose; the run is then checked as skipped, whatever its status.
+stopped: the reason a runner stopped the run on purpose; a run its runner already marked skipped is then checked as skipped.
 """
 from __future__ import annotations
 
@@ -50,10 +50,10 @@ def check(s: dict) -> dict:
     if not run.get("id") or not started:
         return {"status": "fail", "run_id": run.get("id"), "findings": [_f("run_recorded", "fail", "No run record with a start time. The run left no log.")], "user_actions": []}
 
-    # A stop the runner made on purpose is checked as skipped, but only while the doc is still running or skipped:
-    # a doc that ended any other way is checked as it is.
+    # A stop the runner made on purpose is checked as skipped, but only once the runner has marked its doc skipped:
+    # a doc still running may be another run's, so it is checked as it is and never closed from here.
     stopped = s.get("stopped")
-    if isinstance(stopped, str) and stopped.strip() and status in ("running", "skipped"):
+    if isinstance(stopped, str) and stopped.strip() and status == "skipped":
         return _wrap(run, [_f("skipped", "info", f"Run was stopped on purpose: {stopped.strip().rstrip('.')}.")])
 
     # final and unfinished are kept on the run's own check, so a later recheck of a run that did not finish still
@@ -88,11 +88,12 @@ def check(s: dict) -> dict:
     # A run its doc calls ended but whose runner knows it did not finish (recording wrote done, then the report
     # stopped) is closed as aborted too, but only on the runner's own check: a recheck keeps the doc as it is.
     fresh = _text(s.get("unfinished")).rstrip(".").strip()
-    if status in ("done", "needs_attention") and fresh and not any(f["id"] == "run_complete" for f in out):
+    if status in ("done", "needs_attention") and fresh:
+        out = [f for f in out if f["id"] != "run_complete"]
         out.append(_f("run_complete", "fail", _stopped_msg(saved, f" ({fresh})"), fix="Run it again with Run now." if not saved else "Run it again with Run now; what it saved is kept."))
         close = {"status": "aborted", "savedNothing": not saved, "stopReason": fresh + "."}
     if status != "skipped" and isinstance(unfinished, str) and unfinished.strip() and not any(f["id"] == "run_complete" for f in out):
-        out.append(_f("run_complete", "fail", f"The run did not finish: {unfinished.strip().rstrip('.')}.", fix="Relaunch the run to finish it."))
+        out.append(_f("run_complete", "fail", f"The run did not finish: {unfinished.strip().rstrip('.')}.", fix="Run it again with Run now; what it saved is kept."))
 
     if status == "skipped":
         return _wrap(run, out + [_f("skipped", "info", run.get("note") or "Run was skipped on purpose.")])

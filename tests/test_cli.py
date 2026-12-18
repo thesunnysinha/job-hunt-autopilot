@@ -403,13 +403,37 @@ def test_runcheck_unfinished_reason_ends_in_one_period():
     assert rc[0]["message"] == "The run did not finish: no report."
 
 
-def test_runcheck_stopped_run_is_skipped_even_if_still_running():
+def test_runcheck_stopped_counts_only_for_a_run_already_skipped():
+    # The runner marks its own doc skipped first; a `stopped` that names a doc still running (perhaps another
+    # run's) must not close it, so that doc is checked as it is.
     s = json.loads(_snap())
-    s["run"]["status"] = "running"
+    s["run"]["status"] = "skipped"
     s["stopped"] = "paused"
     code, out = _check(json.dumps(s))
     assert code == 0 and out["status"] == "pass"
     assert [x["id"] for x in out["findings"]] == ["skipped"]
+    s["run"]["status"] = "running"
+    out = _check(json.dumps(s))[1]
+    assert "skipped" not in [x["id"] for x in out["findings"]] and "close" not in out
+
+
+def test_runcheck_unfinished_done_run_without_end_is_still_closed():
+    s = json.loads(_snap())
+    s["run"].pop("finishedAt")
+    s["final"] = True
+    s["unfinished"] = "recording stopped"
+    out = _check(json.dumps(s))[1]
+    assert out["close"]["status"] == "aborted"
+    rc = [x for x in out["findings"] if x["id"] == "run_complete"]
+    assert len(rc) == 1 and "closed as aborted" in rc[0]["message"]
+
+
+def test_runcheck_unfinished_fallback_fix_says_run_now():
+    s = json.loads(_snap())
+    s["run"]["status"] = "failed"
+    s["unfinished"] = "no report"
+    rc = [x for x in _check(json.dumps(s))[1]["findings"] if x["id"] == "run_complete"]
+    assert "Run now" in rc[0]["fix"] and "Relaunch" not in rc[0]["fix"]
 
 
 def test_runcheck_needs_attention_counts_as_ended():

@@ -112,14 +112,17 @@ async function finish(runId, slug, how, text, broken, deliberate = '') {
   return `${checkText(check)}\n\n${text}`
 }
 
+// Release the run lock this run holds, as run-pipeline's last step says.
+const release = () => agent([RULES, `Release the run lock as the run-pipeline skill's last step says, only when lock/run holds run ${plan.runId}. Do nothing else and return "ok".`].join('\n\n'), { label: 'release lock', stallMs: 600000 })
+
 phase('Prepare')
 const plan = await agent([
   RULES,
-  'You are the orchestrator for the pre-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do, in its order: step 1 of "Every run, in this order" as far as the run lock (schedule check, run lock); the Setup section; the rest of step 1 and steps 2 to 4 (upgrade, stale runs, memory, the runs doc, platform-syncer and gmail-handler, mail leads, blocker replies); and steps 1 to 3 of "Parallel lanes" (plan the lanes and group the queue). If another run holds the run lock, or the panel needs redeploying because it cannot store the lock, return stop true with that as stopReason, deliberate true and runId "": this run wrote no runs doc, and the lock is not yours to release. If you stop for any other reason after taking the lock, release it first as the skill\'s last step says.',
+  'You are the orchestrator for the pre-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do, in its order: step 1 of "Every run, in this order" as far as the run lock (schedule check, run lock); the Setup section; the rest of step 1 and steps 2 to 4 (upgrade, stale runs, memory, the runs doc, platform-syncer and gmail-handler, mail leads, blocker replies); and steps 1 to 3 of "Parallel lanes" (plan the lanes and group the queue). If another run holds the run lock, or the panel needs redeploying because it cannot store the lock, return stop true with that as stopReason, deliberate true and runId "": this run wrote no runs doc, and the lock is not yours to release. If you stop for any other reason after taking the lock, or return an empty runId or slug, release the run lock first as the skill\'s last step says.',
   `Write the runs doc with trigger "${trigger}" and runner "workflow".`,
   'Do not start any platform-runner, job-crawler, explorer or run-checker: this workflow starts them. Do not apply to anything.',
   'If you stop the run on purpose (for example the schedule is paused) after writing its runs doc, first set that doc to status "skipped" with finishedAt and a note giving the reason, so the run check reads it as a run that was skipped on purpose. If you stop because something failed, leave the doc as it is.',
-  'Return JSON: stop (true when the run must not go on, for example the schedule period ended), stopReason, deliberate (true only when you stopped on purpose, false when something failed), runId (the runs doc id, or "" when you wrote no runs doc), slug (the panel slug from job-hunt-config.md, or "" when you could not read it), lanes (one per planned lane: platform and the full lane input the skill describes, including its queue items), waves (lane platform names per wave, from the plan), discover (true when the plan\'s explore list is not empty), explore (the plan\'s explore list), knownUrls (links from applications, queue, leads and the tracker, so discovery skips them) and notes (anything the report must say, such as platforms skipped as signed out).',
+  'Return JSON: stop (true when the run must not go on, for example the schedule period ended), stopReason, deliberate (true only when you stopped on purpose, false when something failed), runId (this run\'s own runs doc id, never another run\'s, or "" when you wrote no runs doc), slug (the panel slug from job-hunt-config.md, or "" when you could not read it), lanes (one per planned lane: platform and the full lane input the skill describes, including its queue items), waves (lane platform names per wave, from the plan), discover (true when the plan\'s explore list is not empty), explore (the plan\'s explore list), knownUrls (links from applications, queue, leads and the tracker, so discovery skips them) and notes (anything the report must say, such as platforms skipped as signed out).',
 ].join('\n\n'), { schema: planSchema, label: 'pre-work', stallMs: 1800000 })
 
 if (!plan) return finish(null, '', 'the pre-work stopped', 'The hunt stopped before planning. Relaunch the workflow to try again. If the relaunch says another run is in progress, the lock this attempt took frees itself 75 minutes after its last beat.', true)
@@ -134,7 +137,7 @@ if (plan.stop) {
 }
 if (!plan.runId) return finish(null, '', 'the pre-work returned no run id', 'The hunt stopped: the pre-work returned no run id, so no lane was started. Relaunch the workflow to try again.', true)
 // Without the panel slug no lane could save its work or be checked, so stop before any lane starts.
-if (!plan.slug) return finish(plan.runId, '', 'the pre-work returned no panel slug', 'The hunt stopped: the pre-work returned no panel slug, so no lane was started. Relaunch the workflow to try again.', true)
+if (!plan.slug) return release().then(() => finish(plan.runId, '', 'the pre-work returned no panel slug', 'The hunt stopped: the pre-work returned no panel slug, so no lane was started. Relaunch the workflow to try again.', true))
 
 let discovered = { companySite: [], byPlatform: {}, review: 0, searched: 0, found: 0 }
 if (plan.discover) {
@@ -222,7 +225,7 @@ const report = await agent([
 
 const text = await (report
   ? finish(plan.runId, plan.slug, 'recorded and reported', report, false)
-  : finish(plan.runId, plan.slug, 'the lanes finished but recording stopped', 'The lanes finished but recording stopped. The run is closed as stopped early and what the lanes saved is kept; start a new run with Run now.', true))
+  : finish(plan.runId, plan.slug, 'the lanes finished but recording stopped', 'The lanes finished but recording stopped; what the lanes saved is kept, and the run check above says what to do next.', true))
 // The run's last step, after its check: release the lock so the next run need not wait for it to go stale.
-if (lost !== 'took') await agent([RULES, `Release the run lock as the run-pipeline skill's last step says, only when lock/run holds run ${plan.runId}. Do nothing else and return "ok".`].join('\n\n'), { label: 'release lock', stallMs: 600000 })
+if (lost !== 'took') await release()
 return text

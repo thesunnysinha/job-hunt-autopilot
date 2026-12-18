@@ -23,7 +23,7 @@ Every run ends here, scheduled or manual, even a run that stopped early. A run t
 
 ## Rules
 
-- Read only except the run's own `check` field and its status: `needs_attention` for a failed `done` run, `done` again after a clean recheck, or `skipped` (with `finishedAt` and `note`) for a run its runner says was stopped on purpose.
+- Read only except the run's own `check` field and its status: `needs_attention` for a failed `done` run, `done` again after a clean recheck, or `aborted` (with its reason) for a run that did not finish. A run stopped on purpose is marked `skipped` by its own runner, never by the check.
 - Never change Drive sharing, send mail, or approve anything to clear a finding.
 - A missing record is a finding. Do not infer a pass.
 - When the same fail appears on two runs in a row, say so, and add one line to hunt memory through the memory gate.
