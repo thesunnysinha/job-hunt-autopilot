@@ -13,7 +13,7 @@ from typing import Annotated, Any
 
 from pydantic import BeforeValidator, ConfigDict, Field, TypeAdapter, field_validator, model_validator
 
-from .common import Strict
+from .common import Strict, closed_by_check
 from .workflow import _utc
 
 
@@ -65,6 +65,7 @@ class Holder(Strict):
 
     status: Annotated[str, BeforeValidator(lambda v: v if isinstance(v, str) and v.strip() else "running")] = "running"
     finishedAt: Annotated[Any, BeforeValidator(lambda v: v if v not in ("", None) else None)] = None
+    check: Any = None
 
 
 class LockInput(Strict):
@@ -139,10 +140,10 @@ def decide(i: LockInput) -> LockDecision:
     started = _utc(lock.acquiredAt).isoformat() if lock.acquiredAt else "at an unknown time"
     h = i.holder
     # An aborted run with no finish time may only have been marked by a catch-up check while it still works, so it is
-    # judged by its beats like a running one.
+    # judged by its beats like a running one, unless its own last check closed it.
     # A holder whose runs doc says it ended still has its reporter, run check and release to do, so it keeps the lock
     # while it beats; once it has been quiet for a short while it has left the lock behind.
-    ended = h is not None and (h.status not in ("running", "aborted") or h.finishedAt is not None)
+    ended = h is not None and (h.status not in ("running", "aborted") or h.finishedAt is not None or (h.status == "aborted" and closed_by_check(h.check)))
     if ended and (last is None or now - last > timedelta(minutes=i.ended_grace_minutes)):
         why = f"run {name} has ended ({h.status}) but left the lock"
     elif last is None:

@@ -581,3 +581,16 @@ def test_runcheck_board_jobs_left_at_company_site_and_linkedin_to_submit():
     f = [x for x in out["findings"] if x["id"] == "handover_used"][0]
     assert f["severity"] == "warn" and "Example Co" in f["message"]
     assert any("Submit 1 LinkedIn" in a for a in out["user_actions"])
+
+
+def test_catchup_makes_up_a_run_its_check_closed_as_aborted():
+    base = {"now": "2026-12-13T15:00:00Z", "interval_hours": 24}
+    done = {"id": "a", "startedAt": "2026-12-13T02:00:00Z", "finishedAt": "2026-12-13T03:00:00Z", "status": "done"}
+    closed = {"id": "b", "startedAt": "2026-12-13T09:00:00Z", "status": "aborted", "check": {"final": True}}
+    out = _catch({**base, "runs": [done, closed]})
+    assert out["catch_up"] is True and out["aborted"] == [] and any("stopped before finishing" in r for r in out["reasons"])
+    # Made up already: a newer run started after it.
+    later = {"id": "c", "startedAt": "2026-12-13T12:00:00Z", "finishedAt": "2026-12-13T13:00:00Z", "status": "done"}
+    assert _catch({**base, "runs": [done, closed, later]})["catch_up"] is False
+    # An aborted run no check closed (a catch-up already handled it) is not made up again.
+    assert _catch({**base, "runs": [done, {**closed, "check": None}]})["catch_up"] is False

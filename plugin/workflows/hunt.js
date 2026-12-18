@@ -98,6 +98,13 @@ async function finish(runId, slug, how, text, broken, deliberate = '') {
   }
   // A deliberate stop (its reason in `deliberate`) is checked as skipped, not as an unfinished run.
   let check = await checkRun(runId, slug, how, !deliberate, broken, deliberate)
+  // A stop called deliberate counts only when the check found the runs doc marked skipped; otherwise the doc is
+  // still open, so it is checked again as a run that did not finish, which closes it as stopped early.
+  if (deliberate && check && !(check.findings || []).some(f => f && f.id === 'skipped')) {
+    how = `the pre-work stopped it on purpose (${deliberate}) but its runs doc was not marked skipped`
+    broken = true
+    check = await checkRun(runId, slug, how, true, true, '')
+  }
   if (!check && broken) return `Run check: fail.\n- fail: The run did not finish: ${how}, and the check did not finish either. Fix: Relaunch the workflow, or ask to check run ${runId}.\n\n${text}`
   if (check && broken) {
     const has = (check.findings || []).some(f => f && f.id === 'run_complete' && f.severity === 'fail')

@@ -118,7 +118,7 @@ def test_stop_checks_only_a_recorded_run(tmp_path):
     res = run_harness(tmp_path, "{ stop: true, deliberate: true, stopReason: 'the run period ended', runId: '', waves: [], lanes: [], discover: false }")
     assert res["calls"] == ["pre-work"]
     assert res["out"] == "The hunt did not run: the run period ended. No run was recorded, so there was nothing to check."
-    res = run_harness(tmp_path, "{ stop: true, deliberate: true, stopReason: 'paused', runId: 'r9', slug: 'jh-panel', waves: [], lanes: [], discover: false }", check_js="{ status: 'pass', findings: [] }")
+    res = run_harness(tmp_path, "{ stop: true, deliberate: true, stopReason: 'paused', runId: 'r9', slug: 'jh-panel', waves: [], lanes: [], discover: false }", check_js="{ status: 'pass', findings: [{ id: 'skipped', severity: 'info', message: 'paused' }] }")
     assert res["calls"] == ["pre-work", "run check"]
     assert res["out"] == "Run check: pass.\n\nThe hunt did not run: paused."
     assert '"final":false' in res["prompts"]["run check"] and "unfinished" not in res["prompts"]["run check"]
@@ -208,3 +208,16 @@ def test_lock_held_by_another_run_stops_with_nothing_to_check(tmp_path):
     assert res["out"] == "The hunt did not run: another run is in progress. No run was recorded, so there was nothing to check."
     pre = res["prompts"]["pre-work"]
     assert "needs redeploying" in pre and 'deliberate true and runId ""' in pre and "not yours to release" in pre
+
+
+@needs_node
+def test_deliberate_stop_whose_doc_is_not_skipped_is_checked_as_unfinished(tmp_path):
+    # The pre-work said it stopped on purpose but left its runs doc running: the check finds no skipped run, so the
+    # run is checked again as one that did not finish, which closes it instead of leaving it "running".
+    plan = "{ stop: true, deliberate: true, stopReason: 'paused', runId: 'r9', slug: 'jh-panel', waves: [], lanes: [], discover: false }"
+    check = "(calls.filter(c => c === 'run check').length === 1 ? { status: 'pass', findings: [] } : { status: 'fail', findings: [{ id: 'run_complete', severity: 'fail', message: 'Stopped.' }] })"
+    res = run_harness(tmp_path, plan, check_js=check)
+    assert res["calls"] == ["pre-work", "run check", "run check"]
+    second = res["prompts"]["run check"]
+    assert '"final":true' in second and '"unfinished":' in second and "not marked skipped" in second
+    assert res["out"].startswith("Run check: fail.")

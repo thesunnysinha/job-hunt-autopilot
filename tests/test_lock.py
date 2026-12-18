@@ -250,3 +250,18 @@ def test_a_refused_create_and_a_failed_read_back_is_not_called_a_redeploy():
 
 def test_free_lock_needs_no_redeploy():
     assert _lock({"now": NOW, "run_id": "r2"})[1]["redeploy"] is False
+
+
+def test_aborted_holder_closed_by_its_own_check_has_ended():
+    # The runner's own last check closed it (check.final or check.unfinished), so it is not still working:
+    # after the short grace, Run now is not refused for 75 minutes.
+    for check in ({"final": True}, {"unfinished": "recording stopped"}):
+        d = _held(holder={"status": "aborted", "check": check})
+        d["lock"]["heartbeatAt"] = "2026-12-14T09:20:00Z"
+        d["lock"]["acquiredAt"] = "2026-12-14T09:00:00Z"
+        out = _lock(d)[1]
+        assert out["take"] is True and "has ended (aborted)" in out["reason"]
+    d = _held(holder={"status": "aborted", "check": {"final": "yes"}})
+    d["lock"]["heartbeatAt"] = "2026-12-14T09:20:00Z"
+    d["lock"]["acquiredAt"] = "2026-12-14T09:00:00Z"
+    assert _lock(d)[1]["take"] is False

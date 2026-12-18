@@ -18,3 +18,8 @@ class Decision(Strict):
 
 def deny(*reasons: str) -> Decision:
     return Decision(allow=False, reasons=list(reasons))
+
+
+def closed_by_check(check) -> bool:
+    """True when a run's own last check closed it: the runner passed final: true or why it did not finish."""
+    return isinstance(check, dict) and (check.get("final") is True or (isinstance(check.get("unfinished"), str) and bool(check["unfinished"].strip())))

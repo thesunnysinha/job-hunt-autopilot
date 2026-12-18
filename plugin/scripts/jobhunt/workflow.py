@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from pydantic import AliasChoices, ConfigDict, Field, field_validator, model_validator
 
-from .common import Strict
+from .common import Strict, closed_by_check
 
 
 class Stage(str, Enum):
@@ -213,6 +213,7 @@ class RunRecord(Strict):
     trigger: str | None = Field(None, description="scheduled, manual or catch_up")
     stopReason: Any = Field(None, description="why the run checker closed the run as aborted; used only when it is text")
     note: Any = Field(None, description="the run's own note; recovery leaves a text note as it is")
+    check: Any = Field(None, description="the run check written on the doc; a run its own check closed as aborted is made up")
 
 
 class CatchUpInput(Strict):
@@ -249,6 +250,10 @@ def catch_up(i: CatchUpInput) -> CatchUp:
     reasons: list[str] = []
     if aborted:
         reasons.append(f"{len(aborted)} run(s) stopped before finishing (usage limit, app closed or computer asleep)")
+    # A run its own last check closed as aborted is dead too; make it up unless a newer run has started since.
+    closed = bool(runs) and runs[-1].status == "aborted" and runs[-1].finishedAt is None and closed_by_check(runs[-1].check)
+    if closed:
+        reasons.append("the last run stopped before finishing and its check closed it")
     if live:
         return CatchUp(catch_up=False, aborted=aborted, reasons=reasons + ["a run is in progress"])
     # needs_attention is a run that finished but whose check failed, so it counts as finished here.
@@ -257,7 +262,7 @@ def catch_up(i: CatchUpInput) -> CatchUp:
     missed = last is None or now - last > timedelta(hours=i.interval_hours * 1.5)
     if missed:
         reasons.append("no finished run in the last " + (f"{i.interval_hours * 1.5:g} hours" if last else "records"))
-    if not (aborted or missed):
+    if not (aborted or closed or missed):
         return CatchUp(catch_up=False, reasons=["last scheduled run finished on time"])
     if i.next_run_at and _utc(i.next_run_at) - now <= timedelta(minutes=30):
         return CatchUp(catch_up=False, aborted=aborted, missed=missed, reasons=reasons + ["the next scheduled run starts within 30 minutes"])
