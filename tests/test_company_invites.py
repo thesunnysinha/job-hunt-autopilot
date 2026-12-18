@@ -60,16 +60,15 @@ def test_off_platform_links_leave_the_board_and_unsafe_links_are_skipped():
     assert [s["why"] for s in out.skipped] == ["the invite link could not be read safely"] * 2
 
 
-def test_the_platform_s_sibling_and_parent_hosts_count_as_on_the_board():
-    hosts = ["in.indeed.com", "https://{location}.naukri.com/jobs", None, 7]
-    out = _run([_inv(company="A", url="https://indeed.com/viewjob?jk=1", applyMode="Easy Apply"),
-                _inv(company="B", url="https://www.naukri.com/job/1"),
-                _inv(company="C", url="https://acme.co.uk/jobs/1")], hosts=hosts)
+def test_hosts_come_from_search_templates_and_only_the_named_hosts_count():
+    hosts = ["https://www.naukri.com/{keywords}-jobs-in-{location}", "https://{location}.indeed.com/jobs", None, 7]
+    out = _run([_inv(company="A", url="https://www.naukri.com/job/1", applyMode="Easy Apply"),
+                _inv(company="B", url="https://in.indeed.com/viewjob?jk=1")], hosts=hosts)
     by = {j["company"]: j for j in out.jobs}
     assert by["A"]["leaves_platform"] is False and by["A"]["apply_mode"] == "easy"
-    assert by["B"]["leaves_platform"] is False
-    out = _run([_inv(company="C", url="https://other.co.uk/jobs/1")], hosts=["jobs.acme.co.uk"])
-    assert out.jobs[0]["leaves_platform"] is True  # co.uk is not the platform
+    assert by["B"]["leaves_platform"] is True  # a template host is not guessed: the link check decides
+    out = _run([_inv(url="https://evil.github.io/x")], hosts=["https://foo.github.io/jobs"])
+    assert out.jobs[0]["leaves_platform"] is True and out.jobs[0]["apply_url"] == "https://evil.github.io/x"
 
 
 def test_bad_applied_and_duplicate_cards_are_skipped_with_a_reason():
@@ -96,9 +95,15 @@ def test_key_names_nulls_and_extra_card_fields_are_tolerated():
     assert out.jobs[0]["role"] == "ML Engineer" and out.jobs[0]["apply_mode"] is None
 
 
-def test_turned_off_reads_nothing():
+def test_turned_off_reads_nothing_and_unset_means_on():
     out = _run([_inv()], enabled=False)
     assert out.jobs == [] and "off" in out.reasons[0]
+    assert len(_run([_inv()], enabled=None).jobs) == 1
+
+
+def test_an_empty_key_does_not_hide_its_other_spelling():
+    out = _run([{"company": "A", "role": None, "title": "ML", "url": "", "link": "https://cutshort.io/j"}])
+    assert out.jobs[0]["role"] == "ML" and out.jobs[0]["link"] == "https://cutshort.io/j"
 
 
 def test_hosts_given_as_links_or_with_www_still_match_and_are_required():

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Literal
 
-from pydantic import AliasChoices, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, ConfigDict, Field, field_validator, model_validator
 
 from .common import Strict
 
@@ -756,6 +756,17 @@ class Invite(Strict):
     applyMode: str = Field("", validation_alias=AliasChoices("applyMode", "apply_mode"),
                            description="how the card applies, in the card's words (one click, quick, easy, external); blank when it does not show")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _first_filled(cls, d):
+        """A card may carry both spellings of a key; an empty one never hides the other."""
+        if isinstance(d, dict):
+            d = dict(d)
+            for name, alt in (("role", "title"), ("url", "link"), ("applyMode", "apply_mode")):
+                if d.get(name) in (None, "") and d.get(alt) not in (None, ""):
+                    d[name] = d.pop(alt)
+        return d
+
     @field_validator("company", "role", "url", "applyMode", mode="before")
     @classmethod
     def _text(cls, v):
@@ -776,20 +787,25 @@ class InviteInput(Strict):
     def _none_is_empty(cls, v):
         return [] if v is None else v
 
+    @field_validator("enabled", mode="before")
+    @classmethod
+    def _unset_is_on(cls, v):
+        return True if v is None else v
+
     @field_validator("platform_hosts")
     @classmethod
     def _hosts(cls, v: list) -> list[str]:
-        """Each host and its parent domain (in.indeed.com also covers indeed.com), skipping blanks, non-text and
-        template hosts such as {location}.naukri.com, whose parent is still kept."""
+        """The host of each entry, which may be a bare host or a URL template such as a searchUrl. Only the hosts
+        given count as the board: a host still holding a template ({location}) is skipped and no parent domain is
+        guessed, so an invite on any other host goes through the link check as off the board."""
         hosts: list[str] = []
         for h in v:
             if not isinstance(h, str) or not h.strip():
                 continue
-            labels = _host("https://" + re.sub(r"^[a-z]+://", "", h.strip(), flags=re.I).replace("{", "x").replace("}", "x")).split(".")
-            if "{" not in h and len(labels) >= 2:
-                hosts.append(".".join(labels))
-            if len(labels) >= 3 and not _public_suffix(labels[1:]):
-                hosts.append(".".join(labels[1:]))
+            netloc = re.split(r"[/?#]", re.sub(r"^[a-z]+://", "", h.strip(), flags=re.I), maxsplit=1)[0]
+            host = "" if "{" in netloc or "}" in netloc else _host("https://" + netloc)
+            if "." in host:
+                hosts.append(host)
         if not hosts:
             raise ValueError("no usable platform host")
         return list(dict.fromkeys(hosts))
@@ -819,11 +835,6 @@ def _host(url: str) -> str:
     if parts.scheme.lower() != "https" or "@" in parts.netloc or "\\" in url:
         return ""
     return host.lower().removeprefix("www.")
-
-
-def _public_suffix(labels: list[str]) -> bool:
-    """True for a bare suffix like co.uk or com.au, which is never a platform's own domain."""
-    return len(labels) < 2 or (len(labels) == 2 and labels[0] in ("co", "com", "org", "net", "ac", "gov", "edu", "ne", "or"))
 
 
 def _apply_mode(words: str, off: bool) -> str | None:
