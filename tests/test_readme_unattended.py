@@ -29,7 +29,7 @@ def test_lines_match_the_plugin():
     assert "useChromeWhenSignedOut" in _bullet("Signed-out platforms")
     assert "useChromeWhenSignedOut" in (PLUGIN / "skills/browser-fallback/SKILL.md").read_text()
     assert "approve it" in _bullet("Mail, referral and LinkedIn messages")
-    assert "estimates" in _bullet("Answers")
+    assert "as an estimate" in _bullet("Answers")
     assert "resume already on that site" in _bullet("Resume uploads")
     assert "resume already on the account" in (PLUGIN / "agents/applicator.md").read_text()
 
@@ -38,3 +38,22 @@ def test_linkedin_lane_does_not_wait_for_a_sign_in():
     linkedin = (PLUGIN / "skills/apply-linkedin/SKILL.md").read_text()
     assert "sign in and wait" not in linkedin
     assert "browser-fallback" in linkedin
+
+
+def test_answer_and_upload_lines_match_the_gates():
+    gate = (PLUGIN / "scripts/jobhunt/gates/answer.py").read_text()
+    answers = (PLUGIN / "scripts/jobhunt_answers.py").read_text()
+    panel = (PLUGIN / "skills/setup-dashboard/references/dashboard.html").read_text()
+    line = _bullet("Answers")
+    assert "ask instead of estimating" in gate and "yes/no or choice questions" in line
+    assert '"draft"' in answers and "drafts for you to approve" in line
+    assert "Cover letters still ask each time" in panel and "not cover letters" in _bullet("Resume uploads")
+    assert "Claude in Chrome is connected" in _bullet("Signed-out platforms")
+    assert "fills nothing" in _bullet("New accounts and site sign-ins")
+    assert "do not fill or submit anything" in (PLUGIN / "agents/account-creator.md").read_text()
+
+
+def test_linkedin_never_estimates_a_choice():
+    linkedin = (PLUGIN / "skills/apply-linkedin/SKILL.md").read_text()
+    assert "answer the conservative option" not in linkedin
+    assert "never answered as an estimate" in linkedin

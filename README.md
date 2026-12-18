@@ -139,18 +139,20 @@ with other jobs, and lists what needs you on **Your turn**:
 
 - **LinkedIn Easy Apply**: filled and saved for you to press Submit, unless you set Profile `linkedinSubmit` to let
   the run submit.
-- **Signed-out platforms**: the run switches to your own Chrome if you are signed in there (Profile
-  `useChromeWhenSignedOut`); otherwise the platform shows as signed out until you sign in and mark it.
-- **New accounts and site sign-ins**: a sign-up or login card with the page; you type the password and any code.
+- **Signed-out platforms**: the run switches to your own Chrome if Claude in Chrome is connected and you are signed
+  in there (Profile `useChromeWhenSignedOut`); otherwise the platform shows as signed out until you sign in and mark it.
+- **New accounts and site sign-ins**: a sign-up or login card with the page. A scheduled run fills nothing there:
+  you sign up or sign in yourself, and Claude puts any emailed code on the panel for you.
 - **Human checks**: the run first tries another route to the same job (the same posting on another platform, or a
   mail to the employer or a referral ask, each drafted for your approval); a job with no other route is listed for
   you to clear.
-- **Resume uploads**: a file is uploaded only when it comes from the resume version you approved on Profile (or you
-  pressed Always allow); otherwise the run applies with the resume already on that site, or the job waits.
+- **Resume uploads**: a resume is uploaded only when it comes from the version you approved on Profile or you pressed
+  Always allow (which covers resumes, not cover letters); otherwise the run applies with the resume already on that site, or the job waits.
 - **Mail, referral and LinkedIn messages**: drafted only; each goes out after you approve it. Drafts for WhatsApp,
   phone or other channels are yours to send.
-- **Answers**: facts such as pay, notice and years are asked on Your turn when your profile, resume and LinkedIn
-  do not give them. Other answers may be typed as estimates, flagged on the application so you can check them.
+- **Answers**: facts such as pay, notice and years, and yes/no or choice questions, are asked on Your turn when your
+  profile, resume and LinkedIn do not give them. Written answers wait there as drafts for you to approve. Only a
+  short number or text judgment call may go in as an estimate, flagged on the application so you can check it.
 
 So look at Your turn after runs; a job that waits there is not lost.
 
