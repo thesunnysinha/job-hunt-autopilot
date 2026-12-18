@@ -360,6 +360,13 @@ guard hook is the backstop: before every MCP call it refuses typing into passwor
 answer, mail that did not pass the `reply` or `referral_send` gate in the last 15 minutes, Claude writing fields
 only you write, and secrets in memory or account records.
 
+The typing rules apply in every session. The mail rules apply only in job hunt sessions, and the panel rules apply to
+writes on your panel and, in job hunt sessions, to every artifact write (`scripts/guardscope.py`). A session becomes a
+job hunt session for good once it starts one of the plugin's skills, agents or workflows, runs one of its scripts,
+reads one of its files or `job-hunt-config.md`, or works on your panel. The panel is known only from
+`job-hunt-config.md`. When the guard cannot tell (no session id, state it cannot read, no panel known yet, a write
+that names no artifact), every rule applies. The Codex guard applies every rule.
+
 ## Human checks (CAPTCHAs)
 
 Never solved by a script or a service. `skills/handoff-to-user/references/human-checks.md` sets four parts:

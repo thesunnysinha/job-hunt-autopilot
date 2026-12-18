@@ -11,6 +11,7 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 - Releases: a panel migration added since the last release is tagged `unreleased` in `jobhunt_migrate.py`, counts as the current version until then, and `scripts/release.py` writes the real version into it.
 
 ### Added
+- The guard hook leaves sessions that do no job hunt work alone: personal mail is no longer refused as "has not passed the reply gate", and writes to other artifacts are no longer checked against panel rules once your panel is known from `job-hunt-config.md`. Typing rules (passwords, codes, CAPTCHAs) still apply in every session, and whenever the guard cannot tell, every rule applies.
 - Panel Always allow card: next to Allow, the user can always allow uploads of every version of their base resume, updates to their job-site profiles (the existing autoFixProfiles setting) and following companies, and stop it again. Each run passes the choice to the safety gate. Sends, new accounts and terms still need a yes each time, and hard stops stay. For per-site prompts in Chrome, the extension's own "Always allow actions on this site" covers career sites.
 
 ### Fixed

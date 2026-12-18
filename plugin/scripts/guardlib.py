@@ -87,9 +87,14 @@ def _find(obj, keys) -> str:
     return ""
 
 
-def check_tool(name: str, tool_input: dict) -> str | None:
-    """Return a denial reason, or None to allow."""
+def check_tool(name: str, tool_input: dict, mail_rules: bool = True, panel_rules: bool = True) -> str | None:
+    """Return a denial reason, or None to allow. The hook turns mail and panel rules off outside job hunt work
+    (guardscope); typing rules always apply."""
     blob = json.dumps(tool_input, ensure_ascii=False)
+    if not mail_rules and (MAIL_FORWARD.search(name) or MAIL_SEND.search(name)):
+        return None
+    if not panel_rules and (DB_WRITE_FILES.search(name) or DB_WRITE.search(name)):
+        return None
     if MAIL_FORWARD.search(name):
         return "forwarding mail is never done automatically"
     if MAIL_SEND.search(name):

@@ -6,9 +6,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
-    import guardlib
+    import guardscope
     event = json.load(sys.stdin)
-    reason = guardlib.check_tool(str(event.get("tool_name", "")), event.get("tool_input") or {})
+    reason = guardscope.decide(event)
 except Exception:
     sys.exit(0)  # never break a session because the guard itself failed to parse
 if reason:
