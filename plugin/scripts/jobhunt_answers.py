@@ -42,7 +42,7 @@ import json
 import re
 import sys
 
-from jobhunt.skillyears import AI_SKILLS, AI_TOOLS, canon_skill, skill_cap, to_years
+from jobhunt.skillyears import AI_SKILLS, AI_TOOLS, GENERAL_WORDS, canon_skill, clean_skill, skill_cap, to_years
 
 THRESHOLD = 0.6
 SWAP_FLOOR = 0.75  # when each wording has a word the other lacks, they must share this much to count as one question
@@ -76,10 +76,6 @@ CTC_EXP = re.compile(r"\b(expected|desired|expectation|asking)\b.{0,30}\b(ctc|sa
 YEARS = re.compile(r"\b(how many|number of|no\.? of|total)?\s*years?\b.{0,40}\b(experience|exp)\b|\b(experience|exp)\b.{0,20}\b(in )?years?\b", re.I)
 SKILL_BEFORE = re.compile(r"\byears?\s+of\s+([A-Za-z0-9+#./-][A-Za-z0-9+#./ -]{0,30}?)\s+(?:experience|exp)\b", re.I)
 SKILL_LEAD = re.compile(r"^\s*([A-Za-z0-9+#./-][A-Za-z0-9+#./ -]{0,30}?)\s+(?:experience|exp)\b", re.I)  # short labels only
-# Words that sit where a skill would but mean experience in general: a phrase made only of these (and stop words) means total.
-GENERAL_YEARS = {"total", "overall", "industry", "software", "it", "work", "working", "relevant", "professional", "prior",
-                 "previous", "related", "hands", "on", "full", "time", "corporate", "year", "years", "yrs", "months", "experience",
-                 "exp", "career", "paid", "post", "qualification", "domain"}
 SKILL_IN = re.compile(r"\b(?:experience|exp|worked)\b(?:\s+\w+){0,3}?\s+(?:in|with|using|on)\s+([A-Za-z0-9+#./ -]{1,40}?)\s*(?:\?|\*|$|\(|,)", re.I)
 # Facts read from the user's own resume and LinkedIn profile (profile.source_facts), used only as written there.
 BACHELOR_Q = re.compile(r"\bbachelor|\bundergrad|\bb\.?\s?tech\b|\bb\.?\s?e\b\.?|engineering degree|\bgraduate\b(?!\s+school)", re.I)
@@ -141,19 +137,21 @@ def _years_skill(label: str, named: str | None) -> str | None:
     """The one skill a years question asks about, or None for total experience. A skill the answer preparer
     named wins; an empty name means the preparer read the question as total experience."""
     if named is not None:
-        s = canon_skill(named)
-        return s if _names_a_skill(s) else None
+        return clean_skill(named) or None
     rxs = (SKILL_IN, SKILL_BEFORE) + ((SKILL_LEAD,) if len(label.split()) <= 5 else ())
     for rx in rxs:
         m = rx.search(label)
-        s = canon_skill(m.group(1)) if m else ""
-        if _names_a_skill(s):
+        s = clean_skill(m.group(1)) if m else ""
+        if s:
             return s
     return None
 
 
-def _names_a_skill(s: str) -> bool:
-    return any(w not in GENERAL_YEARS and w not in STOPWORDS for w in re.findall(r"[a-z0-9+#.]+", s))
+def _other_words(label: str) -> list[str]:
+    """Words of a years question that are neither general wording nor stop words: a sign it names something
+    (a skill, a role) that the patterns above did not catch, so total experience would be the wrong answer."""
+    return [w for w in re.findall(r"[a-z0-9+#.]+", label.lower().replace("-", " ").replace("/", " "))
+            if w not in GENERAL_WORDS and w not in STOPWORDS and not re.fullmatch(r"[\d.]+", w)]
 
 
 def _yes_no(opts: list[str], yes: bool) -> str | None:
@@ -353,7 +351,7 @@ def resolve(q: dict, answers: list[dict], profile: dict) -> dict:
                    match={"via": src, "field": key, "fact_value": value})
         return out
     named = q.get("skill") if isinstance(q.get("skill"), str) else None
-    if named is not None or YEARS.search(label):
+    if YEARS.search(label):
         skill = _years_skill(label, named)
         if skill:
             out.update(category="skill_years", skill=skill)
@@ -375,6 +373,9 @@ def resolve(q: dict, answers: list[dict], profile: dict) -> dict:
                                  "value": value if value is not None else years, "source": "stated", **({"options": opts} if opts else {})},
                        match={"via": via.split(":")[0] if via.startswith("answer") else via, "field": field,
                               **({"id": via.split(":", 1)[1]} if via.startswith("answer") else {})})
+            return out
+        if named is None and _other_words(label):
+            out.update(category="skill_years", skill=" ".join(_other_words(label)), needs="answer")
             return out
         if profile.get("total_exp") is not None:
             val = profile["total_exp"]

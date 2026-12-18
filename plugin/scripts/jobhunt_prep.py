@@ -30,6 +30,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from jobhunt.skillyears import skill_cap  # noqa: E402
 from jobhunt_followups import _same_company, _when  # noqa: E402
 
 INVITE = {"interview_invite", "assessment"}
@@ -142,7 +143,8 @@ def pack(d: dict) -> dict:
     role = inv.get("role") or app.get("role") or ""
     posting = str(d.get("posting_text") or app.get("description") or app.get("postingText") or "")
     blob = " " + _norm(posting) + " "
-    years = {str(k): v for k, v in (p.get("skill_years") or {}).items()}
+    # Same cap as screening answers: never more than total experience, AI skills never more than aiExp.
+    years = {str(k): skill_cap(k, v, p.get("total_exp"), p.get("ai_exp")) for k, v in (p.get("skill_years") or {}).items()}
     mine = list(dict.fromkeys([*years.keys(), *_list(p.get("keywords"))]))
     matched = [s for s in mine if posting and _has(blob, s)]
     mine_n = {_norm(s) for s in mine}

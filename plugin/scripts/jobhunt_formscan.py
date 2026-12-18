@@ -282,6 +282,7 @@ def replay_questions(questions: list[dict], profile: dict, saved_answers: list[d
     matched = answers.match({"questions": questions, "answers": data.get("answers") or [], "profile": profile})
     gate_profile = {k: profile[k] for k in GATE_FIELDS if k in profile}
     gate_profile["facts"] = {**(profile.get("facts") or {}), **matched["facts"]}
+    gate_profile["skill_years"] = {**(profile.get("skill_years") or {}), **matched.get("skill_years", {})}
     rows = []
     for q, r in zip(questions, matched["results"], strict=False):
         row = {"label": q["label"], "type": q["type"], "required": q["required"], "category": r["category"],

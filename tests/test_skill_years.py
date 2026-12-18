@@ -149,3 +149,43 @@ def test_match_names_the_cap_that_applied():
 def test_form_replay_passes_the_ai_field_to_the_gate():
     import jobhunt_formscan as F
     assert "ai_exp" in F.GATE_FIELDS
+
+
+def test_labels_that_name_something_else_are_asked_not_given_total():
+    for label in ["Kubernetes: years of experience", "Years of experience - Python", "Years of experience building RAG pipelines",
+                  "Years of experience as a Data Scientist"]:
+        r = match(label)
+        assert r["proposal"] is None or r["proposal"]["topic"] == "skill", label
+        assert r["proposal"] is None or r["proposal"]["value"] <= 4.2, label
+    for label in ["How many years of experience do you have?", "Total years of experience (required)", "Years of experience"]:
+        assert match(label)["proposal"]["topic"] == "total_exp", label
+
+
+def test_an_empty_skill_name_on_a_non_years_field_changes_nothing():
+    r = match("Are you willing to relocate?", skill="")
+    assert r["proposal"] is None or r["proposal"]["topic"] != "total_exp"
+
+
+def test_general_words_are_dropped_from_the_skill():
+    assert match("How many years of relevant Python experience do you have?")["proposal"]["value"] == 4.2
+    assert match("Years of hands-on LLM experience")["proposal"]["value"] == 2.5
+
+
+def test_gate_treats_a_general_word_as_no_skill():
+    assert gate(topic="total_exp", skill="overall", value=4.2).allow
+    assert gate(topic="other", skill="IT", value=4.2).allow
+
+
+def test_gate_and_bank_agree_on_duplicate_keys():
+    p = {**PROFILE, "ai_exp": 3, "skill_years": {"ML": 1.0, "machine learning": 2.0}}
+    r = A.match({"questions": [{"label": "Years of experience in machine learning?"}], "answers": [], "profile": p})["results"][0]
+    assert g.answer_gate(g.AnswerInput(profile=p, proposal=r["proposal"])).allow
+
+
+def test_replay_and_prep_use_the_same_years():
+    import jobhunt_formscan as F
+    out = F.replay_questions([{"label": "Years of Docker experience", "type": "text", "required": True}],
+                             {"total_exp": 4.2, "skill_years": {}}, [{"id": "d", "skill": "docker", "answer": "1.5"}])
+    assert out["questions"][0]["gate"] == "allow" and out["questions"][0]["value"] == 1.5
+    import jobhunt_prep as P
+    assert P.skill_cap("python", 6, 4.2) == 4.2

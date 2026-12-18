@@ -15,13 +15,28 @@ SKILL_ALIASES = {
     "retrieval augmented generation": "rag", "retrieval-augmented generation": "rag", "fast api": "fastapi",
     "agentic ai": "ai agents", "agents": "ai agents", "ai agent": "ai agents", "llm agents": "ai agents",
     "ai/ml": "ai", "ai ml": "ai", "ai & ml": "ai", "ai and ml": "ai", "aiml": "ai", "ai/ml/llm": "ai",
-    "natural language processing": "nlp", "huggingface": "hugging face", "sklearn": "scikit-learn", "scikit learn": "scikit-learn",
+    "fine tuning": "fine-tuning", "natural language processing": "nlp", "huggingface": "hugging face", "sklearn": "scikit-learn", "scikit learn": "scikit-learn",
 }
 # Work areas the AI experience field speaks for: they take aiExp when no years were stated for them.
 AI_SKILLS = frozenset({"ai", "ml", "llm", "genai", "ai agents", "rag", "nlp", "deep learning", "computer vision", "mlops", "llmops"})
 # AI tools: capped at aiExp, but never given years the user did not state.
 AI_TOOLS = frozenset({"langchain", "langgraph", "llamaindex", "crewai", "autogen", "pytorch", "tensorflow", "keras",
                       "hugging face", "transformers", "scikit-learn", "prompt engineering", "fine-tuning", "vector databases"})
+
+
+# Words that sit where a skill would but say nothing about which skill: dropped from a skill phrase, and a phrase made
+# only of these means total experience.
+GENERAL_WORDS = frozenset("""total overall industry software it work working relevant professional prior previous related
+hands on full time corporate year years yrs months experience exp career paid post qualification domain required mandatory
+approx approximately number enter specify mention least minimum min maximum max level your you do does have has how many
+much the a an of in with using as for to and or any please kindly e.g eg i my our""".split())
+
+
+def clean_skill(s: str | None) -> str:
+    """The skill a phrase names, without the general words around it ("relevant Python" is python); "" for none."""
+    words = [w for w in re.findall(r"[a-z0-9+#.]+", canon_skill(s).replace("-", " ").replace("/", " "))
+             if w not in GENERAL_WORDS and not re.fullmatch(r"[\d.]+", w)]
+    return canon_skill(" ".join(words)) if words else ""
 
 
 def canon_skill(s: str | None) -> str:
