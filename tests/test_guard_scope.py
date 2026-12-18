@@ -195,3 +195,39 @@ def test_the_hook_runs_for_the_tools_that_mark_a_session():
     for tool in ("mcp__Gmail__send_message", "Skill", "Agent", "Task", "Bash", "Read", "Grep", "Glob", "Workflow"):
         assert re.fullmatch(matcher, tool), tool
     assert "guard.py" in json.dumps(hooks["hooks"]["UserPromptSubmit"])
+
+
+def test_the_release_zip_carries_the_scope_module():
+    text = (ROOT.parent / "scripts" / "package_plugins.py").read_text()
+    assert '"scripts/guardscope.py"' in text
+
+
+def test_unreadable_state_applies_every_rule(cfg, dirs):
+    (dirs / "guard" / "configs").mkdir(parents=True, exist_ok=True)
+    (dirs / "guard" / "configs" / "bad").write_bytes(b"\xff\xfe\xfa not utf-8")
+    assert run(MAIL, personal_mail(), cwd=cfg)
+    hook = subprocess.run([sys.executable, str(ROOT / "scripts" / "guard.py")], capture_output=True, text=True,
+                          input=json.dumps({"tool_name": TYPE, "session_id": "x",
+                                            "tool_input": {"selector": "input[type=password]", "value": "x"}}))
+    assert "deny" in hook.stdout
+
+
+def test_a_mark_that_could_not_be_saved_applies_every_rule(cfg, dirs):
+    (dirs / "guard").mkdir(exist_ok=True)
+    (dirs / "guard" / "sessions").write_text("blocked")
+    run("Skill", {"skill": "job-hunt-autopilot:check-inbox"}, sid="m1", cwd=cfg)
+    assert run(MAIL, personal_mail(), sid="m1", cwd=cfg)
+
+
+def test_a_transcript_with_bare_names_or_scripts_marks_a_resumed_session(cfg, dirs):
+    for i, entry in enumerate(({"type": "tool_use", "name": "Skill", "input": {"skill": "check-inbox"}},
+                               {"type": "tool_use", "name": "Agent", "input": {"subagent_type": "gmail-handler"}},
+                               {"type": "tool_use", "name": "Bash", "input": {"command": "python3 scripts/jobhunt_gates.py reply"}})):
+        t = dirs / f"t{i}.jsonl"
+        t.write_text(json.dumps(entry) + "\n")
+        assert run(MAIL, personal_mail(), sid=f"f{i}", cwd=cfg, transcript_path=str(t)), entry
+
+
+def test_a_grep_on_the_config_learns_no_fake_panel(dirs):
+    run("Grep", {"pattern": "dashboard:", "path": "/x/job-hunt-config.md"}, sid="g1")
+    assert run(MAIL, personal_mail(), sid="g2")   # still no panel known, so mail rules apply
