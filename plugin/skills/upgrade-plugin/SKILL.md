@@ -17,10 +17,11 @@ The user's data lives in the panel database and `job-hunt-config.md`, not in the
    - collection steps need no write: the panel creates documents on first use.
 5. Ask the user only for steps with `needs_user: true`, and only that question (for the schedule, run `setup-schedule`). Everything else is already known: use the profile and answers as they are, and fill a new profile field only if the user wants to.
 5b. If a schedule exists, run step 3b of `setup-schedule` (refresh the saved prompts of the scheduled task and the catch-up check from `references/scheduled-prompt.md` and `references/catchup-prompt.md`) so scheduled runs use the new steps, and create the catch-up check if it is missing (step 3c of `setup-schedule`). Do not change its interval, end date or enabled state.
-6. Write `meta/main {pluginVersion, upgradedAt}` (the panel shows this version in its sidebar) with a merge update, then run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_migrate.py mark` so the session notice stops.
-7. Tell the user in one or two sentences what is new and what, if anything, you need from them. Then carry on with what they asked.
+6. Run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_whatsnew.py --from <pluginVersion or none>`. It lists the changelog entries released since that version, newest first, one sentence each.
+7. Only after every step above succeeded, write `meta/main {pluginVersion, upgradedAt, whatsNew}` with a merge update, where `whatsNew` is `{from, to, at, items}` and `items` holds up to 6 of those sentences, the ones a user notices first. The panel shows the version in its sidebar and `whatsNew` on its Overview for two weeks. Then run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_migrate.py mark` so the session notice stops. If a step failed, write neither: the old version keeps the next session's notice and plan pointing at the same work, so nothing is skipped.
+8. Tell the user in two to four plain lines what is new that changes what they see or do, and what, if anything, you need from them. Then carry on with what they asked.
 
 ## Rules
 
-- A failed step is reported and left for the next run. Do not roll back data.
+- A failed step is reported and left for the next run. Do not roll back data, and do not save the new version (step 7 says why).
 - Never delete or recreate the artifact, a collection, or the scheduled task.
