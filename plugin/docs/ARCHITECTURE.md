@@ -362,10 +362,11 @@ only you write, and secrets in memory or account records.
 
 The typing rules apply in every session. The mail rules apply only in job hunt sessions, and the panel rules apply to
 writes on your panel and, in job hunt sessions, to every artifact write (`scripts/guardscope.py`). A session becomes a
-job hunt session for good once it starts one of the plugin's skills, agents or workflows, runs one of its scripts,
-reads one of its files or `job-hunt-config.md`, or works on your panel. The panel is known only from
-`job-hunt-config.md`. When the guard cannot tell (no session id, state it cannot read, no panel known yet, a write
-that names no artifact), every rule applies. The Codex guard applies every rule.
+job hunt session for good once a prompt, slash command or tool call names the plugin, its scripts, its skills, agents
+or workflows or `job-hunt-config.md`, once it works on your panel, or when its transcript shows a plugin skill, agent
+or slash command (a resumed session). Every doubt counts as job hunt work. The panel is known only from
+`job-hunt-config.md`. When the guard cannot tell (no session id, state it cannot read or write, no panel known yet, a
+write that names no artifact, a transcript it cannot read), every rule applies. The Codex guard applies every rule.
 
 ## Human checks (CAPTCHAs)
 
