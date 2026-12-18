@@ -148,7 +148,7 @@ def main(argv: list[str]) -> int:
     if seen and seen != cur:
         notes.append(f"job-hunt-autopilot was updated from {seen} to {cur}. Before other job-hunt work, run the upgrade-plugin skill. "
                      "Continue on top of the existing panel and profile: do not repeat setup questions the user already answered; ask only about new things. "
-                     f"It tells the user what's new from scripts/jobhunt_whatsnew.py --from {seen}.")
+                     "It also tells the user what's new since the panel's version.")
     latest = latest_version()
     if latest and vt(latest) > vt(cur):
         notes.append(f"A newer job-hunt-autopilot ({latest}) is available; this machine has {cur}. Tell the user once, briefly, and offer the update-plugin skill.")

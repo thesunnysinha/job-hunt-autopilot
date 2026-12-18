@@ -119,7 +119,7 @@ def test_notice_points_to_whats_new(tmp_path):
     (tmp_path / "latest").write_text(f"{time.time()} 0.0.0")
     (tmp_path / "version").write_text("0.1.0")
     out = subprocess.run([sys.executable, str(SCRIPT.with_name("jobhunt_migrate.py")), "notice"], capture_output=True, text=True, env=env).stdout
-    assert "jobhunt_whatsnew.py --from 0.1.0" in out
+    assert "upgrade-plugin" in out and "what's new" in out and "--from" not in out
 
 
 def test_upgrade_skills_show_whats_new_and_save_the_version_last():
@@ -134,3 +134,23 @@ def test_panel_shows_whats_new_for_two_weeks_on_overview():
     html = (PLUGIN / "skills" / "setup-dashboard" / "references" / "dashboard.html").read_text()
     assert "function whatsNew()" in html and 'S.tab==="overview"?whatsNew():null' in html
     assert "w.to!==S.meta.pluginVersion" in html and "14*864e5" in html
+
+
+def test_versions_with_a_prefix_suffix_or_two_parts_parse():
+    assert wn.vt("v0.2.0") == wn.vt("0.2.0") == wn.vt("0.2") == wn.vt("0.2.0-rc1") == (0, 2, 0)
+    assert [r["version"] for r in wn.whatsnew(LOG, "v0.1.0", "0.3.0")["releases"]] == ["0.3.0", "0.2.0"]
+    assert [r["version"] for r in wn.whatsnew(LOG, "0.2", "0.3.0")["releases"]] == ["0.3.0"]
+
+
+def test_unreadable_from_is_flagged():
+    out = wn.whatsnew(LOG, "latest", "0.3.0")
+    assert out["fromUnreadable"] is True and [r["version"] for r in out["releases"]] == ["0.3.0"]
+    assert "fromUnreadable" not in wn.whatsnew(LOG, "none", "0.3.0")
+
+
+def test_upgrade_keeps_saved_whats_new_when_nothing_new_and_on_a_new_panel():
+    shared = (PLUGIN / "skills" / "upgrade-plugin" / "SKILL.md").read_text()
+    assert "leave the saved `whatsNew` as it is" in shared and "had no `pluginVersion`" in shared
+    assert "A step is done when" in shared and "fromUnreadable" in shared
+    codex = (PLUGIN / "codex-skills" / "upgrade-plugin" / "SKILL.md").read_text()
+    assert "older than the installed plugin" in codex

@@ -22,10 +22,12 @@ SECTION = re.compile(r"^## \[([^\]]+)\](?:\s*-\s*(\S+))?", re.M)
 
 
 def vt(v: str) -> tuple[int, ...]:
-    try:
-        return tuple(int(x) for x in v.split("."))
-    except ValueError:
+    """0.42.1, v0.42.1, 0.42.1-rc1 and 0.42 all parse; padded so 0.42 equals 0.42.0. Empty when unreadable."""
+    m = re.fullmatch(r"v?(\d+(?:\.\d+)*)(?:[-+].*)?", (v or "").strip())
+    if not m:
         return ()
+    parts = [int(x) for x in m.group(1).split(".")]
+    return tuple(parts + [0] * (3 - len(parts)))
 
 
 def first_sentence(text: str) -> str:
@@ -73,7 +75,10 @@ def whatsnew(log: str, frm: str | None, to: str, limit: int = LIMIT) -> dict:
         shown += len(keep)
         if keep:
             releases.append({"version": ver, "date": m.group(2) or "", "items": keep})
-    return {"from": frm or "none", "to": to, "releases": releases, "more": more}
+    out = {"from": frm or "none", "to": to, "releases": releases, "more": more}
+    if frm and frm != "none" and not low:
+        out["fromUnreadable"] = True  # shown like a new install; the caller should say so, not claim nothing else changed
+    return out
 
 
 def installed_version(root: Path) -> str:
