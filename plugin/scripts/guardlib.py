@@ -16,7 +16,9 @@ LEDGER_TTL = 15 * 60
 SECRET_WORDS = re.compile(r"password|passcode|passwd|\botp\b|one[- ]time|verification code|captcha|\bcvv\b|card number|\bssn\b", re.I)
 PASSWORD_FIELD = re.compile(r"type\s*=\s*['\"]?password|input\[type=password\]|autocomplete\s*=\s*['\"]?(one-time-code|current-password|new-password)", re.I)
 EM = ("—", "–")
-TYPING_TOOL = re.compile(r"(form_input|type_text|browser_type|fill_form|__fill$|javascript_tool|evaluate_script|browser_evaluate|browser_run_code)", re.I)
+TYPING_TOOL = re.compile(r"(form_input|type_text|browser_type|fill_form|__fill$|javascript_tool|evaluate_script|browser_evaluate|browser_run_code|claude[-_]in[-_]chrome__(computer|browser_batch)$)", re.I)
+CHROME = re.compile(r"claude[-_]in[-_]chrome__", re.I)
+DIGIT_RUN = re.compile(r"\d+(?:[\s.\-/\u00a0]+\d+)*")
 MAIL_SEND = re.compile(r"Gmail__(send_message|reply)$", re.I)
 MAIL_FORWARD = re.compile(r"Gmail__forward$", re.I)
 DB_WRITE = re.compile(r"db_write$|db_str_replace$", re.I)
@@ -60,13 +62,15 @@ def _attachments(tool_input: dict) -> int:
     return 0
 
 
-def _texts(obj) -> list[str]:
+def _texts(obj, numbers: bool = False) -> list[str]:
     if isinstance(obj, str):
         return [obj]
+    if numbers and isinstance(obj, (int, float)) and not isinstance(obj, bool):
+        return [str(obj)]
     if isinstance(obj, dict):
-        return [t for v in obj.values() for t in _texts(v)]
+        return [t for v in obj.values() for t in _texts(v, numbers)]
     if isinstance(obj, list):
-        return [t for v in obj for t in _texts(v)]
+        return [t for v in obj for t in _texts(v, numbers)]
     return []
 
 
@@ -140,12 +144,77 @@ def check_tool(name: str, tool_input: dict, mail_rules: bool = True, panel_rules
                 return "memory write refused: " + reason
         return None
     if TYPING_TOOL.search(name):
-        if PASSWORD_FIELD.search(blob):
+        texts = _chrome_typed(name, tool_input) if CHROME.search(name) else _texts(tool_input, numbers=True)
+        if PASSWORD_FIELD.search(json.dumps(texts, ensure_ascii=False)):
             return "do not touch password or one-time-code fields: hand the step to the user"
-        for t in _texts(tool_input):
-            if SECRET_WORDS.search(t) and len(t) < 200:
+        for t in texts:
+            if (SECRET_WORDS.search(t) and len(t) < 200) or _has_card(t):
                 return "do not enter passwords, codes, card details or solve CAPTCHAs: hand the step to the user"
     return None
+
+
+def _luhn(digits: str) -> bool:
+    total = 0
+    for i, c in enumerate(reversed(digits)):
+        d = int(c) * (2 if i % 2 else 1)
+        total += d - 9 if d > 9 else d
+    return total % 10 == 0
+
+
+def _has_card(text: str) -> bool:
+    """True when the text holds a card number: 13 to 19 digits starting 3 to 6 that pass the Luhn check, written
+    whole or in groups (spaces, dots, dashes or slashes), also when more digits follow, such as a CVV or expiry."""
+    for m in DIGIT_RUN.finditer(text):
+        groups = re.findall(r"\d+", m.group())
+        for a in range(len(groups)):
+            if groups[a][0] not in "3456":
+                continue
+            joined = ""
+            for g in groups[a:]:
+                joined += g
+                if len(joined) > 19:
+                    break
+                if len(joined) >= 13 and _luhn(joined):
+                    return True
+    return False
+
+
+def _chrome_typed(name: str, tool_input: dict) -> list[str]:
+    """The strings a Claude in Chrome call types into the page, and the summary that names its target.
+    Clicks, navigation, finds and screenshots type nothing, so they are not screened. Input it cannot read is
+    screened in full, so the check fails closed."""
+    tool = name.rsplit("__", 1)[-1].lower()
+    if tool == "browser_batch":
+        actions = tool_input.get("actions")
+        if isinstance(actions, str):
+            try:
+                actions = json.loads(actions)
+            except ValueError:
+                return _texts(tool_input, numbers=True)
+        if not isinstance(actions, list):
+            return _texts(tool_input, numbers=True)
+        out: list[str] = []
+        for item in actions:
+            if not (isinstance(item, dict) and isinstance(item.get("input"), dict)):
+                out += _texts(item, numbers=True)
+                continue
+            sub = str(item.get("name") or item.get("tool") or "")
+            out += _chrome_typed("claude-in-chrome__" + sub, item["input"]) if sub.lower() != "browser_batch" \
+                else _texts(item, numbers=True)
+        out.append(" ".join(d for t in out for d in re.findall(r"\d+", t)))  # a card typed in pieces is still a card
+        return out
+    if tool == "computer":
+        action = str(tool_input.get("action", "")).lower()
+        if action not in {"type", "key"}:
+            return []
+        text = str(tool_input.get("text") or "")
+        out = [text, str(tool_input.get("action_summary") or "")]
+        if action == "key":  # a secret pressed one key at a time is still a secret
+            out.append("".join(k for k in text.split() if len(k) == 1))
+        return out
+    if TYPING_TOOL.search("__" + tool):  # form_input, javascript_tool and the like: every value, as before
+        return _texts(tool_input, numbers=True)
+    return []
 
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")

@@ -101,3 +101,87 @@ def test_old_ledger_entries_still_read(tmp_path):
     (guardlib.ledger_dir()).mkdir(parents=True, exist_ok=True)
     (guardlib.ledger_dir() / guardlib.body_key(body)).write_text(str(int(__import__("time").time())))
     assert guardlib.check_tool("mcp__Gmail__reply", {"body": body}) is None
+
+
+
+CHROME = "mcp__claude-in-chrome__"
+CARD = "4111 1111 1111 1111"  # a published test card number
+
+
+def test_chrome_computer_typing_is_screened():
+    # Claude in Chrome types with its computer tool (action "type" or "key"), which the guard screens too.
+    for name in (CHROME + "computer", "mcp__Claude_in_Chrome__computer"):
+        assert guardlib.check_tool(name, {"action": "type", "text": "my password is hunter2", "tabId": 1})
+    assert guardlib.check_tool(CHROME + "computer", {"action": "type", "text": "OTP 482913", "tabId": 1})
+    assert guardlib.check_tool(CHROME + "computer", {"action": "type", "text": CARD, "tabId": 1})
+    assert guardlib.check_tool(CHROME + "computer", {"action": "key", "text": " ".join(CARD.replace(" ", "")), "tabId": 1})
+    assert guardlib.check_tool(CHROME + "computer", {"action": "type", "text": "482913", "tabId": 1,
+                                                     "action_summary": "Types the verification code"})
+    assert guardlib.check_tool(CHROME + "computer", {"action": "type", "text": "Springfield", "tabId": 1}) is None
+
+
+def test_chrome_clicks_and_reads_are_not_screened():
+    click = {"action": "left_click", "ref": "ref_3", "tabId": 1, "action_summary": "Opens the Forgot password link"}
+    assert guardlib.check_tool(CHROME + "computer", click) is None
+    assert guardlib.check_tool(CHROME + "computer", {"action": "key", "text": "Tab Return", "tabId": 1}) is None
+    batch = {"actions": [
+        {"name": "navigate", "input": {"url": "https://example.com/reset-password", "tabId": 1}},
+        {"name": "find", "input": {"query": "password field", "tabId": 1}},
+        {"name": "computer", "input": click},
+    ]}
+    assert guardlib.check_tool(CHROME + "browser_batch", batch) is None
+
+
+def test_chrome_batch_typing_is_screened():
+    batch = {"actions": [
+        {"name": "computer", "input": {"action": "left_click", "ref": "ref_4", "tabId": 1}},
+        {"name": "computer", "input": {"action": "type", "text": "verification code 1234", "tabId": 1}},
+    ]}
+    assert guardlib.check_tool(CHROME + "browser_batch", batch)
+    fill = {"actions": [{"name": "form_input", "input": {"ref": "ref_9", "value": "x", "tabId": 1,
+                                                          "action_summary": "Fills the password box"}}]}
+    assert guardlib.check_tool(CHROME + "browser_batch", fill)
+    ok = {"actions": [{"name": "computer", "input": {"action": "type", "text": "7 years", "tabId": 1}}]}
+    assert guardlib.check_tool(CHROME + "browser_batch", ok) is None
+
+
+def test_card_number_refused_in_any_typing_tool():
+    assert guardlib.check_tool("mcp__x__form_input", {"ref": "e3", "value": CARD.replace(" ", "")})
+    assert guardlib.check_tool("mcp__x__form_input", {"ref": "e3", "value": "Order 1234567890123"}) is None
+
+
+def test_typing_check_runs_outside_job_hunt_work():
+    # Typing rules hold even when mail and panel rules are scoped off.
+    assert guardlib.check_tool(CHROME + "computer", {"action": "type", "text": "card number 4111"},
+                               mail_rules=False, panel_rules=False)
+
+
+def test_hook_script_denies_chrome_computer_secret():
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "guard.py")], input=json.dumps(
+        {"tool_name": CHROME + "computer", "tool_input": {"action": "type", "text": "passcode 0000"}}),
+        capture_output=True, text=True)
+    assert json.loads(p.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+def test_card_number_shapes():
+    for text in ("4111 1111 1111 1111 123", "4242424242424242 123", "4111 1111 1111 1111 12 27",
+                 "3782 822463 10005 1234", "4111  1111  1111  1111", "4111.1111.1111.1111", "4111\u00a01111\u00a01111\u00a01111"):
+        assert guardlib._has_card(text), text
+    for text in ("1734512345678", "Order 1234567890123", "1234509876 2019", "3.6"):
+        assert not guardlib._has_card(text), text
+
+
+def test_numeric_card_value_refused():
+    assert guardlib.check_tool(CHROME + "form_input", {"ref": "ref_9", "value": 4111111111111111, "tabId": 1})
+    assert guardlib.check_tool(CHROME + "form_input", {"ref": "ref_9", "value": 7, "tabId": 1}) is None
+
+
+def test_chrome_batch_fails_closed_and_joins_pieces():
+    as_text = json.dumps([{"name": "computer", "input": {"action": "type", "text": "verification code 1234"}}])
+    assert guardlib.check_tool(CHROME + "browser_batch", {"actions": as_text})
+    assert guardlib.check_tool(CHROME + "browser_batch", {"actions": 5, "note": "password"})
+    pieces = {"actions": [{"name": "computer", "input": {"action": "type", "text": g, "tabId": 1,
+                                                          "action_summary": "Types into the next box"}}
+                          for g in CARD.split()]}
+    assert guardlib.check_tool(CHROME + "browser_batch", pieces)
+    assert guardlib.check_tool(CHROME + "fill", {"value": "my password"})
