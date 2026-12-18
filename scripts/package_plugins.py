@@ -23,7 +23,7 @@ REPO_FILES = ("README.md",)
 # Paths inside the plugin folder.
 COMMON = (
     "CHANGELOG.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "agents", "assets", "docs", "requirements-runtime.txt",
-    "scripts/guardlib.py", "scripts/guardscope.py", "scripts/jobhunt", "scripts/jobhunt_crawl.py", "scripts/jobhunt_runcheck.py", "scripts/jobhunt_feeds.py", "scripts/jobhunt_followups.py", "scripts/jobhunt_formscan.py", "scripts/jobhunt_gates.py", "scripts/jobhunt_insights.py", "scripts/jobhunt_answers.py", "scripts/jobhunt_live.py", "scripts/jobhunt_match.py", "scripts/jobhunt_posting.py", "scripts/jobhunt_prep.py", "scripts/jobhunt_recipes.py", "scripts/jobhunt_referrals.py", "scripts/jobhunt_robots.py",
+    "scripts/guardlib.py", "scripts/guardscope.py", "scripts/jobhunt", "scripts/jobhunt_crawl.py", "scripts/jobhunt_runcheck.py", "scripts/jobhunt_feeds.py", "scripts/jobhunt_followups.py", "scripts/jobhunt_formscan.py", "scripts/jobhunt_gates.py", "scripts/jobhunt_insights.py", "scripts/jobhunt_answers.py", "scripts/jobhunt_live.py", "scripts/jobhunt_match.py", "scripts/jobhunt_outreach.py", "scripts/jobhunt_posting.py", "scripts/jobhunt_prep.py", "scripts/jobhunt_recipes.py", "scripts/jobhunt_referrals.py", "scripts/jobhunt_robots.py",
     "scripts/jobhunt_workflow.py", "scripts/shotprep.py", "skills",
 )
 HOSTS = {

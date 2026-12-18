@@ -11,7 +11,8 @@
 - otherwise LinkedIn: a connection request with a short note, or a message when already connected, and one
   message after a connection request is accepted (not when a referral ask already wrote to the person);
 - `next` asks the lane to check pending requests: it records `connection` and `connectionCheckedAt`, and only a
-  "none" seen after the request went counts as declined;
+  "none" seen after the request went counts as declined; a connection request whose profile turns out to show
+  Message (`connection: "connected"`, nothing sent) comes back as a message to draft again (`redraft: true`);
 - at most `outreachPerRun` new drafts per run and `outreachPerDay` per 24 hours;
 - every outside link in the post is listed for link-validator.
 
@@ -221,6 +222,8 @@ def _used_today(outreach: list[dict], referral_asks: list[dict], now: datetime) 
             used["connects" if e["kind"] == "connect" else "emails" if e["kind"] == "email" else "messages"] += 1
             if after_accept and e["kind"] == "message":
                 used["drafts"] += 1  # the message after an accepted request is outreach too
+        if after_accept and not any(e["kind"] == "message" for e in _sent(doc)) and doc.get("draftStatus") in ("proposed", "approved"):
+            used["drafts"] += 1  # and so is one drafted and waiting, whenever it was drafted (fails closed)
     for a in referral_asks:
         for e in _sent(a):
             if (e.get("channel") or a.get("channel")) != "linkedin" or not _today(e.get("at"), since):
@@ -295,6 +298,18 @@ def pick(d: dict) -> dict:
     to_check: list[dict] = []
     for doc in outreach:
         kinds = [e["kind"] for e in _sent(doc)]
+        if (not kinds and doc.get("kind") == "connect" and doc.get("connection") == "connected"
+                and doc.get("draftStatus") not in ("rejected", "cancelled") and doc.get("state") not in ("skipped", "closed")):
+            # the card showed no state and the profile shows Message: the request can never go, so draft a message
+            # instead (a new draft for the user to approve); the same limits as the message after an accepted request
+            if (_keys_in(doc.get("recruiterProfile")) | _keys_in(doc.get("address"))) & asked:
+                skipped.append({"url": doc.get("postUrl", ""), "why": "a referral ask already wrote to this person: no second message"})
+            elif left["messages"] < 1:
+                skipped.append({"url": doc.get("postUrl", ""), "why": "today's messages limit is reached: the message waits for a later run"})
+            else:
+                left["messages"] -= 1
+                nxt.append({"id": doc.get("id"), "kind": "message", "recruiterProfile": doc.get("recruiterProfile", ""), "redraft": True})
+            continue
         if ("connect" in kinds and "message" not in kinds and doc.get("connection") == "connected"
                 and doc.get("draftStatus") not in ("proposed", "approved", "rejected", "cancelled")
                 and doc.get("state") not in ("skipped", "closed")):

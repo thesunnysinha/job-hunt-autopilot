@@ -395,6 +395,10 @@ def test_approved_referral_ask_waits_after_recent_outreach():
     declined = {**ask, "connection": "none", "draftKind": None, "draftStatus": None}
     od_old = {**od, "sent": [{"kind": "connect", "at": "2026-12-01T00:00:00Z"}]}
     acts = [a["action"] for a in R.plan({"now": NOW, "referrals": [ref], "asks": [declined], "outreach": [od_old]})["actions"]]
+    # The ask's own "none" may predate outreach's request: only a check after it says they declined, so check again.
+    assert acts == ["check_connection"]
+    checked = {**od_old, "connection": "none", "connectionCheckedAt": "2026-12-02T00:00:00Z"}
+    acts = [a["action"] for a in R.plan({"now": NOW, "referrals": [ref], "asks": [declined], "outreach": [checked]})["actions"]]
     assert acts == ["wait"]
 
 
@@ -503,3 +507,21 @@ def test_connection_checks_rotate_oldest_check_first():
     docs[14] = {k: v for k, v in docs[14].items() if k != "connectionCheckedAt"}  # never checked: first
     ids = [n["id"] for n in O.pick({"now": NOW, "settings": ON, "outreach": docs})["next"]]
     assert ids[0] == "li-14" and ids[1:] == [f"li-{i}" for i in range(9)]
+
+
+def test_open_follow_up_drafts_count_against_the_day():
+    doc = {"id": "li-1", "recruiterProfile": "https://www.linkedin.com/in/a", "connection": "connected", "createdAt": "2026-12-01T00:00:00Z",
+           "draftStatus": "proposed", "kind": "message", "sent": [{"kind": "connect", "at": "2026-12-10T00:00:00Z"}]}
+    docs = [{**doc, "id": f"li-{i}", "recruiterProfile": f"https://www.linkedin.com/in/a{i}"} for i in range(5)]
+    out = O.pick({"now": NOW, "settings": {**ON, "outreachPerDay": 10, "outreachPerRun": 15},
+                  "outreach": docs, "posts": [post(i) for i in range(20)]})
+    assert out["left"]["day"] == 0 and len(out["drafts"]) == 5
+
+
+def test_connect_draft_turns_into_a_message_when_the_profile_shows_connected():
+    doc = {"id": "li-1", "recruiterProfile": "https://www.linkedin.com/in/a", "connection": "connected", "kind": "connect",
+           "draftStatus": "approved", "createdAt": "2026-12-01T00:00:00Z", "sent": []}
+    assert O.pick({"now": NOW, "settings": ON, "outreach": [doc]})["next"] == [
+        {"id": "li-1", "kind": "message", "recruiterProfile": doc["recruiterProfile"], "redraft": True}]
+    for still in ({**doc, "connection": "pending"}, {**doc, "draftStatus": "rejected"}, {**doc, "kind": "message"}):
+        assert O.pick({"now": NOW, "settings": ON, "outreach": [still]})["next"] == []

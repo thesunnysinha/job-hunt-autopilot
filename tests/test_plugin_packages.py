@@ -129,3 +129,22 @@ def test_package_entries_extract_readable(tmp_path):
                     assert stat.S_ISDIR(mode) and mode & 0o755 == 0o755, info.filename
                 else:
                     assert stat.S_ISREG(mode) and mode & 0o644 == 0o644, info.filename
+
+
+def test_every_packaged_script_has_the_scripts_it_imports():
+    import ast
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("package_plugins", REPO / "scripts/package_plugins.py")
+    pp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pp)
+    for host, extra in pp.HOSTS.items():
+        shipped = set(pp.COMMON) | set(extra)
+        for rel in sorted(x for x in shipped if x.startswith("scripts/") and x.endswith(".py")):
+            tree = ast.parse((ROOT / rel).read_text())
+            names = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+            names |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module and not n.level}
+            for mod in names:
+                if (ROOT / "scripts" / f"{mod}.py").exists():
+                    assert f"scripts/{mod}.py" in shipped, f"{host}: {rel} imports {mod}, which the package leaves out"
+                elif (ROOT / "scripts" / mod).is_dir():
+                    assert f"scripts/{mod}" in shipped, f"{host}: {rel} imports {mod}, which the package leaves out"

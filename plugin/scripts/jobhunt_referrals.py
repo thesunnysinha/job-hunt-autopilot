@@ -328,7 +328,7 @@ def _outreach(p: Planner, base: dict, a: dict, s: dict, now: datetime, hours_lef
               hours_left=hours_left)
         return
     if (a.get("channel") == "linkedin" and a.get("connection") != "connected" and "connect" not in kinds
-            and (keys & p.outreach_declined or (keys & p.outreach_connects and a.get("connection") == "none"))):
+            and keys & p.outreach_declined):
         p.add(base, "wait", "this person did not accept the connection request recruiter outreach sent: no second request", a,
               hours_left=hours_left)
         return
