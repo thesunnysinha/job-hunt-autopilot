@@ -89,11 +89,12 @@ def test_stale_lane_frees_pre_submit_claims_and_restarts_once():
 
 def test_post_submit_job_keeps_its_claim_and_is_verified():
     claims = [{"id": "r1_acme-ai", "runId": "r1", "laneId": "l1"}]
-    queue = [{"id": "q1", "status": "in_progress", "laneId": "l1", "startedAt": ago(50)}]
+    queue = [{"id": "q1", "status": "in_progress", "laneId": "l1", "startedAt": ago(50), "routeTo": "LinkedIn"}]
     out = recover(RecoverInput(now=NOW, runs=[RUN], lanes=[lane("l1", 45, "verify", "acme-ai", "q1")], claims=claims, queue=queue))
     assert out.keep_claims == ["r1_acme-ai"] and out.release_claims == []
     assert out.verify[0]["key"] == "acme-ai"
-    assert out.queue_updates == [{"id": "q1", "status": "blocked", "result": out.queue_updates[0]["result"]}]
+    # routeTo is cleared, so the next plan does not apply again before the verifier has looked.
+    assert out.queue_updates == [{"id": "q1", "status": "blocked", "routeTo": "", "result": out.queue_updates[0]["result"]}]
     assert "check the platform" in out.queue_updates[0]["result"]
 
 

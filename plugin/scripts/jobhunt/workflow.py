@@ -181,6 +181,28 @@ def _board(host: str | None) -> tuple[str, str] | None:
     return None
 
 
+def _board_of_name(name: str) -> str | None:
+    """The job board a platform name stands for: "Naukri.com", "naukri", "LinkedIn Jobs" and "Indeed India" all
+    name a board, so a saved platform is never proposed again under its board's own name."""
+    n = name.strip().lower().removeprefix("www.")
+    if not n:
+        return None
+    hit = _board(n)
+    if hit:
+        return hit[0].lower()
+    return next((b.lower() for b in JOB_BOARDS.values() if re.match(rf"{re.escape(b.lower())}(?![a-z0-9])", n)), None)
+
+
+def _by_board(names: dict[str, str]) -> dict[str, str]:
+    """Add each name's board as another key for the same display name; an exact name keeps its own entry."""
+    out = dict(names)
+    for k, v in names.items():
+        b = _board_of_name(k)
+        if b and b not in out:
+            out[b] = v
+    return out
+
+
 def _added(v) -> datetime | None:
     try:
         d = datetime.fromisoformat(str(v).replace("Z", "+00:00")) if isinstance(v, str) else None
@@ -256,7 +278,8 @@ def plan(i: PlanInput) -> Plan:
         company_lane = queue_only = True
         notes.append("queued links: the Company site lane takes them this run, whatever the company-site hunt and quick apply only settings say")
     # Lanes holding the user's links start first, in the order of their oldest link, so a short run still takes them.
-    first = list(q_lanes)
+    # The hunt's own Company site lane waits for discovery as before (its queue links still go first inside it).
+    first = [n for n in q_lanes if n != COMPANY_SITE_LANE or queue_only]
     lanes = [n for n in first if n in lanes] + [n for n in lanes if n not in first]
     waves = [lanes[k:k + i.max_parallel] for k in range(0, len(lanes), i.max_parallel)]
     if explore:
@@ -275,9 +298,9 @@ def _route_queue(i: PlanInput, active: list[Platform]) -> tuple[dict[str, list[s
     """Every queued link goes to the Company site lane, which checks it with link-validator and applies on the
     company's own careers site. A link the lane sent back (no posting on the company's site) goes to its job
     platform's lane. Links to job platforms that are not saved are proposed as new platforms."""
-    live = {p.name.lower(): p.name for p in active}
-    on = {p.name.lower(): p.name for p in i.platforms}
-    saved = {**{x.strip().lower(): x.strip() for x in i.saved_platforms if x.strip()}, **on}
+    live = _by_board({p.name.lower(): p.name for p in active})
+    on = _by_board({p.name.lower(): p.name for p in i.platforms})
+    saved = {**_by_board({x.strip().lower(): x.strip() for x in i.saved_platforms if x.strip()}), **on}
     dated = sorted((x for x in i.queue if _added(x.addedAt)), key=lambda x: _added(x.addedAt))
     order = dated + [x for x in i.queue if not _added(x.addedAt)]
     lanes: dict[str, list[str]] = {}
@@ -296,7 +319,8 @@ def _route_queue(i: PlanInput, active: list[Platform]) -> tuple[dict[str, list[s
         else:
             # The lane may write the platform as named on the panel, as a host ("naukri.com") or loosely
             # ("LinkedIn Jobs"): try the name, then the board it names, then the board the link itself is on.
-            named = _board(route.lower().removeprefix("www.")) or next(((n, b) for b, n in JOB_BOARDS.items() if n.lower() == route.lower()), None)
+            named_b = _board_of_name(route)
+            named = next(((n, b) for b, n in JOB_BOARDS.items() if n.lower() == named_b), None)
             names = [route.lower()] + [x[0].lower() for x in (named, board) if x]
             name = next((n for n in names if n in saved), None)
             if name in live:
@@ -577,7 +601,8 @@ def recover(i: RecoverInput) -> Recovery:
         if q.applicationId and q.applicationId in applied:
             out.queue_updates.append({"id": q.id, "status": "applied", "result": "applied; the lane stopped before it updated the queue"})
         elif q.id in post_submit_queue:
-            out.queue_updates.append({"id": q.id, "status": "blocked", "result": "submitted but not confirmed before the lane stopped; check the platform before trying again"})
+            # routeTo cleared: only the verifier decides whether this link is tried again, so it is never applied twice.
+            out.queue_updates.append({"id": q.id, "status": "blocked", "routeTo": "", "result": "submitted but not confirmed before the lane stopped; check the platform before trying again"})
         elif q.retries + 1 >= i.max_retries:
             out.queue_updates.append({"id": q.id, "status": "failed", "retries": q.retries + 1, "result": f"the run stopped on this link {q.retries + 1} times"})
         else:
@@ -633,6 +658,7 @@ class QueueRef(Strict):
     id: str
     url: str
     status: str = "pending"
+    routeTo: str | None = None
 
 
 class HandoverInput(Strict):
@@ -667,7 +693,7 @@ def handover(i: HandoverInput) -> Handover:
     `external_apply`: the board sent the apply to the employer's site. `upload`: the form needs a file the lane's
     browser cannot upload; the Company site lane uploads it from the user's Chrome when it is connected."""
     out = Handover()
-    seen = {_norm_url(q.url) for q in i.queue if q.status in ("pending", "in_progress", "applied")}
+    seen = {_norm_url(q.url) for q in i.queue if q.status in ("pending", "in_progress", "applied") or (q.status == "blocked" and (q.routeTo or "").strip())}
     applied = {k.lower() for k in i.applied_keys}
     for j in i.jobs:
         if not j.url.startswith("https://"):
@@ -689,7 +715,8 @@ def handover(i: HandoverInput) -> Handover:
         seen.add(n)
         qid = "h_" + re.sub(r"[^a-z0-9]+", "-", n.split("//", 1)[-1])[:80].strip("-")
         out.queue_writes.append({"id": qid, "doc": {
-            "url": j.url, "status": "pending", "addedAt": i.now.isoformat(), "origin": "board_handover",
+            # Only the user writes pending (the guard refuses it): blocked with routeTo is what the Company site lane takes.
+            "url": j.url, "status": "blocked", "routeTo": COMPANY_SITE_LANE, "addedAt": i.now.isoformat(), "origin": "board_handover",
             "fromPlatform": j.fromPlatform, "handoverReason": j.reason, "company": j.company, "title": j.role,
             "note": ("from " + (j.fromPlatform or "a job board") + (": apply on the company site" if j.reason == "external_apply" else ": needs a resume upload")),
             **({"browser": "chrome"} if j.reason == "upload" else {}),

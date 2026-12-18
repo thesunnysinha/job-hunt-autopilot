@@ -607,7 +607,9 @@ def test_runcheck_queue_link_left_pending_without_a_reason_fails():
 def test_runcheck_queue_link_waiting_with_this_runs_reason_is_the_users_action():
     q = [{"id": "q1", "url": "https://www.naukri.com/x", "status": "blocked", "routeTo": "Naukri", "addedAt": "2026-12-13T03:00:00Z", "lastRunId": "r1",
           "result": "Naukri is signed out: sign in on the panel and the next run takes it"}]
-    code, out = _check(_snap(queue=q))
+    plats = json.loads(_snap())["platforms"]
+    plats[0]["loginStatus"] = "signed_out"
+    code, out = _check(_snap(queue=q, platforms=plats))
     assert code == 0 and "queue_first" not in {x["id"] for x in out["findings"]}
     assert any("Naukri is signed out" in a for a in out["user_actions"])
 
@@ -625,3 +627,18 @@ def test_runcheck_recheck_of_a_needs_attention_run_still_fails_on_the_queue():
     run["status"] = "needs_attention"
     code, out = _check(_snap(queue=q, run=run))
     assert code == 3 and {x["id"]: x for x in out["findings"]}["queue_first"]["severity"] == "fail"
+
+
+def test_runcheck_routed_link_the_run_never_reached_fails_and_a_live_route_is_not_the_users():
+    # Sent back by recover (blocked with routeTo) before the run, then never taken or given a reason: left behind.
+    left = {"id": "q1", "url": "https://careers.example.com/1", "status": "blocked", "routeTo": "Company site", "addedAt": "2026-12-13T03:00:00Z",
+            "lastRunId": "r0", "result": "the run stopped before finishing; it will be tried again"}
+    # Routed this run to Naukri, which is signed in: the next run takes it, nothing for the user.
+    live = {"id": "q2", "url": "https://www.naukri.com/x", "status": "blocked", "routeTo": "Naukri", "addedAt": "2026-12-13T03:00:00Z",
+            "lastRunId": "r1", "result": "no posting on the company's own site; Naukri takes it"}
+    # A hand-over written during the run is not this run's to finish.
+    new = {"id": "h1", "url": "https://jobs.example.org/2", "status": "blocked", "routeTo": "Company site", "addedAt": "2026-12-13T04:40:00Z"}
+    code, out = _check(_snap(queue=[left, live, new]))
+    f = {x["id"]: x for x in out["findings"]}
+    assert code == 3 and "1 queued link" in f["queue_first"]["message"] and "careers.example.com/1" in f["queue_first"]["message"]
+    assert not any("queued link(s) are waiting" in a for a in out["user_actions"])

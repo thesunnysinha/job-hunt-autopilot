@@ -122,6 +122,11 @@ def test_board_redirects_and_upload_blocks_go_to_the_company_site_lane_once():
     urls = [w["doc"]["url"] for w in out.queue_writes]
     assert urls == ["https://careers.example.com/jobs/1?utm_source=naukri", "https://boards.greenhouse.io/acme/jobs/9?gh_jid=9"]
     assert out.queue_writes[1]["doc"]["browser"] == "chrome" and out.queue_writes[0]["doc"]["origin"] == "board_handover"
+    # Only the user writes pending: a hand-over is blocked with routeTo, which the Company site lane takes.
+    assert all(w["doc"]["status"] == "blocked" and w["doc"]["routeTo"] == "Company site" for w in out.queue_writes)
+    again = handover(HandoverInput(now="2026-12-13T20:05:00Z", jobs=jobs[:1],
+                                   queue=[{"id": "h", "url": jobs[0]["url"], "status": "blocked", "routeTo": "Company site"}]))
+    assert again.queue_writes == [] and again.skipped[0]["why"] == "already queued"
     assert out.extra_company_lane is True
     assert [s["why"] for s in out.skipped] == ["already queued", "already applied", "not an https link"]
     no_chrome = handover(HandoverInput(now="2026-12-13T20:00:00Z", jobs=jobs[2:3]))
@@ -293,3 +298,24 @@ def test_company_site_lane_opened_only_for_the_queue_says_so():
     assert p.company_site_queue_only is False
     p = _qp(company_site_hunt=False, queue=[{"id": "q1", "url": "https://x.example/1"}])
     assert p.company_site_queue_only is True
+
+
+def test_company_site_hunt_lane_still_waits_for_discovery_with_queue_links():
+    p = _qp(company_site_hunt=True, quick_apply_only=False,
+            queue=[{"id": "q1", "url": "https://careers.example.com/1", "addedAt": "2026-12-13T04:00:00Z"}])
+    # The lane is open for the hunt anyway, so it keeps its place and gets the triaged jobs too.
+    assert p.queue_lanes == {"Company site": ["q1"]} and p.company_site_queue_only is False
+    assert p.lanes[-1] == "Company site" and p.lanes[0] != "Company site"
+
+
+def test_saved_platform_names_match_job_boards_loosely():
+    from jobhunt.workflow import Platform
+    p = _qp(platforms=[Platform(name="LinkedIn Jobs"), Platform(name="Naukri.com", logged_in=False)],
+            saved_platforms=["Indeed India"],
+            queue=[{"id": "q1", "url": "https://www.linkedin.com/jobs/view/1", "routeTo": "LinkedIn", "addedAt": "2026-12-13T04:00:00Z"},
+                   {"id": "q2", "url": "https://www.naukri.com/x", "routeTo": "naukri.com", "addedAt": "2026-12-13T04:01:00Z"},
+                   {"id": "q3", "url": "https://in.indeed.com/viewjob?jk=1", "routeTo": "Indeed", "addedAt": "2026-12-13T04:02:00Z"}])
+    assert p.new_platforms == []
+    assert p.queue_lanes == {"LinkedIn Jobs": ["q1"]}
+    why = {u["id"]: u["reason"] for u in p.queue_unrouted}
+    assert why["q2"].startswith("Naukri.com is signed out") and why["q3"].startswith("Indeed India is turned off")

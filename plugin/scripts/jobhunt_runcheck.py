@@ -212,17 +212,21 @@ def check(s: dict) -> dict:
     # Queue first: a link the user added before this run is taken by it, or carries this run's reason for waiting.
     if status in ("done", "needs_attention", "failed"):
         left, stuck_q, yours = [], [], []
+        # A link routed to a platform that is on and signed in waits for that platform's next lane, not for the user.
+        live = {str(p.get(k) or "").strip().lower() for p in s.get("platforms") or [] if p.get("enabled", True) and p.get("loginStatus") == "ok"
+                for k in ("id", "name")} - {""}
         for q in s.get("queue") or []:
             if not isinstance(q, dict):
                 continue
+            route = str(q.get("routeTo") or "").strip()
             if q.get("status") == "in_progress":
                 stuck_q.append(q)
-            elif q.get("status") == "blocked" and str(q.get("routeTo") or "").strip():
-                if q.get("lastRunId") == run.get("id") and str(q.get("result") or "").strip():
+            elif (q.get("status") == "pending" or (q.get("status") == "blocked" and route)) and (added := _t(q.get("addedAt"))) is not None and added < started:
+                # Pending links and links sent back with routeTo were all given to this run's plan.
+                if not (q.get("lastRunId") == run.get("id") and str(q.get("result") or "").strip()):
+                    left.append(q)
+                elif q.get("status") == "pending" or route.lower() not in live:
                     yours.append(q)
-            elif q.get("status") == "pending" and (added := _t(q.get("addedAt"))) is not None and added < started:
-                why = str(q.get("result") or "").strip()
-                (yours if q.get("lastRunId") == run.get("id") and why else left).append(q)
         if left:
             out.append(_f("queue_first", "warn" if status == "failed" else "fail",
                           f"{len(left)} queued link(s) added before this run were left pending with no reason, for example {left[0].get('url') or left[0].get('id')}.", "claude",
