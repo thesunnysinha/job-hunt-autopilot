@@ -114,7 +114,8 @@ def test_stuck_queue_items_are_reset_or_failed_or_marked_applied():
     ]
     out = recover(RecoverInput(now=NOW, runs=[RUN], lanes=[lane("l2", 1)], queue=queue, applied_ids=["a3"], max_retries=3))
     by = {u["id"]: u for u in out.queue_updates}
-    assert by["q1"]["status"] == "pending" and by["q1"]["retries"] == 1
+    # Not pending: only the user writes that. Blocked with routeTo is taken again by the next plan.
+    assert by["q1"]["status"] == "blocked" and by["q1"]["retries"] == 1 and by["q1"]["routeTo"] == "Company site"
     assert by["q2"]["status"] == "failed"
     assert by["q3"]["status"] == "applied"
     assert set(by) == {"q1", "q2", "q3"}
@@ -126,3 +127,9 @@ def test_recover_cli():
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["crashed_lanes"] == ["r1_l1"]
+
+
+def test_stuck_routed_queue_item_goes_back_to_its_platform():
+    queue = [{"id": "q1", "status": "in_progress", "startedAt": ago(300), "routeTo": "LinkedIn"}]
+    out = recover(RecoverInput(now=NOW, runs=[RUN], lanes=[], queue=queue, max_retries=3))
+    assert out.queue_updates[0]["status"] == "blocked" and out.queue_updates[0]["routeTo"] == "LinkedIn"

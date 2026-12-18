@@ -153,7 +153,12 @@ class QueueLink(Strict):
     id: str
     url: str = ""
     addedAt: Any = None
-    routeTo: str = Field("", description="set by the Company site lane (with status blocked) when the company's own site has no posting, so the link's job platform lane takes it")
+    routeTo: str = Field("", description="set by the Company site lane (with status blocked) when the company's own site has no posting, so the link's job platform lane takes it; recover sets it to the lane a crashed link goes back to")
+
+    @field_validator("url", "routeTo", mode="before")
+    @classmethod
+    def _none_is_empty(cls, v):
+        return "" if v is None else v
 
 
 def _link_host(url: str) -> str | None:
@@ -195,6 +200,7 @@ class PlanInput(Strict):
     budget_minutes: int = Field(0, ge=0, le=720, description="total minutes for one run; 0 means no limit")
     explore_percent: int = Field(30, ge=0, le=100, description="share of the budget spent exploring when exploring is on")
     queue: list[QueueLink] = Field(default_factory=list, description="the panel queue docs with status pending, and blocked ones with routeTo set")
+    saved_platforms: list[str] = Field(default_factory=list, description="names of every saved platform, turned on or off, so a link to one the user turned off is never proposed again")
 
 
 class Plan(Strict):
@@ -212,6 +218,7 @@ class Plan(Strict):
     queue_lanes: dict[str, list[str]] = Field(default_factory=dict, description="queue ids per lane, oldest first; each lane takes them before anything else")
     queue_unrouted: list[dict] = Field(default_factory=list, description="queue links no lane takes this run: write the reason as their result with this run's lastRunId")
     new_platforms: list[dict] = Field(default_factory=list, description="job platforms queued links point to that are not saved: add each to the panel's platforms")
+    company_site_queue_only: bool = Field(False, description="the Company site lane is open only for queued links (quick apply only on or the company-site hunt off): jobs found by discovery are saved as leads, not given to it")
 
 
 def plan(i: PlanInput) -> Plan:
@@ -242,10 +249,11 @@ def plan(i: PlanInput) -> Plan:
         explore = [x for x in explore if x != "company_sites"]
         notes.append("quick apply only: company career pages are not explored")
     q_lanes, unrouted, new_platforms = _route_queue(i, active)
+    queue_only = False
     if COMPANY_SITE_LANE in q_lanes and not company_lane:
         if not any(n.lower() == COMPANY_SITE_LANE.lower() for n in lanes):
             lanes.append(COMPANY_SITE_LANE)
-        company_lane = True
+        company_lane = queue_only = True
         notes.append("queued links: the Company site lane takes them this run, whatever the company-site hunt and quick apply only settings say")
     # Lanes holding the user's links start first, in the order of their oldest link, so a short run still takes them.
     first = list(q_lanes)
@@ -260,15 +268,16 @@ def plan(i: PlanInput) -> Plan:
         notes.append(f"time budget {i.budget_minutes} min: {apply_m} applying, {explore_m} exploring; stop starting new jobs when a share is used")
     return Plan(serial_browser_lane=browser, explore=explore, apply_minutes=apply_m, explore_minutes=explore_m, parallel_lane=other, skipped=skipped, notes=notes, lanes=lanes,
                 max_parallel=i.max_parallel, waves=waves, company_site_lane=company_lane,
-                queue_lanes=q_lanes, queue_unrouted=unrouted, new_platforms=new_platforms)
+                queue_lanes=q_lanes, queue_unrouted=unrouted, new_platforms=new_platforms, company_site_queue_only=queue_only)
 
 
 def _route_queue(i: PlanInput, active: list[Platform]) -> tuple[dict[str, list[str]], list[dict], list[dict]]:
     """Every queued link goes to the Company site lane, which checks it with link-validator and applies on the
     company's own careers site. A link the lane sent back (no posting on the company's site) goes to its job
     platform's lane. Links to job platforms that are not saved are proposed as new platforms."""
-    saved = {p.name.lower(): p for p in i.platforms}
-    live = {p.name.lower(): p for p in active}
+    live = {p.name.lower(): p.name for p in active}
+    on = {p.name.lower(): p.name for p in i.platforms}
+    saved = {**{x.strip().lower(): x.strip() for x in i.saved_platforms if x.strip()}, **on}
     dated = sorted((x for x in i.queue if _added(x.addedAt)), key=lambda x: _added(x.addedAt))
     order = dated + [x for x in i.queue if not _added(x.addedAt)]
     lanes: dict[str, list[str]] = {}
@@ -279,20 +288,27 @@ def _route_queue(i: PlanInput, active: list[Platform]) -> tuple[dict[str, list[s
         board = _board(host)
         if board and board[0].lower() not in saved and board[0] not in new:
             new[board[0]] = {"name": board[0], "host": board[1], "queueId": q.id}
+        route = q.routeTo.strip()
         if host is None:
             unrouted.append({"id": q.id, "reason": "not a web link: edit it on the panel"})
-        elif q.routeTo.strip():
-            name = q.routeTo.strip()
-            if name.lower() in live:
-                lanes.setdefault(live[name.lower()].name, []).append(q.id)
-            elif name.lower() in saved:
-                unrouted.append({"id": q.id, "reason": f"{saved[name.lower()].name} is signed out: sign in on the panel and the next run takes it"})
-            elif board and board[0].lower() == name.lower():
-                unrouted.append({"id": q.id, "reason": f"{name} is not a saved platform yet: it was added to your platforms; sign in there and the next run takes it"})
-            else:
-                unrouted.append({"id": q.id, "reason": f"{name} is not a saved platform: add it on the panel and sign in, and the next run takes it"})
-        else:
+        elif not route or route.lower() == COMPANY_SITE_LANE.lower():
             lanes.setdefault(COMPANY_SITE_LANE, []).append(q.id)
+        else:
+            # The lane may write the platform as named on the panel, as a host ("naukri.com") or loosely
+            # ("LinkedIn Jobs"): try the name, then the board it names, then the board the link itself is on.
+            named = _board(route.lower().removeprefix("www.")) or next(((n, b) for b, n in JOB_BOARDS.items() if n.lower() == route.lower()), None)
+            names = [route.lower()] + [x[0].lower() for x in (named, board) if x]
+            name = next((n for n in names if n in saved), None)
+            if name in live:
+                lanes.setdefault(live[name], []).append(q.id)
+            elif name in on:
+                unrouted.append({"id": q.id, "reason": f"{on[name]} is signed out: sign in on the panel and the next run takes it"})
+            elif name:
+                unrouted.append({"id": q.id, "reason": f"{saved[name]} is turned off on the panel: turn it on and sign in, and the next run takes it"})
+            elif (named or board) and (named or board)[0] in new:
+                unrouted.append({"id": q.id, "reason": f"{(named or board)[0]} is not a saved platform yet: it was added to your platforms; sign in there and the next run takes it"})
+            else:
+                unrouted.append({"id": q.id, "reason": f"{route} is not a saved platform: add it on the panel and sign in, and the next run takes it"})
     return lanes, unrouted, list(new.values())
 
 
@@ -474,6 +490,7 @@ class QueueRecord(Strict):
     laneId: str | None = None
     retries: int = Field(0, ge=0)
     applicationId: str | None = None
+    routeTo: str | None = None
 
 
 class AppRecord(Strict):
@@ -564,7 +581,9 @@ def recover(i: RecoverInput) -> Recovery:
         elif q.retries + 1 >= i.max_retries:
             out.queue_updates.append({"id": q.id, "status": "failed", "retries": q.retries + 1, "result": f"the run stopped on this link {q.retries + 1} times"})
         else:
-            out.queue_updates.append({"id": q.id, "status": "pending", "retries": q.retries + 1, "result": "the run stopped before finishing; it will be tried again"})
+            # Not pending: only the user writes that. Blocked with routeTo is taken again by the next plan.
+            out.queue_updates.append({"id": q.id, "status": "blocked", "routeTo": q.routeTo or COMPANY_SITE_LANE, "retries": q.retries + 1,
+                                      "result": "the run stopped before finishing; it will be tried again"})
     if i.current_run_id:
         for r in i.runs:
             if r.id == i.current_run_id or r.finishedAt is not None or r.status not in ("running", "aborted"):

@@ -257,3 +257,39 @@ def test_undated_queue_links_come_after_dated_ones_in_the_order_given():
     p = _qp(queue=[{"id": "a", "url": "https://x.example/1"}, {"id": "b", "url": "https://x.example/2", "addedAt": "2026-12-13T04:00:00Z"},
                    {"id": "c", "url": "https://x.example/3", "addedAt": "soon"}])
     assert p.queue_lanes["Company site"] == ["b", "a", "c"]
+
+
+def test_routed_back_to_company_site_goes_to_that_lane():
+    p = _qp(queue=[{"id": "q1", "url": "https://x.example/1", "routeTo": "company site"}])
+    assert p.queue_lanes == {"Company site": ["q1"]}
+
+
+def test_disabled_platform_is_never_proposed_again_or_called_new():
+    p = _qp(saved_platforms=["LinkedIn", "Naukri", "Cutshort"],
+            queue=[{"id": "q1", "url": "https://cutshort.io/job/x", "addedAt": "2026-12-13T04:00:00Z"},
+                   {"id": "q2", "url": "https://cutshort.io/job/y", "routeTo": "Cutshort", "addedAt": "2026-12-13T04:01:00Z"}])
+    assert p.new_platforms == []
+    assert p.queue_unrouted == [{"id": "q2", "reason": "Cutshort is turned off on the panel: turn it on and sign in, and the next run takes it"}]
+
+
+def test_route_names_are_matched_through_the_link_and_board_hosts():
+    for name in ("naukri.com", "Naukri.com", "NAUKRI"):
+        p = _qp(platforms=[Platform(name="Naukri")], queue=[{"id": "q1", "url": "https://www.naukri.com/job-listings-x-1", "routeTo": name}])
+        assert p.queue_lanes == {"Naukri": ["q1"]}, name
+    # A name that is not a board still finds the platform the link is on.
+    p = _qp(platforms=[Platform(name="LinkedIn")], queue=[{"id": "q1", "url": "https://www.linkedin.com/jobs/view/1", "routeTo": "LinkedIn Jobs"}])
+    assert p.queue_lanes == {"LinkedIn": ["q1"]}
+
+
+def test_null_fields_on_a_queue_doc_do_not_break_the_plan():
+    p = _qp(queue=[{"id": "q1", "url": None, "routeTo": None}, {"id": "q2", "url": "https://x.example/2", "routeTo": None}])
+    assert p.queue_lanes == {"Company site": ["q2"]} and [u["id"] for u in p.queue_unrouted] == ["q1"]
+
+
+def test_company_site_lane_opened_only_for_the_queue_says_so():
+    p = _qp(quick_apply_only=True, queue=[{"id": "q1", "url": "https://x.example/1"}])
+    assert p.company_site_queue_only is True
+    p = _qp(queue=[{"id": "q1", "url": "https://x.example/1"}])
+    assert p.company_site_queue_only is False
+    p = _qp(company_site_hunt=False, queue=[{"id": "q1", "url": "https://x.example/1"}])
+    assert p.company_site_queue_only is True

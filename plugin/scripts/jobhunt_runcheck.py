@@ -210,23 +210,26 @@ def check(s: dict) -> dict:
         out.append(_f("handover_used", "warn", f"{len(dropped)} board job(s) stopped at an employer site or an upload instead of going to the Company site lane, for example {dropped[0]}.", "claude",
                       "Return them in the lane's handover list (platform-runner) so the Company site lane applies in the same run."))
     # Queue first: a link the user added before this run is taken by it, or carries this run's reason for waiting.
-    if status in ("done", "failed"):
+    if status in ("done", "needs_attention", "failed"):
         left, stuck_q, yours = [], [], []
         for q in s.get("queue") or []:
             if not isinstance(q, dict):
                 continue
             if q.get("status") == "in_progress":
                 stuck_q.append(q)
+            elif q.get("status") == "blocked" and str(q.get("routeTo") or "").strip():
+                if q.get("lastRunId") == run.get("id") and str(q.get("result") or "").strip():
+                    yours.append(q)
             elif q.get("status") == "pending" and (added := _t(q.get("addedAt"))) is not None and added < started:
                 why = str(q.get("result") or "").strip()
                 (yours if q.get("lastRunId") == run.get("id") and why else left).append(q)
         if left:
-            out.append(_f("queue_first", "fail" if status == "done" else "warn",
+            out.append(_f("queue_first", "warn" if status == "failed" else "fail",
                           f"{len(left)} queued link(s) added before this run were left pending with no reason, for example {left[0].get('url') or left[0].get('id')}.", "claude",
                           "Every queue link a run does not take gets this run's lastRunId and a one-line result: the plan's queue_unrouted items, and links a lane never reached, as run-pipeline Queue first says."))
         if stuck_q:
             out.append(_f("queue_closed", "warn", f"{len(stuck_q)} queued link(s) are still in progress after the run ended, for example {stuck_q[0].get('url') or stuck_q[0].get('id')}.", "claude",
-                          "Run jobhunt_workflow.py recover at the start of the next run; it puts them back to pending."))
+                          "Run jobhunt_workflow.py recover at the start of the next run; it sends them back to their lane (blocked with routeTo), so the next plan takes them."))
         if yours:
             actions.append(f"{len(yours)} queued link(s) are waiting: " + "; ".join(str(q.get("result")).strip()[:90] for q in yours[:4]))
     subs = [a for a in s.get("applications") or [] if a.get("status") == "to_submit"]

@@ -22,7 +22,7 @@ Platforms are not hardcoded. The user adds, edits and disables them in the contr
 
 ## Queue first (user-added links)
 
-Before any search, take every `queue` doc with `status: "pending"`, oldest `addedAt` first, and handle each as `run-pipeline` "Queue first" says: `link-validator` first, the `fit` gate with `user_queued: true` (mismatches are reported, not denied), then the company's own careers site, and the link's job platform only when the company's site has no posting (`routeTo`). Take a `blocked` doc with `routeTo` naming the platform you are on as a pending link for that platform, and clear `routeTo` when you write its final status. Only after the queue is empty, continue with discovery.
+Before any search, take every `queue` doc with `status: "pending"`, oldest `addedAt` first, and handle each as `run-pipeline` "Queue first" says: `link-validator` first, the `fit` gate with `user_queued: true` (mismatches are reported, not denied), then the company's own careers site, and the link's job platform only when the company's site has no posting (`routeTo`). Take a `blocked` doc with `routeTo` as a pending link too: `Company site` means it starts over from `link-validator`, and a platform name means apply on that platform when you reach it. Clear `routeTo` when you write its final status. Only after the queue is empty, continue with discovery.
 
 Never invent queue items, and never write `pending` yourself. Only the user adds links.
 

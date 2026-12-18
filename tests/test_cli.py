@@ -605,7 +605,7 @@ def test_runcheck_queue_link_left_pending_without_a_reason_fails():
 
 
 def test_runcheck_queue_link_waiting_with_this_runs_reason_is_the_users_action():
-    q = [{"id": "q1", "url": "https://x.example/1", "status": "pending", "addedAt": "2026-12-13T03:00:00Z", "lastRunId": "r1",
+    q = [{"id": "q1", "url": "https://www.naukri.com/x", "status": "blocked", "routeTo": "Naukri", "addedAt": "2026-12-13T03:00:00Z", "lastRunId": "r1",
           "result": "Naukri is signed out: sign in on the panel and the next run takes it"}]
     code, out = _check(_snap(queue=q))
     assert code == 0 and "queue_first" not in {x["id"] for x in out["findings"]}
@@ -617,3 +617,11 @@ def test_runcheck_queue_link_left_in_progress_warns():
     code, out = _check(_snap(queue=q))
     f = {x["id"]: x for x in out["findings"]}
     assert code == 0 and f["queue_closed"]["severity"] == "warn"
+
+
+def test_runcheck_recheck_of_a_needs_attention_run_still_fails_on_the_queue():
+    q = [{"id": "q1", "url": "https://x.example/1", "status": "pending", "addedAt": "2026-12-13T03:00:00Z"}]
+    run = json.loads(_snap())["run"]
+    run["status"] = "needs_attention"
+    code, out = _check(_snap(queue=q, run=run))
+    assert code == 3 and {x["id"]: x for x in out["findings"]}["queue_first"]["severity"] == "fail"
