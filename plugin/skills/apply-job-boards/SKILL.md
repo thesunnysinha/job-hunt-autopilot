@@ -1,6 +1,6 @@
 ---
 name: apply-job-boards
-description: Applies on Naukri, Foundit, Hirist and Instahyre, including jobs that redirect to the company site, and on company career sites and ATS forms (Greenhouse, Lever, Ashby, Workable and the like) for the Company site lane. Use when the user says "apply on Naukri", "apply on all platforms", "apply on company site", or "continue the hunt".
+description: Applies on Naukri, Foundit, Hirist and Instahyre, including jobs that redirect to the company site, and on company career sites and ATS forms (Greenhouse, Lever, Ashby, Workable and the like) for the Company site lane. Use when the user says "apply on Naukri", "apply on Foundit", "apply on Hirist", "apply on Instahyre" or "apply on company site"; a run over every platform is run-pipeline.
 ---
 
 # Naukri, Foundit, Hirist, Instahyre

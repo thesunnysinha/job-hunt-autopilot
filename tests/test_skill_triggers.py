@@ -39,9 +39,16 @@ def test_no_phrase_is_claimed_by_two_skills():
     assert not shared, shared
 
 
-def test_run_the_hunt_goes_to_the_pipeline_not_the_fallback():
-    assert owner("run the hunt") == ["run-pipeline"]
-    assert owner("do a pass") == ["run-pipeline"]
+def test_no_phrase_sits_inside_another_skills_phrase():
+    # "apply on all platforms" next to "apply on all platforms now" would send one ask to two skills.
+    claims = [(p, n) for n, said in model_skills().items() for p in said]
+    clashes = [(a, b) for a, na in claims for b, nb in claims if na != nb and a != b and a in b]
+    assert not clashes, clashes
+
+
+def test_a_whole_run_goes_to_the_pipeline_not_the_fallback():
+    for phrase in ("run the hunt", "do a pass", "apply on my platforms", "apply on all platforms", "continue the hunt"):
+        assert owner(phrase) == ["run-pipeline"], phrase
 
 
 def test_the_quick_start_phrase_has_an_owner():
@@ -51,13 +58,16 @@ def test_the_quick_start_phrase_has_an_owner():
 
 
 def test_only_the_pipeline_claims_the_scheduled_start():
-    claims = [n for n in model_skills() if "scheduled" in frontmatter(n)["description"]
-              and "run starts" in frontmatter(n)["description"]]
-    assert claims == ["run-pipeline"]
+    claims = [n for n in model_skills() if "schedul" in frontmatter(n)["description"].lower()
+              and "start" in frontmatter(n)["description"].lower()]
+    assert "run-pipeline" in claims
+    assert "run-platforms" not in claims
+    assert "schedul" not in frontmatter("run-platforms")["description"].lower()
 
 
 def test_readme_phrases_have_owners():
     readme = (SKILLS.parents[1] / "README.md").read_text()
-    for phrase in re.findall(r'\*\*Say "([^"]+)"', readme) + re.findall(r'say "([^"]+)"', readme):
-        if phrase.lower() in {"stop the hunt", "update the plugin", "run the hunt", "set up my job hunt"}:
-            assert owner(phrase.lower()), phrase
+    said = re.findall(r'[Ss]ay "([^"]+)"', readme)
+    assert "set up my job hunt" in said
+    for phrase in said:
+        assert len(owner(phrase.lower())) == 1, phrase

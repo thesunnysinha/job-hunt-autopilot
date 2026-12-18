@@ -35,7 +35,7 @@ The panel is a private artifact backed by its own database. It is the source of 
 
 ## Steps
 
-1. Check whether a dashboard already exists (after a plugin update this is the normal case: run `upgrade-plugin` and stop, do not set anything up again; if the user asked to start the hunt, offer one pass with `run-pipeline` after the upgrade, since a returning user saying "start job hunt" wants a run, not a new panel): look in the user's connected folder for `job-hunt-config.md` holding an artifact slug. If it exists and the artifact opens, reuse it. Do not create a second one.
+1. Check whether a dashboard already exists: look in the user's connected folder for `job-hunt-config.md` holding an artifact slug. If it exists and the artifact opens, the user is returning (after a plugin update this is the normal case), so do not publish or seed anything; a second panel would split their data. Run `upgrade-plugin`. Then, if `profile/main` is empty, run `setup-job-profile`; otherwise, if the user asked to start the hunt, offer one pass with `run-pipeline`, since a returning user saying "start job hunt" wants a run, not a new panel. Stop here; steps 2 to 7 are for a first setup only.
 2. Load the artifact tools (publish from files, declare capabilities, db read and write) with ToolSearch if they are deferred.
 3. Copy `references/dashboard.html` from this skill into the working folder and publish it as a new artifact titled "Job Hunt Control Panel" from the file. Do not rewrite the page.
 4. Declare capabilities `{"db": {}, "user": {}, "mcp": {"servers": [{"server": "Claude Code Remote", "tools": ["list_triggers", "update_trigger", "fire_trigger"]}]}}` using the version returned by the publish.
