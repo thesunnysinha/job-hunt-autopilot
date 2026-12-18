@@ -112,24 +112,66 @@ def _source_facts(profile: dict):
             yield src, f
 
 
+_YEARS = re.compile(r"^\s*((?:\d+(?:\.\d*)?|\.\d+))\s*(?:(?:years?|yrs?)(?:\(s\))?\.?)?\s*$", re.I)
+
+
+def years_value(v) -> float | None:
+    """A number of years as the user or a page wrote it ("4", "4 years", "3.5 yrs"), or None for anything else
+    ("4+", "2-3", "6 months"), so a saved answer is never lost over its unit and never guessed from a range."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v)
+    m = _YEARS.match(str(v or ""))
+    return float(m.group(1)) if m else None
+
+
+def _g(v) -> str:
+    return f"{v:g}" if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v)
+
+
+def answered(a: dict | None) -> bool:
+    """An answer the hunt can use: given, not pending, for a skill's years a number it can read, and for the rounding
+    question one of nearest, up or down."""
+    if not a or a.get("pending") is True or a.get("answer") is None or not str(a["answer"]).strip():
+        return False
+    if a.get("profileField") == "yearRounding" or a.get("id") == "year-rounding":
+        return str(a["answer"]).strip().lower() in ("nearest", "up", "down")
+    return not a.get("skill") or years_value(a.get("answer")) is not None
+
+
 def skill_years_known(profile: dict, answers: list[dict]) -> dict:
     """Per-skill years the user stated: profile first, then answered bank entries, then years written in the
     resume or LinkedIn as a number for that skill. Nothing is worked out from job dates."""
     out = {}
     for src, f in reversed(list(_source_facts(profile))):
         for k, v in (f.get("skill_years") or {}).items():
-            try:
-                out[canon_skill(k)] = (float(v), src)
-            except (TypeError, ValueError):
-                pass
+            if (n := years_value(v)) is not None:
+                out[canon_skill(k)] = (n, src)
+    dropped = set()
     for a in answers:
-        if a.get("skill") and a.get("pending") is not True and str(a.get("answer", "")).strip():
-            try:
-                out[canon_skill(a["skill"])] = (float(str(a["answer"]).strip()), "answer:" + str(a.get("id", "")))
-            except ValueError:
-                pass
+        # A years answer saved from the resume or LinkedIn gives way to the page while the page still states the skill,
+        # so an updated resume takes effect, unless the user changed it (it no longer equals the figure saved with it).
+        # A change the hunt cannot read ("3+") is not replaced by the page: the skill is asked again instead.
+        # Older versions saved the form option picked for the figure ("4 Years" or "4" for 3.6, within a year of it) and
+        # no figure, so such an entry gives way too and the next save adds the figure; one further away is the user's edit.
+        sk = canon_skill(a.get("skill", ""))
+        if a.get("foundIn") in SOURCES and sk in out and a.get("pending") is not True:
+            n, saved = years_value(a.get("answer")), years_value(a.get("factValue"))
+            if saved is not None:
+                if n == saved:
+                    continue
+                if n is None:
+                    dropped.add(sk)
+                    continue
+            elif n is None or abs(n - out[sk][0]) < 1:
+                continue
+        if a.get("skill") and a.get("pending") is not True and (n := years_value(a.get("answer"))) is not None:
+            out[sk] = (n, "answer:" + str(a.get("id", "")))
+            dropped.discard(sk)
+    for sk in dropped:
+        out.pop(sk, None)
     for k, v in (profile.get("skill_years") or {}).items():
-        out[canon_skill(k)] = (float(v), "profile")
+        if (n := years_value(v)) is not None:
+            out[canon_skill(k)] = (n, "profile")
     return out
 
 
@@ -371,7 +413,7 @@ def resolve(q: dict, answers: list[dict], profile: dict) -> dict:
             value = _pick_numeric(opts, years, "shorter") if opts else years
             out.update(proposal={"question": label, "kind": "years", "topic": "skill", "skill": skill,
                                  "value": value if value is not None else years, "source": "stated", **({"options": opts} if opts else {})},
-                       match={"via": via.split(":")[0] if via.startswith("answer") else via, "field": field,
+                       match={"via": via.split(":")[0] if via.startswith("answer") else via, "field": field, "years": years,
                               **({"id": via.split(":", 1)[1]} if via.startswith("answer") else {})})
             return out
         if named is None and _other_words(label):
@@ -419,8 +461,9 @@ def match(d: dict) -> dict:
         "skill_years_from": {k: v[1].split(":")[0] for k, v in skill_years_known(profile, answers).items()},
         # Answers taken from the resume or LinkedIn: save each to the panel answer bank (record-answers) so the
         # next run reads it without looking again. The user can edit or remove it there.
-        "found": [{"id": "src-" + _slug(r["match"]["field"]), "question": r["label"], "answer": str(r["proposal"]["value"]),
+        "found": [{"id": "src-" + _slug(r["match"]["field"]), "question": r["label"], "answer": _g(r["match"].get("years", r["proposal"]["value"])),
                    "source": "stated", "foundIn": r["match"]["via"], "factKey": r["match"]["field"], "pending": False,
+                   **({"factValue": _g(r["match"]["years"])} if "years" in r["match"] else {}),
                    **({"skill": r["skill"], "kind": "years"} if r.get("skill") else {})}
                   for r in results if r["proposal"] and r["match"] and r["match"].get("via") in SOURCES],
         "answered": sum(1 for r in results if r["proposal"]),
@@ -452,10 +495,14 @@ def gaps(d: dict) -> dict:
 
     def want(job: str, aid: str, base: dict, label: str):
         cur = answers.get(aid)
-        if cur and cur.get("pending") is not True and str(cur.get("answer", "")).strip():
+        if answered(cur):
             reuse.append({"jobKey": job, "id": aid})
             return
         doc = writes.get(aid) or {**base, **{k: v for k, v in (cur or {}).items() if k != "id"}}
+        if doc.get("skill") and doc.get("options"):
+            doc["options"] = []  # a skill's years are asked as one number; form options like "3-5 Years" cannot be read as one
+        elif base.get("options") and not doc.get("options"):
+            doc["options"] = base["options"]  # a fixed choice (nearest, up or down) keeps its list
         doc.setdefault("answer", "")
         doc.update(pending=True, source=doc.get("source") or "stated", askedAt=doc.get("askedAt") or now)
         jobs = list(dict.fromkeys([*(doc.get("jobs") or []), job]))
@@ -502,14 +549,23 @@ def gaps(d: dict) -> dict:
 def ready(d: dict) -> dict:
     """Blocked applications whose waitingOn answers are now all answered, and profile fields those answers set."""
     answers = {a["id"]: a for a in d.get("answers", []) if isinstance(a, dict) and a.get("id")}
-    done = {k for k, a in answers.items() if a.get("pending") is not True and str(a.get("answer", "")).strip()}
-    retry = [a.get("id") for a in d.get("applications", []) if isinstance(a, dict) and a.get("status") == "blocked"
-             and a.get("waitingOn") and all(w in done for w in a["waitingOn"])]
+    done = {k for k, a in answers.items() if answered(a)}
+    blocked = [a for a in d.get("applications", []) if isinstance(a, dict) and a.get("status") == "blocked" and a.get("waitingOn")]
+    retry = [a.get("id") for a in blocked if all(w in done for w in a["waitingOn"])]
+    # A waited-on answer that was given but cannot be used (a years answer like "4+") is asked again: merge each
+    # item's `merge` into its answers doc so it shows as waiting on the user (options: [] for a skill's years, so it
+    # gets a number box rather than form options that cannot be read as one number, and the rounding question's
+    # three choices back).
+    ids = sorted({w for a in blocked for w in a["waitingOn"] if w in answers and w not in done
+                  and answers[w].get("pending") is not True and answers[w].get("answer") is not None and str(answers[w]["answer"]).strip()})
+    reask = [{"id": w, "merge": {"pending": True, **({"options": []} if answers[w].get("skill")
+                                                     else {"options": ["nearest", "up", "down"]} if w == "year-rounding" or answers[w].get("profileField") == "yearRounding" else {})}}
+             for w in ids]
     patch = {}
     r = answers.get("year-rounding")
     if r and "year-rounding" in done and str(r["answer"]).strip().lower() in ("nearest", "up", "down"):
         patch["yearRounding"] = str(r["answer"]).strip().lower()
-    return {"retry": retry, "profile_patch": patch}
+    return {"retry": retry, "profile_patch": patch, "reask": reask}
 
 
 def drafts(d: dict) -> dict:
