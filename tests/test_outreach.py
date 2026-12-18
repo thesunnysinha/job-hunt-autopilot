@@ -432,7 +432,7 @@ def test_approved_referral_request_never_goes_to_someone_who_declined_outreach()
     declined = {"id": "li-j", "recruiterProfile": JANE, "connection": "none", "connectionCheckedAt": "2026-12-05T00:00:00Z",
                 "sent": [{"kind": "connect", "at": "2026-12-01T00:00:00Z"}]}
     ask = {"id": "acme-ml--c1", "referralId": "acme-ml", "contactId": "c1", "channel": "linkedin", "state": "queued", "wave": 1,
-           "linkedinUrl": JANE, "connection": "unknown", "draft": "Hi Jane", "draftKind": "connect", "draftStatus": "approved"}
+           "linkedinUrl": JANE, "connection": "unknown", "draft": "Hi Jane", "draftKind": "connect", "draftStatus": "approved", "approvedBody": "Hi Jane"}
     acts = _ref_acts([ask], [declined])
     assert "send_connect" not in acts and acts == ["wait"]
     # Not checked yet: the referral side checks the connection instead of sending a second request.
@@ -444,7 +444,7 @@ def test_referral_waits_while_an_outreach_message_waits_for_approval():
     od = {"id": "li-j", "recruiterProfile": JANE, "connection": "connected", "draftStatus": "proposed", "kind": "message",
           "sent": [{"kind": "connect", "at": "2026-12-01T00:00:00Z"}]}
     ask = {"id": "acme-ml--c1", "referralId": "acme-ml", "contactId": "c1", "channel": "linkedin", "state": "queued", "wave": 1,
-           "linkedinUrl": JANE, "connection": "connected", "draft": "Hi Jane", "draftKind": "ask", "draftStatus": "approved"}
+           "linkedinUrl": JANE, "connection": "connected", "draft": "Hi Jane", "draftKind": "ask", "draftStatus": "approved", "approvedBody": "Hi Jane"}
     assert _ref_acts([ask], [od]) == ["wait"]
 
 
@@ -481,14 +481,14 @@ def test_referral_never_writes_to_someone_outreach_already_wrote_to():
         ask = {"id": "acme-ml--c1", "referralId": "acme-ml", "contactId": "c1", "channel": "linkedin", "state": "queued", "wave": 1,
                "linkedinUrl": JANE, "connection": "unknown"}
         assert _ref_acts([ask], [od]) == ["wait"]
-        approved = {**ask, "connection": "connected", "draft": "Hi Jane", "draftKind": "ask", "draftStatus": "approved"}
+        approved = {**ask, "connection": "connected", "draft": "Hi Jane", "draftKind": "ask", "draftStatus": "approved", "approvedBody": "Hi Jane"}
         assert _ref_acts([approved], [od]) == ["wait"]
 
 
 def test_referral_waits_for_a_new_outreach_record_still_being_drafted():
     od = {"id": "li-j", "recruiterProfile": JANE, "state": "drafting", "kind": "message", "sent": []}
     ask = {"id": "acme-ml--c1", "referralId": "acme-ml", "contactId": "c1", "channel": "linkedin", "state": "queued", "wave": 1,
-           "linkedinUrl": JANE, "connection": "connected", "draft": "Hi Jane", "draftKind": "ask", "draftStatus": "approved"}
+           "linkedinUrl": JANE, "connection": "connected", "draft": "Hi Jane", "draftKind": "ask", "draftStatus": "approved", "approvedBody": "Hi Jane"}
     assert _ref_acts([ask], [od]) == ["wait"]
     skipped = {**od, "state": "skipped"}
     assert "send_ask" in _ref_acts([ask], [skipped])

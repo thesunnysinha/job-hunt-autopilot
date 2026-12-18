@@ -55,7 +55,7 @@ SENDABLE = {"email", "linkedin"}
 ORDER = ["close", "done", "mark_given", "cancel_draft", "apply_with_referral", "apply_direct", "mark_declined", "mark_sent",
          "mark_replied", "check_connection", "send_thanks", "send_sorted", "send_after_apply", "send_connect", "send_ask",
          "send_followup", "new_wave", "draft_thanks", "draft_sorted", "draft_after_apply", "draft_connect", "draft_ask",
-         "draft_followup", "wait"]
+         "draft_followup", "reapprove", "wait"]
 
 
 def settings_of(d: dict) -> dict:
@@ -250,6 +250,12 @@ class Planner:
         if ch not in SENDABLE:
             self.add(base, "wait", f"approved: you send this {ch} message yourself, then press I sent it", a, kind=kind)
             return True
+        body, draft = a.get("approvedBody"), a.get("draft")
+        if not isinstance(body, str) or not body.strip() or not isinstance(draft, str) or body.strip() != draft.strip():
+            # only the panel writes approvedBody, on Approve. Missing, or left over from an earlier message to this
+            # person, or the draft changed after approval: nothing goes, and the user approves the current text again
+            self.add(base, "reapprove", "the approved text does not match this draft: approve it again", a, kind=kind)
+            return True
         to = _address(a.get("address"))
         if ch == "linkedin":
             pool = "connects_left" if kind == "connect" else "messages_left"
@@ -258,7 +264,7 @@ class Planner:
                 return True
             self.left[pool] -= 1
             to = a.get("linkedinUrl")
-        self.add(base, f"send_{kind}", f"you approved the {kind}", a, kind=kind, to=to)
+        self.add(base, f"send_{kind}", f"you approved the {kind}", a, kind=kind, to=to, body=body)
         return True
 
     def cancel_outreach(self, base: dict, asks: list[dict], why: str) -> None:

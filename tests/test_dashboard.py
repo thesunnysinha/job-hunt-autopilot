@@ -297,6 +297,57 @@ console.log("ok");
     assert r.returncode == 0 and r.stdout.strip() == "ok", r.stderr + r.stdout
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_approving_a_referral_draft_keeps_the_approved_text(tmp_path):
+    """Sends use approvedBody, which only the panel writes, so approving must store the exact text."""
+    js = re.search(r"<script>(.*)</script>", HTML, re.S).group(1)
+    pick = lambda name: re.search(rf"^function {name}\(.*?(?=^function |\Z)", js, re.S | re.M).group(0)
+    consts = "\n".join(re.search(rf"^const {n}=[^\n]*", js, re.M).group(0) for n in ("REF_OPEN", "CHANNELS", "KIND_LABEL"))
+    sample = re.search(r"S\.referrals=\[[^\n]*?S\.asks=\[[^\n]*?S\.contacts=\[[^\n]*?\];", js).group(0)
+    harness = """
+const text=n=>n==null?"":n.nodeType===3?n.data:(n.kids||[]).map(text).join(" ");
+const all=n=>n&&n.nodeType===1?[n,...n.kids.flatMap(all)]:[];
+global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},on:{},value:"",set className(v){this.attrs.class=v},
+  addEventListener(k,f){this.on[k]=f},setAttribute(k,v){this.attrs[k]=v},append(c){this.kids.push(c);if(this.tag==="textarea"&&c.nodeType===3)this.value+=c.data}}),
+  createTextNode:s=>({nodeType:3,data:s})};
+const S={referrals:[],asks:[],contacts:[],selRef:null,profile:{}},saves=[];
+const chip=s=>({nodeType:3,data:"["+s+"]"}),link=(u,t)=>({nodeType:3,data:t}),fmt=t=>String(t).slice(0,10);
+const safeUrl=u=>/^https:\\/\\//.test(u||"")?u:null;let save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
+const toasts=[],del=()=>{},toast=m=>toasts.push(m),render=()=>{},uid=p=>p+"1",confirmDel=()=>true;
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "referralsView", "refDrawer")) + """
+""" + sample + """
+S.selRef="r2";
+const nodes=()=>referralsView().flatMap(all),btn=l=>nodes().filter(n=>n.tag==="button"&&text(n).trim()===l);
+(async()=>{
+let ns=nodes();ns.find(n=>n.tag==="textarea"&&/Third Contact/.test(n.attrs["aria-label"])).value=" Typed, not saved ";
+ns.find(n=>n.tag==="button"&&text(n).trim()==="Approve all 2 drafts").on.click();await new Promise(r=>setTimeout(r,0));
+const byId=Object.fromEntries(saves.map(([c,id,d])=>[id,d])),c2=S.asks.find(a=>a.id==="r2--c2");
+if(byId["r2--c2"].approvedBody!==c2.draft||byId["r2--c2"].draftStatus!=="approved")throw new Error("approve all: "+JSON.stringify(byId));
+if(byId["r2--c3"].approvedBody!=="Typed, not saved"||byId["r2--c3"].draft!=="Typed, not saved"||byId["r2--c3"].draftNote!=="")throw new Error("approve all uses the shown text: "+JSON.stringify(byId));
+if(toasts.pop()!=="Approved 2 messages")throw new Error("toast");
+S.asks.push({...S.asks.find(a=>a.id==="r2--c2"),id:"r2--c8",name:"Empty Contact",draft:""});
+if(!nodes().some(n=>n.tag==="textarea"&&/Empty Contact/.test(n.attrs["aria-label"])))throw new Error("empty proposed draft has no box");
+S.asks.pop();const real=save;save=()=>Promise.resolve(false);
+nodes().find(n=>n.tag==="button"&&text(n).trim()==="Approve all 2 drafts").on.click();await new Promise(r=>setTimeout(r,0));
+if(!/^Approved 0 of 2/.test(toasts.pop()))throw new Error("failed saves reported as approved");save=real;
+S.asks.push({...c2,id:"r2--c9",name:"Note Contact",draftNote:"Approve it again, please."});
+if(!referralsView().map(text).join(" ").includes("Approve it again, please."))throw new Error("draftNote not shown");
+S.asks.pop();Object.assign(c2,{draftStatus:"approved",approvedBody:"Kept text"});
+if(!nodes().some(n=>n.tag==="textarea"&&n.value==="Kept text"))throw new Error("approved ask shows approvedBody");
+Object.assign(c2,{draftStatus:"proposed"});delete c2.approvedBody;
+saves.length=0;ns=nodes();const ta=ns.find(n=>n.tag==="textarea"&&/Another Contact/.test(n.attrs["aria-label"]));
+ta.value="  Edited note  ";
+const b=ns.find(n=>n.tag==="button"&&text(n).trim()==="Approve to send");b.on.click();
+if(JSON.stringify(saves[0])!==JSON.stringify(["referral_asks","r2--c2",{draft:"Edited note",approvedBody:"Edited note",draftNote:"",draftStatus:"approved",approvedAt:saves[0][2].approvedAt}]))throw new Error("approve one: "+JSON.stringify(saves));
+saves.length=0;ta.value="   ";b.on.click();if(saves.length)throw new Error("empty text was approved");
+console.log("ok")})().catch(e=>{console.error(e.message);process.exit(1)});
+"""
+    f = tmp_path / "a.js"
+    f.write_text(harness)
+    r = subprocess.run(["node", str(f)], capture_output=True, text=True)
+    assert r.returncode == 0 and r.stdout.strip() == "ok", r.stderr + r.stdout
+
+
 def test_referrals_section_wired():
     for n in ('["referrals","Referrals"]', 'listen(db,"referrals","referrals")', 'listen(db,"contacts","contacts")',
               "referrals:referralsView", '"referralMode"', '"referralWaveSize"', '"referralFollowUpHours"', '"referralMaxFollowUps"',

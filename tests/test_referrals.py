@@ -76,11 +76,29 @@ def test_settings_defaults_and_limits():
 
 def test_asks_are_drafted_then_sent_only_after_approval():
     a1, a2 = ask(1), ask(2, draftKind="ask", draftStatus="proposed")
-    a3 = ask(3, draftKind="ask", draftStatus="approved")
+    a3 = ask(3, draftKind="ask", draftStatus="approved", draft="Hi, could you refer me?", approvedBody="Hi, could you refer me?")
     out = plan([job(state="wanted")], [a1, a2, a3])
     assert [x["ask_id"] for x in acts(out, "draft_ask")] == ["acme-ml--c1"]
     assert acts(out, "send_ask")[0]["to"] == "p3" + AT + "example.com"
     assert any(x["ask_id"] == "acme-ml--c2" for x in acts(out, "wait"))
+    other = ask(4, channel="whatsapp", draftKind="ask", draftStatus="approved", draft="Hi, could you refer me?", approvedBody="Hi, could you refer me?")
+    assert acts(plan([job()], [other]), "wait")[0]["reason"].startswith("approved: you send")
+
+
+def test_only_the_text_the_panel_kept_on_approve_is_sent():
+    sent = acts(plan([job()], [ask(3, draftKind="ask", draft="Hi, could you refer me? ", draftStatus="approved", approvedBody="Hi, could you refer me?")]), "send_ask")
+    assert sent[0]["body"] == "Hi, could you refer me?"
+    # missing, blank, changed after approval, or left over from the ask already sent to this person
+    for missing in ({}, {"approvedBody": "  "}, {"approvedBody": "the text approved earlier"}):
+        old = ask(3, draftKind="ask", draft="Hi", draftStatus="approved", **missing)
+        out = plan([job()], [old])
+        assert not acts(out, "send_ask") and acts(out, "reapprove")[0]["ask_id"] == "acme-ml--c3"
+    t = [("ask", "2026-12-12T09:00:00Z")]
+    stale = ask(2, sent=t, draftKind="followup", draft="Just bumping this.", draftStatus="approved", approvedBody="Could you refer me?")
+    out = plan([job()], [stale])
+    assert not acts(out, "send_followup") and acts(out, "reapprove")
+    li = ask(5, channel="linkedin", draftKind="connect", draft="Hi", draftStatus="approved")
+    assert acts(plan([job()], [li]), "reapprove") and not acts(plan([job()], [li]), "send_connect")
     other = ask(4, channel="whatsapp", draftKind="ask", draftStatus="approved")
     assert acts(plan([job()], [other]), "wait")[0]["reason"].startswith("approved: you send")
 
@@ -89,7 +107,7 @@ def test_linkedin_contact_who_is_not_connected_gets_a_connection_request_first()
     li = ask(5, channel="linkedin")
     out = plan([job()], [li])
     assert acts(out, "draft_connect") and not acts(out, "draft_ask")
-    out = plan([job()], [{**li, "draftKind": "connect", "draftStatus": "approved"}])
+    out = plan([job()], [{**li, "draftKind": "connect", "draftStatus": "approved", "draft": "Hi, we worked together.", "approvedBody": "Hi, we worked together."}])
     assert acts(out, "send_connect")[0]["to"].endswith("/in/person-5")
     assert acts(plan([job()], [{**li, "connection": "pending"}]), "check_connection")
     assert acts(plan([job()], [{**li, "connection": "connected"}]), "draft_ask")
@@ -98,7 +116,7 @@ def test_linkedin_contact_who_is_not_connected_gets_a_connection_request_first()
 def test_linkedin_daily_caps_hold_sends_until_the_next_run():
     old = ask(6, channel="linkedin", connection="pending")
     old["sent"] = [{"kind": "connect", "at": "2026-12-13T08:00:00Z"}, {"kind": "connect", "at": "2026-12-13T08:01:00Z"}]
-    ready = [ask(i, channel="linkedin", draftKind="connect", draftStatus="approved") for i in (7, 8)]
+    ready = [ask(i, channel="linkedin", draftKind="connect", draftStatus="approved", draft="Hi, could you refer me?", approvedBody="Hi, could you refer me?") for i in (7, 8)]
     out = plan([job()], [old, *ready], settings={"linkedinConnectsPerDay": 3})
     assert len(acts(out, "send_connect")) == 1 and out["linkedin"]["connects_left"] == 0
     assert any("limit" in x["reason"] for x in acts(out, "wait"))
@@ -137,7 +155,7 @@ def test_next_wave_goes_out_with_the_followups():
 def test_referral_stops_everything_and_thanks_everyone():
     t = [("ask", "2026-12-12T09:00:00Z")]
     asks = [ask(1, sent=t, userAction="given", userReplyAt="2026-12-13T09:00:00Z"),
-            ask(2, sent=t, draftKind="followup", draftStatus="approved"),
+            ask(2, sent=t, draftKind="followup", draftStatus="approved", draft="Hi, could you refer me?", approvedBody="Hi, could you refer me?"),
             ask(3, sent=t), ask(4)]
     out = plan([job()], asks)
     assert acts(out, "mark_given")[0]["referrer_id"] == "c1"
@@ -146,7 +164,7 @@ def test_referral_stops_everything_and_thanks_everyone():
     assert sorted(x["ask_id"] for x in acts(out, "draft_sorted")) == ["acme-ml--c2", "acme-ml--c3"]
     assert not acts(out, "draft_followup") and not acts(out, "send_followup") and not acts(out, "new_wave")
     given = job(state="given", referrerId="c1")
-    later = [ask(1, sent=t, draftKind="thanks", draftStatus="approved"), ask(3, sent=t + [("sorted", NOW)])]
+    later = [ask(1, sent=t, draftKind="thanks", draftStatus="approved", draft="Hi, could you refer me?", approvedBody="Hi, could you refer me?"), ask(3, sent=t + [("sorted", NOW)])]
     out = plan([given], later)
     assert acts(out, "apply_with_referral") and acts(out, "send_thanks") and not acts(out, "draft_sorted")
 
@@ -181,7 +199,7 @@ def test_note_after_a_direct_apply():
     done = job(state="done", outcome="applied_direct")
     out = plan([done], [ask(1, sent=t), ask(2), ask(3, sent=t, state="declined")])
     assert [x["ask_id"] for x in acts(out, "draft_after_apply")] == ["acme-ml--c1"]
-    assert acts(plan([done], [ask(1, sent=t, draftKind="after_apply", draftStatus="approved")]), "send_after_apply")
+    assert acts(plan([done], [ask(1, sent=t, draftKind="after_apply", draftStatus="approved", draft="Hi, could you refer me?", approvedBody="Hi, could you refer me?")]), "send_after_apply")
     assert plan([done], [ask(1, sent=t + [("after_apply", NOW)])])["actions"] == []
 
 
@@ -243,7 +261,7 @@ def test_cli_and_guard():
     assert json.loads(r.stdout)["actions"][0]["action"] == "draft_ask"
     import guardlib
     for path in ("referrals/acme-ml", "referral_asks/acme-ml--c1"):
-        deny = guardlib.check_tool("mcp__x__db_write", {"docs": [{"path": path, "data": {"draftStatus": "approved"}}]})
+        deny = guardlib.check_tool("mcp__x__db_write", {"docs": [{"path": path, "data": {"draftStatus": "approved", "draft": "Hi, we worked together.", "approvedBody": "Hi, we worked together."}}]})
         assert deny and "approves" in deny
         deny = guardlib.check_tool("mcp__x__db_write", {"docs": [{"path": path, "data": {"userAction": "given"}}]})
         assert deny and "only the user" in deny

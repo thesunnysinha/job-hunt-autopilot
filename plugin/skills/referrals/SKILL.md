@@ -11,7 +11,7 @@ A referral helps, but a job can close while you wait for one. So when the user h
 
 - `contacts/{id}`: people the user can ask. The user adds them in the panel (Referrals): `name`, `company`, `relation`, `channel` (`email`, `linkedin`, `whatsapp`, `phone`, `other`), `address` (an email address for `email`, a `linkedin.com/in/` profile link for `linkedin`), `connected` (already a LinkedIn connection), optional `priority` and `disabled`. Claude never adds, edits or deletes a contact.
 - `referrals/{jobId}`: one record per job. Fields: `company`, `role`, `url`, `listingId`, `postedAt`, `origin`, `state`, `createdAt`, `deadline`, `waves`, `contactsAtCompany`, `referrerId`, `referralLink`, `outcome`, `applicationId`, `handledAt`. User-only: `userAction` (`apply_now`, `skip`), `userNote`, `userReplyAt`.
-- `referral_asks/{jobId}--{contactId}`: one record per person asked for that job. Fields: `referralId`, `contactId`, `name`, `relation`, `channel`, `address`, `linkedinUrl`, `wave`, `state` (`queued`, `asked`, `replied`, `given`, `declined`, `thanked`, `closed`), `connection` (`connected`, `pending`, `none`, `unknown`), `sent` (one `{kind, at, channel}` entry per message sent), `followUps`, `replyThreadId`, `draft`, `draftKind` (`connect`, `ask`, `followup`, `thanks`, `sorted`, `after_apply`), `draftStatus` (`none`, `proposed`, `approved`, `rejected`, `sent`, `cancelled`), `draftNote`, `handledAt`. User-only: `userAction` (`sent_myself`, `given`, `declined`, `submitted`), `userNote`, `userReplyAt`, `referralLink` when they paste one, and `draftStatus: "approved"`.
+- `referral_asks/{jobId}--{contactId}`: one record per person asked for that job. Fields: `referralId`, `contactId`, `name`, `relation`, `channel`, `address`, `linkedinUrl`, `wave`, `state` (`queued`, `asked`, `replied`, `given`, `declined`, `thanked`, `closed`), `connection` (`connected`, `pending`, `none`, `unknown`), `sent` (one `{kind, at, channel}` entry per message sent), `followUps`, `replyThreadId`, `draft`, `draftKind` (`connect`, `ask`, `followup`, `thanks`, `sorted`, `after_apply`), `draftStatus` (`none`, `proposed`, `approved`, `rejected`, `sent`, `cancelled`), `draftNote`, `handledAt`. User-only: `userAction` (`sent_myself`, `given`, `declined`, `submitted`), `userNote`, `userReplyAt`, `referralLink` when they paste one, and `draftStatus: "approved"` with `approvedBody` (the exact text they approved) and `approvedAt`, which only the panel writes.
 - The PreToolUse guard denies Claude writing any user-only field. Write only the fields you change, as a merge, never a whole record.
 - Settings (profile, defaults when unset): `referralMode` `contacts` (on) or `off`; `referralWaveSize` 10 (people asked at once); `referralFollowUpHours` 24 (at least 8); `referralMaxFollowUps` 3 (0 to 5); `referralMaxPostingAgeDays` 21 (an older posting is applied to at once); `linkedinConnectsPerDay` 15; `linkedinMessagesPerDay` 30.
 
@@ -49,13 +49,14 @@ Run `jobhunt_referrals.py plan` with `{now, settings, referrals, asks, contacts,
 - `send_connect`, `send_ask`, `send_followup`, `send_thanks`, `send_sorted`, `send_after_apply`: send as step 4 says.
 - `new_wave`: write each of the action's `asks` to `referral_asks/{id}` and set `waves` on the job. Their asks are drafted next run.
 - `draft_*`: write the draft (step 3).
+- `reapprove`: the text the panel kept on Approve is missing or no longer matches the draft (approved before this was kept, the draft changed afterwards, or the text is left over from an earlier message), so nothing goes. Set `draftStatus: "proposed"` with a `draftNote` asking the user to approve it again. The panel shows the note.
 - `wait`: nothing. Show `hours_left` in the report.
 
 After acting on a user action, set `handledAt` to now on that doc so the same button press is not read twice.
 
 ## 3. Drafts (always for the user to approve)
 
-Write `draft`, `draftKind`, `draftStatus: "proposed"` on the ask doc. Every draft goes through `humanize-text` and the `lint` gate. No em or en dashes. Facts come only from the panel profile. Write each person's draft for them (first name, how they know the user), not one text for everyone.
+Write `draft`, `draftKind`, `draftStatus: "proposed"` and an empty `draftNote` (so an old note never shows on a new draft) on the ask doc. Every draft goes through `humanize-text` and the `lint` gate. No em or en dashes. Facts come only from the panel profile. Write each person's draft for them (first name, how they know the user), not one text for everyone.
 
 - `connect`: at most 200 characters, LinkedIn's limit for a note. Who the user is to them and that they would like to connect. No ask yet.
 - `ask`: three or four short sentences. Greet by first name, name the role and company, one line on why the user fits, ask if they would be comfortable referring, include the posting link and the resume link (as `check-inbox` step 2 shares it). Offer an easy out ("no worries if it's not a fit").
@@ -66,12 +67,12 @@ Write `draft`, `draftKind`, `draftStatus: "proposed"` on the ask doc. Every draf
 
 ## 4. Sending
 
-Only drafts the user approved are sent. A draft on `whatsapp`, `phone` or `other` is copied and sent by the user, who presses "I sent it myself". Claude never sends on those channels.
+Only drafts the user approved are sent, and only the text the panel saved as `approvedBody` when they pressed Approve. The `draft` field can change later, so it is never what goes. A draft on `whatsapp`, `phone` or `other` is copied and sent by the user, who presses "I sent it myself". Claude never sends on those channels.
 
 Email (`gmail-handler` mode `referral`):
 
 1. Run the `safety` gate with action `send_reply` and `user_approved: true`.
-2. Run the `referral_send` gate with `kind`, `channel: "email"`, `draft_status`, `approved_body` (the ask doc's `draft` as approved), `send_body` (identical), `saved_address` (the ask doc's `address`), `to`, `sent_kinds` (the kinds in `sent`), `job_state`, `is_referrer`, `hours_since_last`, `followup_hours`, `max_followups`. It allows only the exact approved text to the saved address, once per kind (follow-ups up to the limit and interval), no cc, and opens the 15 minute window the guard checks.
+2. Run the `referral_send` gate with `kind`, `channel: "email"`, `draft_status`, `approved_body` (the action's `body`, which is the ask doc's `approvedBody`), `send_body` (identical), `saved_address` (the ask doc's `address`), `to`, `sent_kinds` (the kinds in `sent`), `job_state`, `is_referrer`, `hours_since_last`, `followup_hours`, `max_followups`. It allows only the exact approved text to the saved address, once per kind (follow-ups up to the limit and interval), no cc, and opens the 15 minute window the guard checks.
 3. Send with Gmail `send_message`, or `reply` in the same thread for a follow-up, thank-you or note when the ask went by mail.
 
 LinkedIn (the LinkedIn lane, in its own tab, signed in as the user):
