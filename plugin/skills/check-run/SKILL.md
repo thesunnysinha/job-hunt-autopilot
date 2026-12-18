@@ -9,7 +9,7 @@ Every run ends here, scheduled or manual, even a run that stopped early. A run t
 
 ## Steps
 
-1. Start the `run-checker` agent with the panel slug and the run id. It reads the panel, the scheduled task and Drive link sharing (read only), then runs `scripts/jobhunt_runcheck.py check`.
+1. Start the `run-checker` agent with the panel slug, the run id and `final: true` when it is the run's own last step (a run still marked running then fails `run_complete` and is closed as `aborted`, because it stopped before writing its end; the panel warns about it and says when it saved nothing), and `unfinished` with the reason when the runner knows the run did not finish (that closes it as `aborted` with the same warning even when recording already marked it done). A run stopped on purpose is marked `skipped` first, and a run that wrote no `runs` doc is not checked. It reads the panel, the scheduled task and Drive link sharing (read only), then runs `scripts/jobhunt_runcheck.py check`.
 2. The checks, each pass, warn or fail:
    - `run_complete`: finished, plausible length, not stuck running.
    - `lane_ran`, `lane_times`, `lane_failed`, `lane_totals`, `mode_matches`: every enabled, logged-in platform has a lane with times, totals add up, and the recorded mode matches the real overlap of lane times.
@@ -23,7 +23,7 @@ Every run ends here, scheduled or manual, even a run that stopped early. A run t
 
 ## Rules
 
-- Read only except the run's own `check` field and `needs_attention`.
+- Read only except the run's own `check` field and its status: `needs_attention` for a failed `done` run, `done` again after a clean recheck, or `skipped` (with `finishedAt` and `note`) for a run its runner says was stopped on purpose.
 - Never change Drive sharing, send mail, or approve anything to clear a finding.
 - A missing record is a finding. Do not infer a pass.
 - When the same fail appears on two runs in a row, say so, and add one line to hunt memory through the memory gate.

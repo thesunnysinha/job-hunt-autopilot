@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import AliasChoices, ConfigDict, Field, field_validator, model_validator
 
@@ -211,6 +211,8 @@ class RunRecord(Strict):
     finishedAt: datetime | None = None
     status: str = "running"
     trigger: str | None = Field(None, description="scheduled, manual or catch_up")
+    stopReason: Any = Field(None, description="why the run checker closed the run as aborted; used only when it is text")
+    note: Any = Field(None, description="the run's own note; recovery leaves a text note as it is")
 
 
 class CatchUpInput(Strict):
@@ -249,7 +251,8 @@ def catch_up(i: CatchUpInput) -> CatchUp:
         reasons.append(f"{len(aborted)} run(s) stopped before finishing (usage limit, app closed or computer asleep)")
     if live:
         return CatchUp(catch_up=False, aborted=aborted, reasons=reasons + ["a run is in progress"])
-    done = [r for r in runs if r.status == "done"]
+    # needs_attention is a run that finished but whose check failed, so it counts as finished here.
+    done = [r for r in runs if r.status in ("done", "needs_attention")]
     last = _utc(done[-1].startedAt) if done else None
     missed = last is None or now - last > timedelta(hours=i.interval_hours * 1.5)
     if missed:
@@ -477,8 +480,12 @@ def recover(i: RecoverInput) -> Recovery:
                     tot[k] += 1
                     lane = per.setdefault(a.platform or "unknown", {"platform": a.platform or "unknown", "applied": 0, "blocked": 0, "failed": 0, "skipped": 0, "toSubmit": 0})
                     lane[k] += 1
-            out.close_runs.append({"id": r.id, "status": "aborted", "finishedAt": now.isoformat(), "closedByRecover": True, **tot, "lanes": list(per.values()),
-                                   "note": "stopped before its report; totals come from the applications its lanes saved"})
+            item = {"id": r.id, "status": "aborted", "finishedAt": now.isoformat(), "closedByRecover": True, **tot, "lanes": list(per.values())}
+            # Keep a note the run already has (the run checker keeps it and saves its own reason as stopReason).
+            if not (isinstance(r.note, str) and r.note.strip()):
+                reason = r.stopReason.strip().rstrip(".") if isinstance(r.stopReason, str) else ""
+                item["note"] = (f"{reason}; " if reason else "stopped before its report; ") + "totals come from the applications its lanes saved"
+            out.close_runs.append(item)
     if out.close_runs:
         out.reasons.append(f"{len(out.close_runs)} earlier run(s) stopped before their report; totals rebuilt from saved applications")
     if out.crashed_lanes:

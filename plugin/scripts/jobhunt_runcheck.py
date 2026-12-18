@@ -5,7 +5,12 @@ Pure standard library, no network. The run-checker agent reads the panel, the sc
 Drive link sharing, builds one snapshot, and this script decides pass, warn or fail per check. Exit 0 for
 pass or warn, 3 for fail, 2 for invalid input.
 
-Snapshot: {now, run, platforms[], inbox[], applications[], profile, schedule, crawl, min_seconds}
+Snapshot: {now, run, platforms[], inbox[], applications[], profile, schedule, crawl, min_seconds, final, unfinished, stopped}
+final: true only when the check is the run's own last step (a run still marked running then fails).
+unfinished: a reason the runner knows the run did not finish (for example no report), which fails run_complete.
+close: in the result when a run still marked running is checked with final or unfinished: set the run's status,
+stopReason and savedNothing from it (on a recheck of an aborted run it holds savedNothing alone), and leave finishedAt unset so the next run's recovery rebuilds its totals.
+stopped: the reason a runner stopped the run on purpose; the run is then checked as skipped, whatever its status.
 """
 from __future__ import annotations
 
@@ -14,7 +19,7 @@ import re
 import sys
 from datetime import datetime, timezone
 
-DONE = {"done", "failed", "skipped"}
+DONE = {"done", "failed", "skipped", "needs_attention"}
 
 
 def _t(ts):
@@ -45,16 +50,49 @@ def check(s: dict) -> dict:
     if not run.get("id") or not started:
         return {"status": "fail", "run_id": run.get("id"), "findings": [_f("run_recorded", "fail", "No run record with a start time. The run left no log.")], "user_actions": []}
 
-    # run_complete
+    # A stop the runner made on purpose is checked as skipped, but only while the doc is still running or skipped:
+    # a doc that ended any other way is checked as it is.
+    stopped = s.get("stopped")
+    if isinstance(stopped, str) and stopped.strip() and status in ("running", "skipped"):
+        return _wrap(run, [_f("skipped", "info", f"Run was stopped on purpose: {stopped.strip().rstrip('.')}.")])
+
+    # final and unfinished are kept on the run's own check, so a later recheck of a run that did not finish still
+    # fails. Only the runner's own last check passes final: true, so a relaunch that finished starts clean.
+    prev = run.get("check") if s.get("final") is not True and isinstance(run.get("check"), dict) else {}
+    final = s.get("final") is True or prev.get("final") is True
+    unfinished = s.get("unfinished") if isinstance(s.get("unfinished"), str) and s["unfinished"].strip() else prev.get("unfinished")
+
+    # run_complete. A run the runner knows did not finish is closed as aborted (close below), so the catch-up
+    # check does not treat it as live (it is not made up on its own; the panel asks the user to run it again). finishedAt stays unset, so the next run's recovery still rebuilds its totals.
+    saved = _saved(s, run)
+    close = None
     if status == "running":
-        if (now - started).total_seconds() > 3 * 3600:
+        if final or _text(unfinished):
+            reason = _text(unfinished).rstrip(".").strip()
+            why = f" ({reason})" if reason else ""
+            out.append(_f("run_complete", "fail", _stopped_msg(saved, why), fix="Run it again with Run now." if not saved else "Run it again with Run now; what it saved is kept."))
+            close = {"status": "aborted", "savedNothing": not saved,
+                     "stopReason": (reason or "it stopped before writing its end") + "."}
+        elif (now - started).total_seconds() > 3 * 3600:
             out.append(_f("run_complete", "fail", "Run is still marked running after 3 hours. It stalled or died before writing its end.", fix="Mark it failed and rerun."))
+    elif status == "aborted":
+        out.append(_f("run_complete", "fail", _stopped_msg(saved, ""), fix="Run it again with Run now." if not saved else "Run it again with Run now; what it saved is kept."))
+        close = {"savedNothing": not saved}  # a recheck refreshes it, so the panel follows what the run saved
     elif status not in DONE:
-        out.append(_f("run_complete", "fail", f"Run has status {status!r}, not done, failed or skipped."))
+        out.append(_f("run_complete", "fail", f"Run has status {status!r}, not done, needs_attention, failed or skipped."))
     elif not finished:
         out.append(_f("run_complete", "fail", "Run has no finish time."))
-    elif status == "done" and (finished - started).total_seconds() < int(s.get("min_seconds", 120)):
+    elif status in ("done", "needs_attention") and (finished - started).total_seconds() < int(s.get("min_seconds", 120)):
         out.append(_f("run_complete", "fail", f"Run took {int((finished - started).total_seconds())} seconds. Too short to have synced, read mail and run lanes."))
+
+    # A run its doc calls ended but whose runner knows it did not finish (recording wrote done, then the report
+    # stopped) is closed as aborted too, but only on the runner's own check: a recheck keeps the doc as it is.
+    fresh = _text(s.get("unfinished")).rstrip(".").strip()
+    if status in ("done", "needs_attention") and fresh and not any(f["id"] == "run_complete" for f in out):
+        out.append(_f("run_complete", "fail", _stopped_msg(saved, f" ({fresh})"), fix="Run it again with Run now." if not saved else "Run it again with Run now; what it saved is kept."))
+        close = {"status": "aborted", "savedNothing": not saved, "stopReason": fresh + "."}
+    if status != "skipped" and isinstance(unfinished, str) and unfinished.strip() and not any(f["id"] == "run_complete" for f in out):
+        out.append(_f("run_complete", "fail", f"The run did not finish: {unfinished.strip().rstrip('.')}.", fix="Relaunch the run to finish it."))
 
     if status == "skipped":
         return _wrap(run, out + [_f("skipped", "info", run.get("note") or "Run was skipped on purpose.")])
@@ -67,7 +105,7 @@ def check(s: dict) -> dict:
             continue
         lane = by.get(p.get("id"))
         if not lane:
-            if status != "done":
+            if status not in ("done", "needs_attention"):
                 continue
             out.append(_f("lane_ran", "fail", f"{p['id']} is enabled and logged in but has no lane in this run."))
         elif not (lane.get("startedAt") and lane.get("finishedAt")):
@@ -198,7 +236,37 @@ def check(s: dict) -> dict:
         out.append(_f("questions_open", "warn", f"{len(pend)} form question(s) wait for your answer and hold {n} job(s).", "user",
                       "Answer them once in the panel (Answers, Waiting for your answer). Those jobs retry by themselves on the next run."))
         actions.append(f"Answer {len(pend)} waiting question(s) in the panel: " + "; ".join(str(a.get("question") or a.get("id"))[:60] for a in pend[:6]))
-    return _wrap(run, out, actions)
+    res = _wrap(run, out, actions)
+    if close:
+        res["close"] = close
+    return res
+
+
+def _text(v):
+    return v.strip() if isinstance(v, str) else ""
+
+
+def _saved(s, run):
+    """True when the run applied, blocked or filled anything: such an application with its run id, or a total on its doc."""
+    if any(a.get("runId") == run.get("id") and a.get("status") in ("applied", "blocked", "to_submit")
+           for a in s.get("applications") or [] if isinstance(a, dict)):
+        return True
+    return any(_num(run.get(k)) > 0 for k in ("applied", "blocked", "toSubmit"))
+
+
+def _num(v):
+    if isinstance(v, bool):
+        return 0
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _stopped_msg(saved, why):
+    if saved:
+        return f"The run stopped before finishing{why}. It was closed as aborted, and what it saved is kept."
+    return f"The run stopped before finishing{why} and saved nothing: it applied to nothing, blocked nothing and filled nothing for you to submit."
 
 
 def _wrap(run, findings, actions=None):

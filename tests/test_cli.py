@@ -238,6 +238,16 @@ def test_catchup_detects_stopped_and_missed_runs():
     assert off["catch_up"] is False
 
 
+def test_catchup_counts_needs_attention_as_finished_and_aborted_as_not_live():
+    base = {"now": "2026-12-13T15:00:00Z", "interval_hours": 4}
+    attention = _catch({**base, "runs": [
+        {"id": "a", "startedAt": "2026-12-13T08:00:00Z", "finishedAt": "2026-12-13T09:00:00Z", "status": "done"},
+        {"id": "b", "startedAt": "2026-12-13T12:00:00Z", "finishedAt": "2026-12-13T13:00:00Z", "status": "needs_attention"}]})
+    assert attention["catch_up"] is False and attention["missed"] is False
+    closed = _catch({**base, "runs": [{"id": "c", "startedAt": "2026-12-13T14:30:00Z", "status": "aborted", "stopReason": ["x"]}]})
+    assert closed["catch_up"] is True and closed["aborted"] == [] and "a run is in progress" not in closed["reasons"]
+
+
 def _catch(d):
     import json, subprocess, sys
     from pathlib import Path
@@ -295,6 +305,163 @@ def test_runcheck_twenty_second_run_fails():
     s["run"]["finishedAt"] = "2026-12-13T04:00:20Z"
     code, out = _check(json.dumps(s))
     assert code == 3 and any(x["id"] == "run_complete" for x in out["findings"])
+
+
+def test_runcheck_running_run_fails_only_as_last_step():
+    s = json.loads(_snap())
+    s["run"]["status"] = "running"
+    s["run"].pop("finishedAt")
+    code, out = _check(json.dumps(s))
+    assert not any(x["id"] == "run_complete" for x in out["findings"]), out
+    s["final"] = True
+    code, out = _check(json.dumps(s))
+    assert code == 3 and any(x["id"] == "run_complete" and x["severity"] == "fail" for x in out["findings"])
+    s["final"] = "true"
+    assert not any(x["id"] == "run_complete" for x in _check(json.dumps(s))[1]["findings"])
+
+
+def test_runcheck_unfinished_running_run_is_closed_as_aborted():
+    s = json.loads(_snap())
+    s["run"]["status"] = "running"
+    s["run"].pop("finishedAt")
+    assert "close" not in _check(json.dumps(s))[1]
+    s["final"] = True
+    out = _check(json.dumps(s))[1]
+    assert out["close"] == {"status": "aborted", "savedNothing": False, "stopReason": "it stopped before writing its end."}
+    rc = [x for x in out["findings"] if x["id"] == "run_complete"]
+    assert "closed as aborted" in rc[0]["message"] and "saved is kept" in rc[0]["fix"]
+    s.pop("final")
+    s["unfinished"] = "recording stopped."
+    out = _check(json.dumps(s))[1]
+    assert out["close"]["stopReason"] == "recording stopped." and "(recording stopped)" in out["findings"][0]["message"]
+    s["unfinished"] = "..."
+    out = _check(json.dumps(s))[1]
+    assert out["close"]["stopReason"] == "it stopped before writing its end." and "()" not in out["findings"][0]["message"]
+
+
+def test_runcheck_aborted_run_that_saved_nothing_says_so():
+    s = json.loads(_snap())
+    s["run"] = {"id": "r9", "status": "running", "startedAt": "2026-12-13T04:00:00Z", "applied": 0}
+    s["final"] = True
+    s["applications"] = [{"id": "a1", "runId": "r8", "status": "applied"}]
+    code, out = _check(json.dumps(s))
+    rc = [x for x in out["findings"] if x["id"] == "run_complete"]
+    assert code == 3 and out["close"]["savedNothing"] is True and "saved nothing" in rc[0]["message"]
+    s["applications"].append({"id": "a3", "runId": "r9", "status": "skipped"})
+    s["run"]["skipped"] = 4
+    assert _check(json.dumps(s))[1]["close"]["savedNothing"] is True
+    s["applications"].append({"id": "a2", "runId": "r9", "status": "blocked"})
+    assert _check(json.dumps(s))[1]["close"]["savedNothing"] is False
+    s["run"]["status"] = "aborted"
+    s["applications"] = []
+    s["run"].pop("skipped")
+    out = _check(json.dumps(s))[1]
+    assert out["close"] == {"savedNothing": True} and "saved nothing" in [x for x in out["findings"] if x["id"] == "run_complete"][0]["message"]
+    s["run"]["toSubmit"] = "2"
+    assert _check(json.dumps(s))[1]["close"] == {"savedNothing": False}
+
+
+def test_runcheck_unfinished_fails_a_done_run_once():
+    s = json.loads(_snap())
+    s["unfinished"] = "the report was not written"
+    code, out = _check(json.dumps(s))
+    rc = [x for x in out["findings"] if x["id"] == "run_complete"]
+    assert code == 3 and len(rc) == 1 and "the report was not written" in rc[0]["message"]
+
+
+def test_runcheck_unfinished_done_run_is_closed_as_aborted():
+    # Recording wrote the run as done, then the report step stopped: the runner's own check closes it as aborted,
+    # so the panel shows its stopped-early warning instead of a finished run.
+    for status in ("done", "needs_attention"):
+        s = json.loads(_snap())
+        s["run"]["status"] = status
+        s["final"] = True
+        s["unfinished"] = "the lanes finished but recording stopped."
+        code, out = _check(json.dumps(s))
+        assert code == 3
+        assert out["close"] == {"status": "aborted", "savedNothing": False, "stopReason": "the lanes finished but recording stopped."}
+        rc = [x for x in out["findings"] if x["id"] == "run_complete"]
+        assert len(rc) == 1 and "closed as aborted" in rc[0]["message"] and "Run now" in rc[0]["fix"]
+
+
+def test_runcheck_recheck_of_unfinished_done_run_does_not_close_it():
+    # Only the runner's own check (a fresh unfinished) closes a done run; a recheck reading the stored flag keeps the doc.
+    s = json.loads(_snap())
+    s["run"]["status"] = "needs_attention"
+    s["run"]["check"] = {"status": "fail", "unfinished": "no report"}
+    out = _check(json.dumps(s))[1]
+    assert "close" not in out
+
+
+def test_runcheck_unfinished_reason_ends_in_one_period():
+    s = json.loads(_snap())
+    s["unfinished"] = "no report."
+    rc = [x for x in _check(json.dumps(s))[1]["findings"] if x["id"] == "run_complete"]
+    assert "(no report)" in rc[0]["message"] and "." not in rc[0]["message"].split("(")[1].split(")")[0]
+    s["run"]["status"] = "failed"
+    rc = [x for x in _check(json.dumps(s))[1]["findings"] if x["id"] == "run_complete"]
+    assert rc[0]["message"] == "The run did not finish: no report."
+
+
+def test_runcheck_stopped_run_is_skipped_even_if_still_running():
+    s = json.loads(_snap())
+    s["run"]["status"] = "running"
+    s["stopped"] = "paused"
+    code, out = _check(json.dumps(s))
+    assert code == 0 and out["status"] == "pass"
+    assert [x["id"] for x in out["findings"]] == ["skipped"]
+
+
+def test_runcheck_needs_attention_counts_as_ended():
+    s = json.loads(_snap())
+    s["run"]["status"] = "needs_attention"
+    ids = {x["id"] for x in _check(json.dumps(s))[1]["findings"] if x["severity"] == "fail"}
+    assert "run_complete" not in ids
+
+
+def test_runcheck_recheck_of_needs_attention_keeps_lane_fail():
+    s = json.loads(_snap())
+    s["run"]["status"] = "needs_attention"
+    s["run"]["lanes"] = s["run"]["lanes"][:1]
+    ids = {x["id"] for x in _check(json.dumps(s))[1]["findings"]}
+    assert "lane_ran" in ids
+
+
+def test_runcheck_skipped_run_ignores_unfinished():
+    s = json.loads(_snap())
+    s["run"] = {"id": "r2", "status": "skipped", "startedAt": "2026-12-13T04:37:50Z", "finishedAt": "2026-12-13T04:39:00Z", "note": "paused"}
+    s["unfinished"] = "the pre-work stopped (paused)"
+    assert _check(json.dumps(s))[1]["status"] == "pass"
+
+
+def test_runcheck_recheck_keeps_stored_unfinished_and_final():
+    s = json.loads(_snap())
+    s["run"]["status"] = "needs_attention"
+    s["run"]["check"] = {"status": "fail", "unfinished": "no report"}
+    rc = [x for x in _check(json.dumps(s))[1]["findings"] if x["id"] == "run_complete"]
+    assert rc and rc[0]["message"] == "The run did not finish: no report."
+    s = json.loads(_snap())
+    s["run"]["status"] = "running"
+    s["run"]["check"] = {"status": "fail", "final": True}
+    assert _check(json.dumps(s))[0] == 3
+    s["final"] = False
+    assert _check(json.dumps(s))[0] == 3
+
+
+def test_runcheck_runner_check_ignores_stored_flags():
+    s = json.loads(_snap())
+    s["run"]["check"] = {"status": "fail", "unfinished": "recording stopped", "final": True}
+    s["final"] = True
+    assert not [x for x in _check(json.dumps(s))[1]["findings"] if x["id"] == "run_complete"]
+
+
+def test_runcheck_aborted_and_stopped_only_while_open():
+    s = json.loads(_snap())
+    s["run"]["status"] = "aborted"
+    rc = [x for x in _check(json.dumps(s))[1]["findings"] if x["id"] == "run_complete"]
+    assert "closed as aborted" in rc[0]["message"] and rc[0]["fix"]
+    s["stopped"] = "paused"
+    assert _check(json.dumps(s))[0] == 3
 
 
 def test_runcheck_missing_lane_and_stale_sync_fail():
