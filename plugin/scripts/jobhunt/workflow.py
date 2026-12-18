@@ -759,12 +759,14 @@ class Invite(Strict):
     @field_validator("company", "role", "url", "applyMode", mode="before")
     @classmethod
     def _text(cls, v):
+        if isinstance(v, (dict, list)):
+            raise ValueError("not text")
         return "" if v is None else str(v)
 
 
 class InviteInput(Strict):
     platform: str = Field(min_length=1)
-    platform_hosts: list[str] = Field(min_length=1, description="the platform's own hosts (from its searchUrl and invitesUrl), e.g. cutshort.io")
+    platform_hosts: list = Field(min_length=1, description="the platform's own hosts (from its searchUrl, loginUrl and invitesUrl), e.g. cutshort.io")
     invites: list = Field(default_factory=list, description="one object per pending invite card, in the page's order; one bad card never stops the rest")
     applied_keys: list = Field(default_factory=list, description="company|role keys already applied anywhere")
     enabled: bool = Field(True, description="profile applyToInvites is not false")
@@ -776,12 +778,21 @@ class InviteInput(Strict):
 
     @field_validator("platform_hosts")
     @classmethod
-    def _hosts(cls, v: list[str]) -> list[str]:
-        hosts = [_host("https://" + re.sub(r"^[a-z]+://", "", h.strip(), flags=re.I)) for h in v if isinstance(h, str) and h.strip()]
-        hosts = [h for h in hosts if h]
+    def _hosts(cls, v: list) -> list[str]:
+        """Each host and its parent domain (in.indeed.com also covers indeed.com), skipping blanks, non-text and
+        template hosts such as {location}.naukri.com, whose parent is still kept."""
+        hosts: list[str] = []
+        for h in v:
+            if not isinstance(h, str) or not h.strip():
+                continue
+            labels = _host("https://" + re.sub(r"^[a-z]+://", "", h.strip(), flags=re.I).replace("{", "x").replace("}", "x")).split(".")
+            if "{" not in h and len(labels) >= 2:
+                hosts.append(".".join(labels))
+            if len(labels) >= 3 and not _public_suffix(labels[1:]):
+                hosts.append(".".join(labels[1:]))
         if not hosts:
             raise ValueError("no usable platform host")
-        return hosts
+        return list(dict.fromkeys(hosts))
 
 
 class InviteJobs(Strict):
@@ -792,9 +803,9 @@ class InviteJobs(Strict):
 
 _APPLY_MODES = {"one click": "one_click", "one click apply": "one_click", "1 click": "one_click", "1 click apply": "one_click",
                 "quick": "quick", "quick apply": "quick", "easy": "easy", "easy apply": "easy", "external": "external",
-                "apply on company site": "external", "manual": "manual",
-                # the platform's own invite buttons are its one-step apply
-                "apply": "quick", "apply now": "quick", "i'm interested": "quick", "im interested": "quick", "interested": "quick"}
+                "apply on company site": "external", "manual": "manual"}
+# A bare Apply or I'm interested says nothing about where the apply happens, so it maps to no mode: the lane passes
+# `quick` itself only on a platform whose invite buttons apply on the platform (Cutshort), as run-platforms says.
 
 
 def _host(url: str) -> str:
@@ -808,6 +819,11 @@ def _host(url: str) -> str:
     if parts.scheme.lower() != "https" or "@" in parts.netloc or "\\" in url:
         return ""
     return host.lower().removeprefix("www.")
+
+
+def _public_suffix(labels: list[str]) -> bool:
+    """True for a bare suffix like co.uk or com.au, which is never a platform's own domain."""
+    return len(labels) < 2 or (len(labels) == 2 and labels[0] in ("co", "com", "org", "net", "ac", "gov", "edu", "ne", "or"))
 
 
 def _apply_mode(words: str, off: bool) -> str | None:
@@ -837,13 +853,16 @@ def invites(i: InviteInput) -> InviteJobs:
         try:
             v = Invite.model_validate(raw)
         except Exception:  # noqa: BLE001 - one unreadable card is skipped, the rest go on
-            out.skipped.append({"url": raw.get("url", "") if isinstance(raw, dict) else "", "company": "", "role": "",
+            out.skipped.append({"url": str(raw.get("url") or raw.get("link") or "") if isinstance(raw, dict) else "", "company": "", "role": "",
                                 "why": "the invite card could not be read; check it on the site"})
             continue
         key = _key(v.company, v.role)
         why = ""
+        host = _host(v.url)
         if not v.url.lower().startswith("https://"):
             why = "not an https link"
+        elif not host:
+            why = "the invite link could not be read safely"
         elif not v.company or not v.role:
             why = "the invite card shows no company or role"
         elif key in applied:
@@ -854,8 +873,7 @@ def invites(i: InviteInput) -> InviteJobs:
             out.skipped.append({"url": v.url, "company": v.company, "role": v.role, "why": why})
             continue
         seen.add(key)
-        host = _host(v.url)
-        off = not host or not any(host == h or host.endswith("." + h) for h in i.platform_hosts)
+        off = not any(host == h or host.endswith("." + h) for h in i.platform_hosts)
         mode = _apply_mode(v.applyMode, off)
         # a card that says the apply leaves the board but links the board's own page: the lane follows the button and
         # validates the real employer link before any hand-over, so no apply_url is set from the card

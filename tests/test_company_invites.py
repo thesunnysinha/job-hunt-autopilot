@@ -35,7 +35,7 @@ def test_pending_invites_become_jobs_in_the_page_order():
 
 def test_apply_mode_words_map_to_the_fit_gate_values():
     words = {"One-click": "one_click", "1 click apply": "one_click", "Easy Apply": "easy", "quick_apply": "quick",
-             "Apply": "quick", "I’m interested!": "quick", "Easy Apply ›": "easy", "Apply on company site": "external",
+             "Quick": "quick", "Apply": None, "I’m interested!": None, "Easy Apply ›": "easy", "Apply on company site": "external",
              "Apply on company website": "external", "something else": None, "": None}
     out = _run([_inv(company=f"Co{n}", url=f"https://cutshort.io/m{n}", applyMode=w) for n, w in enumerate(words)])
     assert [j["apply_mode"] for j in out.jobs] == list(words.values())
@@ -43,7 +43,7 @@ def test_apply_mode_words_map_to_the_fit_gate_values():
     assert all("apply_url" not in j for j in out.jobs)  # the card's link is the board's own page
 
 
-def test_off_platform_and_tricky_links_leave_the_board():
+def test_off_platform_links_leave_the_board_and_unsafe_links_are_skipped():
     out = _run([
         _inv(company="A", url="https://cutshort.io:x@example.com/a"),
         _inv(company="B", url="https://evil.com\\.cutshort.io/a"),
@@ -53,9 +53,23 @@ def test_off_platform_and_tricky_links_leave_the_board():
         _inv(company="F", url="https://acme-careers.example/apply"),
     ])
     by = {j["company"]: j for j in out.jobs}
-    assert [by[c]["leaves_platform"] for c in "ABCDEF"] == [True, True, True, False, False, True]
-    assert by["A"]["apply_mode"] == "external" and by["A"]["apply_url"] == "https://cutshort.io:x@example.com/a"
+    assert sorted(by) == ["C", "D", "E", "F"]
+    assert [by[c]["leaves_platform"] for c in "CDEF"] == [True, False, False, True]
+    assert by["F"]["apply_mode"] == "external" and by["F"]["apply_url"] == "https://acme-careers.example/apply"
     assert by["D"]["apply_mode"] == "one_click" and "apply_url" not in by["D"]
+    assert [s["why"] for s in out.skipped] == ["the invite link could not be read safely"] * 2
+
+
+def test_the_platform_s_sibling_and_parent_hosts_count_as_on_the_board():
+    hosts = ["in.indeed.com", "https://{location}.naukri.com/jobs", None, 7]
+    out = _run([_inv(company="A", url="https://indeed.com/viewjob?jk=1", applyMode="Easy Apply"),
+                _inv(company="B", url="https://www.naukri.com/job/1"),
+                _inv(company="C", url="https://acme.co.uk/jobs/1")], hosts=hosts)
+    by = {j["company"]: j for j in out.jobs}
+    assert by["A"]["leaves_platform"] is False and by["A"]["apply_mode"] == "easy"
+    assert by["B"]["leaves_platform"] is False
+    out = _run([_inv(company="C", url="https://other.co.uk/jobs/1")], hosts=["jobs.acme.co.uk"])
+    assert out.jobs[0]["leaves_platform"] is True  # co.uk is not the platform
 
 
 def test_bad_applied_and_duplicate_cards_are_skipped_with_a_reason():
@@ -66,11 +80,14 @@ def test_bad_applied_and_duplicate_cards_are_skipped_with_a_reason():
         _inv(company=" acme ", role="AI  engineer", url="https://cutshort.io/job/other-link"),
         _inv(role="", url="https://cutshort.io/job/norole"),
         "not a card",
+        {"link": "https://cutshort.io/j9", "company": ["x"]},
     ], applied_keys=["Done  Co|GenAI Engineer"])
     assert [j["link"] for j in out.jobs] == ["https://cutshort.io/job/keep"]
     assert [s["why"] for s in out.skipped] == ["not an https link", "already applied", "listed twice",
                                                "the invite card shows no company or role",
+                                               "the invite card could not be read; check it on the site",
                                                "the invite card could not be read; check it on the site"]
+    assert out.skipped[-1]["url"] == "https://cutshort.io/j9"
 
 
 def test_key_names_nulls_and_extra_card_fields_are_tolerated():
@@ -87,7 +104,7 @@ def test_turned_off_reads_nothing():
 def test_hosts_given_as_links_or_with_www_still_match_and_are_required():
     for hosts in (["https://cutshort.io"], ["www.cutshort.io"], ["  ", "cutshort.io"]):
         assert _run([_inv()], hosts=hosts).jobs[0]["leaves_platform"] is False, hosts
-    for bad in ([], ["  "]):
+    for bad in ([], ["  "], [None]):
         with pytest.raises(ValidationError):
             _run([_inv()], hosts=bad)
     with pytest.raises(ValidationError):
@@ -112,6 +129,9 @@ def test_invites_wired_through_lane_and_gates_and_search_still_runs():
         assert n in sec, n
     runner = read("agents/platform-runner.md")
     assert runner.index("then company invites") < runner.index("then discover")
+    assert "not on the Company site lane" in runner
+    for n in ('`invitesUrl: "none"`', "pass `quick`"):
+        assert n in sec, n
     ft = read("agents/fit-triager.md")
     assert "ahead of other kept jobs" in ft and "not a company invite" in ft
     for p in ("skills/run-pipeline/SKILL.md", "agents/reporter.md", "skills/setup-dashboard/SKILL.md"):
@@ -121,3 +141,14 @@ def test_invites_wired_through_lane_and_gates_and_search_still_runs():
     assert "`applyToInvites`" in read("docs/SETTINGS.md")
     assert "company_invites" in read("scripts/jobhunt_migrate.py")
     assert "then discover" in read("skills/setup-schedule/references/scheduled-prompt.md")
+
+
+def test_an_unreleased_migration_counts_as_the_current_version():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("mig", ROOT / "scripts/jobhunt_migrate.py")
+    mig = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mig)
+    cur = mig.current_version()
+    steps = {s["id"]: s for s in mig.plan("0.42.0", set())["steps"]}
+    assert steps["company_invites"]["since"] == cur
+    assert "company_invites" not in {s["id"] for s in mig.plan(cur, set())["steps"]}

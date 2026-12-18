@@ -22,6 +22,8 @@ POINTER = ROOT.parent / ".claude-plugin" / "plugin.json"
 # Install commands that name the release tag.
 PINNED = (ROOT.parent / "README.md", ROOT / "docs" / "CODEX.md")
 CHANGELOG = ROOT / "CHANGELOG.md"
+# Panel migrations added since the last release are tagged "unreleased" until the release names their version.
+MIGRATE = ROOT / "scripts" / "jobhunt_migrate.py"
 VER = re.compile(r'("version"\s*:\s*")(\d+)\.(\d+)\.(\d+)(")')
 
 
@@ -71,6 +73,8 @@ def main(argv: list[str]) -> int:
     for doc in PINNED:
         if doc.is_file():
             doc.write_text(re.sub(rf"\bv{re.escape('.'.join(map(str, old)))}\b", f"v{new}", doc.read_text()))
+    if MIGRATE.is_file():
+        MIGRATE.write_text(MIGRATE.read_text().replace('("unreleased",', f'("{new}",'))
     CHANGELOG.write_text(out)
     print(f"Next: git add -A && git commit -m 'Release {new}' && git tag v{new} && git push origin main --tags")
     return 0

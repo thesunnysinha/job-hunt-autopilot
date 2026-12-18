@@ -36,6 +36,8 @@ def sandbox(tmp_path):
     (tmp_path / ".claude-plugin/plugin.json").write_text('{\n  "name": "x",\n  "version": "1.2.3"\n}\n')
     (plugin / "docs").mkdir()
     (plugin / "docs/CODEX.md").write_text("git clone --depth 1 --branch v1.2.3 https://example.invalid/x.git\n")
+    (plugin / "scripts").mkdir()
+    (plugin / "scripts/jobhunt_migrate.py").write_text('MIGRATIONS = [\n    ("1.2.0", "old", "x"),\n    ("unreleased", "new", "y"),\n]\n')
     (tmp_path / "README.md").write_text('These examples use `v1.2.3`.\nadd "https://example.invalid/x.git#v1.2.3"\nadd x --ref v1.2.3\n')
     return plugin
 
@@ -57,6 +59,8 @@ def test_release_bumps_and_dates(sandbox):
     assert "--branch v1.3.0 " in (sandbox / "docs/CODEX.md").read_text()
     readme = (sandbox.parent / "README.md").read_text()
     assert "#v1.3.0" in readme and "--ref v1.3.0" in readme and "v1.2.3" not in readme
+    mig = (sandbox / "scripts/jobhunt_migrate.py").read_text()
+    assert '("1.3.0", "new"' in mig and '("1.2.0", "old"' in mig and "unreleased" not in mig
     log = (sandbox / "CHANGELOG.md").read_text()
     assert "## [Unreleased]\n\n## [1.3.0] - 2026-12-09\n\n### Added\n- New thing." in log
     assert log.index("[1.3.0]") < log.index("[1.2.3]")
