@@ -311,8 +311,13 @@ def test_old_found_entry_without_figure_gives_way_to_the_page():
 
 def test_null_answer_is_not_given():
     assert A.answered({"id": "x", "answer": None}) is False
-    r = A.ready({"answers": [{"id": "x", "answer": None}], "applications": [{"id": "a", "status": "blocked", "waitingOn": ["x"]}]})
-    assert r["retry"] == [] and r["reask"] == []
+    for empty in (None, "", "  "):
+        r = A.ready({"answers": [{"id": "x", "answer": empty}], "applications": [{"id": "a", "status": "blocked", "waitingOn": ["x"]}]})
+        # Not given, and not left waiting with nothing asking: it is asked again.
+        assert r["retry"] == [] and r["reask"] == [{"id": "x", "merge": {"pending": True}}]
+    # One already waiting on the user is not asked twice.
+    r = A.ready({"answers": [{"id": "x", "answer": "", "pending": True}], "applications": [{"id": "a", "status": "blocked", "waitingOn": ["x"]}]})
+    assert r["reask"] == []
 
 
 def test_reask_says_what_to_merge_and_gives_rounding_its_choices_back():
@@ -342,3 +347,43 @@ def test_old_found_entry_far_from_the_page_is_kept_as_the_users_edit():
     old = {"id": "src-skill-years-python", "skill": "python", "answer": "3", "foundIn": "resume"}
     assert A.skill_years_known(profile, [old])["python"][0] == 3.0
     assert A.skill_years_known(profile, [{**old, "answer": "2"}])["python"] == (1.5, "resume")
+
+
+def test_unreadable_found_edit_never_drops_the_users_own_answer_for_the_skill():
+    profile = {**PROFILE, "skill_years": {}, "source_facts": {"resume": {"skill_years": {"python": 3.2}}}}
+    mine = {"id": "years-python", "skill": "python", "answer": "5"}
+    edited = {"id": "src-skill-years-python", "skill": "python", "answer": "3+", "factValue": "3.2", "foundIn": "resume"}
+    assert A.skill_years_known(profile, [mine, edited])["python"] == (5.0, "answer:years-python")
+    assert A.skill_years_known(profile, [edited, mine])["python"] == (5.0, "answer:years-python")
+
+
+def test_old_found_entry_is_never_raised_above_what_was_saved():
+    profile = {**PROFILE, "skill_years": {}, "source_facts": {"resume": {"skill_years": {"python": 3.9}}}}
+    old = {"id": "src-skill-years-python", "skill": "python", "answer": "3", "foundIn": "resume"}
+    assert A.skill_years_known(profile, [old])["python"][0] == 3.0
+    # An old entry above the page figure (the option label picked for it) gives way to the page.
+    above = {**old, "answer": "4"}
+    assert A.skill_years_known(profile, [above])["python"] == (3.9, "resume")
+
+
+def test_found_entries_never_override_the_users_own_answer_in_any_order():
+    # The page no longer states python, and an older found entry is still saved.
+    profile = {**PROFILE, "skill_years": {}, "source_facts": {"resume": {"skill_years": {}}}}
+    mine = {"id": "years-python", "skill": "python", "answer": "5"}
+    stale = {"id": "src-skill-years-python", "skill": "python", "answer": "3.6", "foundIn": "resume"}
+    assert A.skill_years_known(profile, [mine, stale])["python"][0] == 5.0
+    assert A.skill_years_known(profile, [stale, mine])["python"][0] == 5.0
+    # Alone, the found entry is still used.
+    assert A.skill_years_known(profile, [stale])["python"][0] == 3.6
+
+
+def test_trailing_dot_is_not_read_as_years():
+    assert A.years_value("4.") is None and A.years_value("4. years") is None
+    assert A.years_value("4.5") == 4.5 and A.years_value(".5") == 0.5
+
+
+def test_null_answer_still_gets_a_draft():
+    out = A.drafts({"answers": [{"id": "why-us", "question": "Why do you want to join us?", "answer": None, "pending": False}],
+                    "now": "2026-12-18T00:00:00Z",
+                    "drafts": [{"id": "why-us", "question": "Why do you want to join us?", "text": "I build agent systems and your team ships them.", "from": ["resume"]}]})
+    assert out["skipped"] == [] and out["writes"][0]["id"] == "why-us"

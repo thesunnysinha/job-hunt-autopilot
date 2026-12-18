@@ -504,7 +504,7 @@ try{const res=await mcpCall(tool,{trigger_id:id,...input});if(res&&typeof res===
 function cur(){const t=S.trig;const d=S.sched;return{enabled:t?t.enabled!==false:d.enabled!==false&&!!d.triggerId,cron:(t&&t.cron_expression)||d.cron||"",next:(t&&t.next_run_at)||d.nextRunAt||"",last:(t&&(t.last_fired_at||(t.last_run&&t.last_run.fired_at)))||d.lastRunAt||"",live:!!(t&&t.cron_expression)}}
 function dur(ms){if(ms<0)ms=0;const s=Math.floor(ms/1000),h2=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;const p=n=>String(n).padStart(2,"0");return (h2?h2+":":"")+p(m)+":"+p(x)}
 // A years answer the hunt can read ("4", "4 years", "3.5 yrs"), as the bare number, else "" (so "4+" is never shown as 4).
-function yearsNum(v){const m=String(v??"").match(/^\s*(\d+(?:\.\d*)?|\.\d+)\s*(?:(?:years?|yrs?)(?:\(s\))?\.?)?\s*$/i);return m?m[1]:""}
+function yearsNum(v){const m=String(v??"").match(/^\s*(\d+(?:\.\d+)?|\.\d+)\s*(?:(?:years?|yrs?)(?:\(s\))?\.?)?\s*$/i);return m?m[1]:""}
 // A run still marked running is over only when its own last check said so (final, unfinished or a run_complete fail), not on any failed check.
 function checkEnded(r){const c=r.check;return !!c&&(c.final===true||(typeof c.unfinished==="string"&&!!c.unfinished.trim())||(c.findings||[]).some(f=>f&&f.id==="run_complete"&&f.severity==="fail"))}
 function runningNow(){return S.runs.find(r=>r.status==="running"&&!checkEnded(r)&&Date.now()-new Date(r.startedAt)<3*36e5)}

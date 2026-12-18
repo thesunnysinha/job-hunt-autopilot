@@ -112,7 +112,7 @@ def _source_facts(profile: dict):
             yield src, f
 
 
-_YEARS = re.compile(r"^\s*((?:\d+(?:\.\d*)?|\.\d+))\s*(?:(?:years?|yrs?)(?:\(s\))?\.?)?\s*$", re.I)
+_YEARS = re.compile(r"^\s*((?:\d+(?:\.\d+)?|\.\d+))\s*(?:(?:years?|yrs?)(?:\(s\))?\.?)?\s*$", re.I)
 
 
 def years_value(v) -> float | None:
@@ -146,29 +146,43 @@ def skill_years_known(profile: dict, answers: list[dict]) -> dict:
         for k, v in (f.get("skill_years") or {}).items():
             if (n := years_value(v)) is not None:
                 out[canon_skill(k)] = (n, src)
+    page = dict(out)
     dropped = set()
-    for a in answers:
-        # A years answer saved from the resume or LinkedIn gives way to the page while the page still states the skill,
-        # so an updated resume takes effect, unless the user changed it (it no longer equals the figure saved with it).
-        # A change the hunt cannot read ("3+") is not replaced by the page: the skill is asked again instead.
-        # Older versions saved the form option picked for the figure ("4 Years" or "4" for 3.6, within a year of it) and
-        # no figure, so such an entry gives way too and the next save adds the figure; one further away is the user's edit.
+    # Entries saved from the resume or LinkedIn come first and the user's own answers after, so an answer the user
+    # gave always wins over a found one, whatever order the bank lists them in.
+    found = [a for a in answers if a.get("foundIn") in SOURCES]
+    for a in found + [a for a in answers if a.get("foundIn") not in SOURCES]:
         sk = canon_skill(a.get("skill", ""))
-        if a.get("foundIn") in SOURCES and sk in out and a.get("pending") is not True:
-            n, saved = years_value(a.get("answer")), years_value(a.get("factValue"))
+        if not a.get("skill") or a.get("pending") is True:
+            continue
+        n = years_value(a.get("answer"))
+        if a.get("foundIn") in SOURCES and sk in page:
+            # A years answer saved from the resume or LinkedIn gives way to the page while the page still states the
+            # skill, so an updated resume takes effect, unless the user changed it (it no longer equals the figure
+            # saved with it). A change the hunt cannot read ("3+") is not replaced by the page: the skill is asked again.
+            saved = years_value(a.get("factValue"))
             if saved is not None:
                 if n == saved:
                     continue
                 if n is None:
                     dropped.add(sk)
                     continue
-            elif n is None or abs(n - out[sk][0]) < 1:
-                continue
-        if a.get("skill") and a.get("pending") is not True and (n := years_value(a.get("answer"))) is not None:
+            else:
+                # Older versions saved the form option picked for the figure and no figure. Such an entry never
+                # claims more than was saved: within a year of the page it takes the smaller of the two, and one
+                # further away is the user's edit.
+                if n is None:
+                    continue
+                if abs(n - page[sk][0]) < 1:
+                    n = min(n, page[sk][0])
+                    if n == page[sk][0]:
+                        continue
+        if n is not None:
             out[sk] = (n, "answer:" + str(a.get("id", "")))
             dropped.discard(sk)
     for sk in dropped:
-        out.pop(sk, None)
+        if out.get(sk, (None, ""))[1] in SOURCES:
+            out.pop(sk)
     for k, v in (profile.get("skill_years") or {}).items():
         if (n := years_value(v)) is not None:
             out[canon_skill(k)] = (n, "profile")
@@ -552,12 +566,12 @@ def ready(d: dict) -> dict:
     done = {k for k, a in answers.items() if answered(a)}
     blocked = [a for a in d.get("applications", []) if isinstance(a, dict) and a.get("status") == "blocked" and a.get("waitingOn")]
     retry = [a.get("id") for a in blocked if all(w in done for w in a["waitingOn"])]
-    # A waited-on answer that was given but cannot be used (a years answer like "4+") is asked again: merge each
+    # A waited-on answer that is empty, or was given but cannot be used (a years answer like "4+"), is asked again: merge each
     # item's `merge` into its answers doc so it shows as waiting on the user (options: [] for a skill's years, so it
     # gets a number box rather than form options that cannot be read as one number, and the rounding question's
     # three choices back).
     ids = sorted({w for a in blocked for w in a["waitingOn"] if w in answers and w not in done
-                  and answers[w].get("pending") is not True and answers[w].get("answer") is not None and str(answers[w]["answer"]).strip()})
+                  and answers[w].get("pending") is not True})
     reask = [{"id": w, "merge": {"pending": True, **({"options": []} if answers[w].get("skill")
                                                      else {"options": ["nearest", "up", "down"]} if w == "year-rounding" or answers[w].get("profileField") == "yearRounding" else {})}}
              for w in ids]
@@ -595,7 +609,7 @@ def drafts(d: dict) -> dict:
         hit = saved_answer(q, bank, include_pending=True)
         aid = str(x.get("id") or (hit[0]["id"] if hit else _slug(q)))
         cur = answers.get(aid) or {}
-        if cur.get("pending") is not True and str(cur.get("answer", "")).strip():
+        if cur.get("pending") is not True and cur.get("answer") is not None and str(cur["answer"]).strip():
             skipped.append({"question": q, "why": "already answered by the user"})
             continue
         if cur.get("draft") and not x.get("replace"):
