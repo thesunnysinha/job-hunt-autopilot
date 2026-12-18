@@ -104,7 +104,7 @@ def check_tool(name: str, tool_input: dict, mail_rules: bool = True, panel_rules
         if any(c in body for c in EM):
             return "email contains an em or en dash"
         if not ledger_consume(body, _attachments(tool_input)):
-            return "this exact text (and its attachment) has not passed the reply or referral_send gate in the last 15 minutes (jobhunt_gates.py reply|referral_send)"
+            return "this exact text (and its attachment) has not passed the reply, referral_send or outreach_send gate in the last 15 minutes (jobhunt_gates.py reply|referral_send|outreach_send)"
         return None
     if DB_WRITE_FILES.search(name):
         for f in tool_input.get("files") or []:
@@ -116,21 +116,23 @@ def check_tool(name: str, tool_input: dict, mail_rules: bool = True, panel_rules
             return "only the user approves a draft, in the panel"
         if re.search(r"referral(s|_asks)/", blob) and re.search(r"draftStatus\W+approved", blob):
             return "only the user approves a referral message, in the panel"
-        if re.search(r"(referrals|referral_asks|contacts)/", blob) and re.search(r"\"(userAction|userNote|userReplyAt)\"\s*:", blob):
+        if re.search(r"outreach/", blob) and re.search(r"draftStatus\W+approved", blob):
+            return "only the user approves an outreach message, in the panel"
+        if re.search(r"(referrals|referral_asks|contacts|outreach)/", blob) and re.search(r"\\*\"(userAction|userNote|userReplyAt)\\*\"\s*:", blob):
             return "only the user records what a contact said or did (userAction, userNote)"
-        if re.search(r"profile/", blob) and re.search(r"\"uploadApproval\"\s*:", blob):
+        if re.search(r"profile/", blob) and re.search(r"\\*\"uploadApproval\\*\"\s*:", blob):
             return "only the user approves resume uploads, in the panel (uploadApproval)"
-        if re.search(r"profile/", blob) and re.search(r"\\?\"alwaysAllow\\?\"\s*:", blob):
+        if re.search(r"profile/", blob) and re.search(r"\\*\"alwaysAllow\\*\"\s*:", blob):
             return "only the user turns Always allow on or off, in the panel (alwaysAllow)"
-        if re.search(r"recipes/", blob) and re.search(r"\\?\"(value|answer|password|passcode|otp|code|token)\\?\"\s*:", blob, re.I):
+        if re.search(r"recipes/", blob) and re.search(r"\\*\"(value|answer|password|passcode|otp|code|token)\\*\"\s*:", blob, re.I):
             return "a form recipe stores field labels and sources, never a value, answer, password or code"
-        if re.search(r"recipes/", blob) and re.search(r"\\?\"userDisabled\\?\"\s*:", blob):
+        if re.search(r"recipes/", blob) and re.search(r"\\*\"userDisabled\\*\"\s*:", blob):
             return "only the user turns a form recipe off or on, in the panel (userDisabled)"
         if re.search(r"queue/", blob) and re.search(r"status\W+pending", blob):
             return "only the user adds jobs to the queue"
-        if re.search(r"applications/", blob) and re.search(r"\"(userAction|userNote|userReplyAt)\"\s*:", blob):
+        if re.search(r"applications/", blob) and re.search(r"\\*\"(userAction|userNote|userReplyAt)\\*\"\s*:", blob):
             return "only the user writes replies in the panel (userAction, userNote)"
-        if re.search(r"accounts/", blob) and re.search(r"\"(password|passwd|passcode|secret|otp|token|cookie|session)\"\s*:", blob, re.I):
+        if re.search(r"accounts/", blob) and re.search(r"\\*\"(password|passwd|passcode|secret|otp|token|cookie|session)\\*\"\s*:", blob, re.I):
             return "never store a password, code, token or cookie in an account record"
         if re.search(r"memory/", blob):
             reason = memory_reason(" ".join(_texts(tool_input)))

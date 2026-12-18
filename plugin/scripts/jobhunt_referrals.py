@@ -25,7 +25,7 @@ Nobody is asked twice for the same job. Stdlib only; this script sends and write
 
 route  {now, settings, job: {id, company, role, url, listing_id, posted_at, origin}, contacts, referrals}
        -> {route: ask_referral|apply_now|already_waiting|already_done, reason, record?, asks?}
-plan   {now, settings, referrals, asks, contacts, inbox, live: {url: open|closed|unclear}}
+plan   {now, settings, referrals, asks, contacts, inbox, live: {url: open|closed|unclear}, outreach?}
        -> {actions: [...], counts, settings, linkedin: {connects_left, messages_left}}
 """
 from __future__ import annotations
@@ -34,6 +34,7 @@ import json
 import re
 import sys
 from datetime import datetime, timedelta, timezone
+from urllib.parse import unquote
 
 from jobhunt_followups import _address, _same_company, _when
 
@@ -145,7 +146,8 @@ def route(d: dict) -> dict:
 
 
 def _sent(a: dict) -> list[dict]:
-    return [e for e in a.get("sent") or [] if isinstance(e, dict) and e.get("kind")]
+    sent = a.get("sent")
+    return [e for e in sent if isinstance(e, dict) and e.get("kind")] if isinstance(sent, list) else []
 
 
 def _kinds(a: dict) -> list[str]:
@@ -172,8 +174,8 @@ def linkedin_left(asks: list[dict], s: dict, now: datetime) -> dict:
     for a in asks:
         for e in _sent(a):
             t = _when(e.get("at"))
-            if (e.get("channel") or a.get("channel")) != "linkedin" or not t or t < since:
-                continue
+            if (e.get("channel") or a.get("channel")) != "linkedin" or (t and t < since):
+                continue  # an undated send counts as today, so the caps fail closed
             if e["kind"] == "connect":
                 connects += 1
             else:
@@ -210,8 +212,10 @@ def _reply_from(a: dict, inbox: list[dict]) -> dict | None:
 
 
 class Planner:
-    def __init__(self, s: dict, left: dict):
+    def __init__(self, s: dict, left: dict, outreach_connects: set[str] | None = None, outreach_recent: set[str] | None = None):
         self.s, self.left = s, dict(left)
+        self.outreach_connects = outreach_connects or set()  # profiles recruiter outreach already sent a request to
+        self.outreach_recent = outreach_recent or set()  # profiles and addresses recruiter outreach wrote to in the last 3 days
         self.actions: list[dict] = []
         self.drafts = 0
 
@@ -289,15 +293,34 @@ def _after_apply(p: Planner, base: dict, asks: list[dict]) -> None:
         p.draft(base, a, "after_apply", "let them know you applied directly, and thank them")
 
 
+_PROFILE_IN = re.compile(r"linkedin\.com/in/([^/?#\s\"'<>()\[\]{},;]+)", re.I)
+_MAIL_IN = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def _person_keys(doc: dict) -> set[str]:
+    """li:<slug> and mail:<address> keys for a referral ask or an outreach record (same rule as jobhunt_outreach)."""
+    text = " ".join(str(doc.get(f) or "") for f in ("linkedinUrl", "address", "recruiterProfile"))
+    keys = {"li:" + unquote(m).rstrip(".:!?").lower() for m in _PROFILE_IN.findall(text)}
+    return keys | {"mail:" + m.lower() for m in _MAIL_IN.findall(text)}
+
+
 def _outreach(p: Planner, base: dict, a: dict, s: dict, now: datetime, hours_left: int) -> None:
     if a.get("state") in ("declined", "given", "closed", "thanked"):
         return
+    kinds = _kinds(a)
+    if not kinds and _person_keys(a) & p.outreach_recent:
+        p.add(base, "wait", "recruiter outreach wrote to this person in the last 3 days: the referral ask waits so they do not get two cold messages", a,
+              hours_left=hours_left)
+        return
     if a.get("draftKind") in OUTREACH and p.send(base, a):
         return
-    kinds = _kinds(a)
     if "ask" not in kinds:
         if a.get("channel") == "linkedin" and a.get("connection") != "connected":
-            if "connect" in kinds or a.get("connection") == "pending":
+            if _person_keys(a) & p.outreach_connects and "connect" not in kinds and a.get("connection") == "none":
+                p.add(base, "wait", "this person did not accept the connection request recruiter outreach sent: no second request", a,
+                      hours_left=hours_left)
+                return
+            if "connect" in kinds or a.get("connection") == "pending" or _person_keys(a) & p.outreach_connects:
                 p.add(base, "check_connection", "connection request sent: check on their profile whether they accepted", a,
                       to=a.get("linkedinUrl"))
             else:
@@ -320,7 +343,16 @@ def plan(d: dict) -> dict:
     inbox = [m for m in d.get("inbox") or [] if isinstance(m, dict)]
     all_asks = [a for a in d.get("asks") or [] if isinstance(a, dict)]
     contacts = d.get("contacts") or []
-    p = Planner(s, linkedin_left(all_asks, s, now))
+    # recruiter outreach (jobhunt_outreach.py) shares the same LinkedIn caps; an undated send counts as today
+    outreach_sent = [{"channel": "linkedin", "sent": [{**e, "at": e.get("at") if _when(e.get("at")) else _iso(now)}
+                                                      for e in _sent(o) if e["kind"] in ("connect", "message")]}
+                     for o in d.get("outreach") or [] if isinstance(o, dict)]
+    outreach_docs = [o for o in d.get("outreach") or [] if isinstance(o, dict)]
+    outreach_connects = {k for o in outreach_docs if "connect" in _kinds(o) for k in _person_keys(o) if k.startswith("li:")}
+    outreach_recent = {k for o in outreach_docs
+                       if any(not _when(e.get("at")) or now - _when(e.get("at")) <= timedelta(days=3) for e in _sent(o))
+                       for k in _person_keys(o)}
+    p = Planner(s, linkedin_left(all_asks + outreach_sent, s, now), outreach_connects, outreach_recent)
     for r in d.get("referrals") or []:
         if not isinstance(r, dict) or r.get("state") in ("closed", "skipped"):
             continue

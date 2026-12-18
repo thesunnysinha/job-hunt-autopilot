@@ -348,7 +348,7 @@ Everything below shows on the panel's **Your turn** list, with counts on the sid
 | `safety` | submit, accounts, messages, terms, uploads; always denies passwords, codes, CAPTCHA solving, bot-check bypass and payment |
 | `transition` | legal status changes and actionable blocker records |
 | `tailor`, `lint`, `drivepath` | tailored files add nothing new, read like a person and land in the right folder |
-| `reply`, `referral_send` | only the exact approved text goes to the saved address, once |
+| `reply`, `referral_send`, `outreach_send` | only the exact approved text goes to the saved address, once; an outreach email only to an address the post or the recruiter's profile shows |
 | `referral` | legal referral job moves |
 | `link` | a redirect is the company, a known ATS or a verified recruiter, not a scam |
 | `account` | which sign-up form may be opened and pre-filled, after your yes; never a password or code |
@@ -357,8 +357,9 @@ Everything below shows on the panel's **Your turn** list, with counts on the sid
 
 Gates fail closed: invalid input is a deny. They run when skills follow `job-gates`; they are not a sandbox. The
 guard hook is the backstop: before every MCP call it refuses typing into password or code fields, typing a CAPTCHA
-answer, mail that did not pass the `reply` or `referral_send` gate in the last 15 minutes, Claude writing fields
-only you write, and secrets in memory or account records.
+answer, mail that did not pass the `reply`, `referral_send` or `outreach_send` gate in the last 15 minutes, Claude writing fields
+only you write, and secrets in memory or account records. The send window is keyed by the message text, not the
+recipient: the gate checks the address, and the skill sends to the address the gate allowed.
 
 The typing rules apply in every session. The mail rules apply only in job hunt sessions, and the panel rules apply to
 writes on your panel and, in job hunt sessions, to every artifact write (`scripts/guardscope.py`). A session becomes a

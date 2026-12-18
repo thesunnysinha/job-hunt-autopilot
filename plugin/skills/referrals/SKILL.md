@@ -36,7 +36,7 @@ Jobs the user queued in the panel are applied at once.
 
 ## 2. Plan every run (run-pipeline)
 
-Run `jobhunt_referrals.py plan` with `{now, settings, referrals, asks, contacts, inbox, live}`, where `asks` is every `referral_asks` doc and `live` maps a record's `url` to the `jobhunt_live.py check` verdict for records about to be applied to directly (the plan asks for it with `check_first: true`). The output also has `linkedin.connects_left` and `linkedin.messages_left` for today. Act on each action in order:
+Run `jobhunt_referrals.py plan` with `{now, settings, referrals, asks, contacts, inbox, live, outreach}`, where `asks` is every `referral_asks` doc, `outreach` is every `outreach` doc (recruiter outreach uses the same LinkedIn caps, and a recruiter it already sent a request to gets no second one) and `live` maps a record's `url` to the `jobhunt_live.py check` verdict for records about to be applied to directly (the plan asks for it with `check_first: true`). The output also has `linkedin.connects_left` and `linkedin.messages_left` for today. Act on each action in order:
 
 - `close`: move the job to `closed` or `skipped` through the gate; set each open ask to `closed`.
 - `done` (`submitted_by_contact`): move the job to `done` with `referrerId`; write an `applications` doc with status `applied`, `source: "referral"` and the record id, so it is never applied to again.
@@ -77,7 +77,7 @@ Email (`gmail-handler` mode `referral`):
 LinkedIn (the LinkedIn lane, in its own tab, signed in as the user):
 
 1. Open the person's saved profile (`linkedinUrl`) and read the connection state: Message means `connected`, Pending means `pending`, Connect (also under More) means `none`.
-2. Run the `referral_send` gate with `channel: "linkedin"`, the fields above, `saved_address` and `to` (the profile link the browser is on), `connection`, `sent_today` (connection requests, or messages, sent in the last 24 hours across all jobs) and `daily_cap` (`linkedinConnectsPerDay` or `linkedinMessagesPerDay`). A connection request needs no existing connection or pending request and a note of at most 200 characters; any other message needs the person to be a connection.
+2. Run the `referral_send` gate with `channel: "linkedin"`, the fields above, `saved_address` and `to` (the profile link the browser is on), `connection`, `sent_today` (connection requests, or messages, sent in the last 24 hours across all jobs and recruiter outreach; count a send with no time as today) and `daily_cap` (`linkedinConnectsPerDay` or `linkedinMessagesPerDay`). A connection request needs no existing connection or pending request and a note of at most 200 characters; any other message needs the person to be a connection.
 3. For a connection request: Connect, Add a note, paste the note exactly, Send. For a message: Message, paste the text exactly, Send. Never send a request without its note, and stop at a CAPTCHA, a weekly-limit warning or any security check: write a hand-off and send no more LinkedIn messages this run.
 
 After any send, append `{kind, at: now, channel}` to `sent`, set `draftStatus: "sent"`, increase `followUps` for a follow-up, set the ask's `state` (`asked` after an ask, `thanked` after a thank-you, `closed` after a sorted note) and `connection: "pending"` after a connection request. Move the job from `wanted` to `asking` through the gate after its first ask. On a gate deny set `draftStatus: "proposed"` with a `draftNote` saying why.
