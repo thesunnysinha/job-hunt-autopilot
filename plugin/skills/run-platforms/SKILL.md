@@ -11,11 +11,12 @@ Platforms are not hardcoded. The user adds, edits and disables them in the contr
 
 > Every run starts with the `platform-syncer` agent (or the `sync-platforms` skill without subagents), before applying.
 > For several platforms, prefer `run-pipeline`: it runs one lane per platform in parallel. This skill is the one-at-a-time fallback.
-> Before the first step, run `upgrade-plugin` if the panel version is older than the plugin. Never re-ask setup questions the panel already answers.
+> Right after taking the run lock (step 1b), run `upgrade-plugin` if the panel version is older than the plugin. Never re-ask setup questions the panel already answers.
 
 ## Before starting
 
 1. Read the dashboard slug from `job-hunt-config.md` in the connected folder. If missing, run `setup-dashboard`.
+1b. Take the run lock exactly as `run-pipeline` step 1 says (as far as the lock, including the redeploy-needed stop), before the upgrade and before touching any browser, and keep it alive while you work. A pass that runs beside another run would apply twice. When the pass ends, early or not, release it as `run-pipeline`'s last step says; a pass the lock stopped leaves it alone.
 2. With `db_query`, read `platforms` where `enabled` is true (sort by `order`), `profile/main`, `answers` and existing `applications`. Those are the only sources of facts and the only record of what was already applied to.
 3. If `profile/main` lacks a field a form needs, treat it as unknown: phrase around it honestly, skip the job, or add it to the report as a question for the user. Never invent.
 

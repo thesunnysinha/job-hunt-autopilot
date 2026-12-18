@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stable entry point for the workflow: python3 jobhunt_workflow.py <advance|plan|catchup|budget|recover|handover|expire|confirm|pace|routes|invites> < input.json"""
+"""Stable entry point for the workflow: python3 jobhunt_workflow.py <advance|plan|catchup|budget|recover|handover|expire|confirm|pace|routes|invites|lock> < input.json"""
 import sys
 from pathlib import Path
 
