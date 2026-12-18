@@ -20,6 +20,9 @@ TYPING_TOOL = re.compile(r"(form_input|type_text|browser_type|fill_form|__fill$|
 MAIL_SEND = re.compile(r"Gmail__(send_message|reply)$", re.I)
 MAIL_FORWARD = re.compile(r"Gmail__forward$", re.I)
 DB_WRITE = re.compile(r"db_write$|db_str_replace$", re.I)
+DB_WRITE_FILES = re.compile(r"db_write_files$", re.I)
+# Collections with fields only the user may write; a write from a local file hides its fields from the guard.
+USER_GUARDED = re.compile(r"^(profile|inbox|referrals|referral_asks|contacts|recipes|queue|applications|accounts|memory)/")
 
 
 def ledger_dir() -> Path:
@@ -98,6 +101,11 @@ def check_tool(name: str, tool_input: dict) -> str | None:
         if not ledger_consume(body, _attachments(tool_input)):
             return "this exact text (and its attachment) has not passed the reply or referral_send gate in the last 15 minutes (jobhunt_gates.py reply|referral_send)"
         return None
+    if DB_WRITE_FILES.search(name):
+        for f in tool_input.get("files") or []:
+            if isinstance(f, dict) and USER_GUARDED.search(str(f.get("path", ""))):
+                return f"write {f.get('path')} with db_write, not from a local file, so its fields can be checked"
+        return None
     if DB_WRITE.search(name):
         if re.search(r"inbox/", blob) and re.search(r"draftStatus\W+approved", blob):
             return "only the user approves a draft, in the panel"
@@ -107,6 +115,8 @@ def check_tool(name: str, tool_input: dict) -> str | None:
             return "only the user records what a contact said or did (userAction, userNote)"
         if re.search(r"profile/", blob) and re.search(r"\"uploadApproval\"\s*:", blob):
             return "only the user approves resume uploads, in the panel (uploadApproval)"
+        if re.search(r"profile/", blob) and re.search(r"\\?\"alwaysAllow\\?\"\s*:", blob):
+            return "only the user turns Always allow on or off, in the panel (alwaysAllow)"
         if re.search(r"recipes/", blob) and re.search(r"\\?\"(value|answer|password|passcode|otp|code|token)\\?\"\s*:", blob, re.I):
             return "a form recipe stores field labels and sources, never a value, answer, password or code"
         if re.search(r"recipes/", blob) and re.search(r"\\?\"userDisabled\\?\"\s*:", blob):
