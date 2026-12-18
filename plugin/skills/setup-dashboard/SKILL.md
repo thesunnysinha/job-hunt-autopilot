@@ -1,6 +1,6 @@
 ---
 name: setup-dashboard
-description: Creates the user's Job Hunt Control Panel artifact, the single place for platforms, logins, applications, answers and profile. Use when the user says "set up my job hunt", "set up my job dashboard", "create the control panel", "start job hunt" with no dashboard yet, or when other job-hunt skills find no dashboard id.
+description: Creates the user's Job Hunt Control Panel artifact, the single place for platforms, logins, applications, answers and profile. Use when the user says "set up my job hunt", "set up my job dashboard", "create the control panel", "start job hunt" (a returning user gets an upgrade and a run instead of a new panel), or when other job-hunt skills find no dashboard id.
 ---
 
 # Set up the Job Hunt Control Panel
@@ -35,7 +35,7 @@ The panel is a private artifact backed by its own database. It is the source of 
 
 ## Steps
 
-1. Check whether a dashboard already exists: look in the user's connected folder for `job-hunt-config.md` holding an artifact slug. If it exists and the artifact opens, the user is returning (after a plugin update this is the normal case), so do not publish or seed anything; a second panel would split their data. Run `upgrade-plugin`. Then, if `profile/main` is empty, run `setup-job-profile`; otherwise, if the user asked to start the hunt, offer one pass with `run-pipeline`, since a returning user saying "start job hunt" wants a run, not a new panel. Stop here; steps 2 to 7 are for a first setup only.
+1. Load the artifact tools first (step 2), then check whether a dashboard already exists: look in the user's connected folder for `job-hunt-config.md` holding an artifact slug. If it holds a slug but the artifact does not open, stop and tell the user, because publishing a new panel would leave their data behind in the old one. If it exists and the artifact opens, the user is returning (after a plugin update this is the normal case), so do not publish or seed anything; a second panel would split their data. Run `upgrade-plugin`. Then, if `profile/main` has no `roles` (other panel buttons can write that document before the interview), run `setup-job-profile`, which also sets up the schedule; otherwise, if `schedule/main` is missing, run `setup-schedule`; then, if the user asked to start the hunt, offer one pass with `run-pipeline`, since a returning user saying "start job hunt" wants a run, not a new panel. Stop here; steps 2 to 7 are for a first setup only.
 2. Load the artifact tools (publish from files, declare capabilities, db read and write) with ToolSearch if they are deferred.
 3. Copy `references/dashboard.html` from this skill into the working folder and publish it as a new artifact titled "Job Hunt Control Panel" from the file. Do not rewrite the page.
 4. Declare capabilities `{"db": {}, "user": {}, "mcp": {"servers": [{"server": "Claude Code Remote", "tools": ["list_triggers", "update_trigger", "fire_trigger"]}]}}` using the version returned by the publish.

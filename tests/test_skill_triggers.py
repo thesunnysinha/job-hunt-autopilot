@@ -8,7 +8,11 @@ SKILLS = Path(__file__).resolve().parents[1] / "plugin" / "skills"
 def frontmatter(skill):
     text = (SKILLS / skill / "SKILL.md").read_text()
     head = text.split("---\n")[1]
-    fields = dict(line.split(": ", 1) for line in head.strip().splitlines())
+    fields = {}
+    for line in head.strip().splitlines():
+        if ": " in line and not line.startswith(" "):
+            key, value = line.split(": ", 1)
+            fields[key] = value.strip().strip("'\"") if key != "description" else value.strip()
     return fields
 
 
@@ -42,12 +46,14 @@ def test_no_phrase_is_claimed_by_two_skills():
 def test_no_phrase_sits_inside_another_skills_phrase():
     # "apply on all platforms" next to "apply on all platforms now" would send one ask to two skills.
     claims = [(p, n) for n, said in model_skills().items() for p in said]
-    clashes = [(a, b) for a, na in claims for b, nb in claims if na != nb and a != b and a in b]
+    clashes = [(a, b) for a, na in claims for b, nb in claims
+               if na != nb and a != b and re.search(rf"\b{re.escape(a)}\b", b)]
     assert not clashes, clashes
 
 
 def test_a_whole_run_goes_to_the_pipeline_not_the_fallback():
-    for phrase in ("run the hunt", "do a pass", "apply on my platforms", "apply on all platforms", "continue the hunt"):
+    for phrase in ("run the hunt", "do a pass", "apply on my platforms", "apply on all platforms", "continue the hunt",
+                   "apply to jobs for me"):
         assert owner(phrase) == ["run-pipeline"], phrase
 
 
@@ -55,6 +61,8 @@ def test_the_quick_start_phrase_has_an_owner():
     # README Quick start step 3 tells a new user to say this.
     assert owner("set up my job hunt") == ["setup-dashboard"]
     assert owner("start job hunt") == ["setup-dashboard"]
+    # A returning user says it too, so the description must not limit it to a first setup.
+    assert "no dashboard yet" not in frontmatter("setup-dashboard")["description"]
 
 
 def test_only_the_pipeline_claims_the_scheduled_start():
@@ -70,4 +78,4 @@ def test_readme_phrases_have_owners():
     said = re.findall(r'[Ss]ay "([^"]+)"', readme)
     assert "set up my job hunt" in said
     for phrase in said:
-        assert len(owner(phrase.lower())) == 1, phrase
+        assert len(owner(phrase.lower().strip(" .,"))) == 1, phrase

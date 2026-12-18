@@ -1,6 +1,6 @@
 ---
 name: apply-linkedin
-description: Applies to LinkedIn Easy Apply jobs using the saved job profile. Use when the user says "apply on LinkedIn", "run Easy Apply", "apply to jobs for me", or "continue the LinkedIn hunt".
+description: Applies to LinkedIn Easy Apply jobs using the saved job profile. Use when the user says "apply on LinkedIn", "run Easy Apply", or "continue the LinkedIn hunt"; a run over every platform is run-pipeline.
 ---
 
 # LinkedIn Easy Apply loop
