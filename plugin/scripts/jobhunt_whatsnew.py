@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MAX_CHARS = 160
 LIMIT = 12
-SECTION = re.compile(r"^## \[([^\]]+)\](?:\s*-\s*(\S+))?", re.M)
+SECTION = re.compile(r"^## \[([^\]]+)\](?:[ \t]*-[ \t]*(\S+))?", re.M)
 
 
 def vt(v: str) -> tuple[int, ...]:
@@ -30,13 +30,20 @@ def vt(v: str) -> tuple[int, ...]:
     return tuple(parts + [0] * (3 - len(parts)))
 
 
+ABBREV = re.compile(r"\b(?:e\.g|i\.e|vs|etc|incl|approx|Mr|Ms|Dr)\.$", re.I)
+
+
 def first_sentence(text: str) -> str:
     text = " ".join(text.split())
-    m = re.search(r"[.!?](?=\s+[A-Z(`\"]|$)", text)
-    if m:
-        text = text[: m.end()]
+    for m in re.finditer(r"[.!?](?=\s+[A-Z(`\"]|$)", text):
+        if not ABBREV.search(text[: m.end()]) and text[: m.end()].count("`") % 2 == 0:
+            text = text[: m.end()]
+            break
     if len(text) > MAX_CHARS:
-        text = text[: MAX_CHARS - 3].rsplit(" ", 1)[0].rstrip(",;:") + "..."
+        text = text[: MAX_CHARS - 3].rsplit(" ", 1)[0].rstrip(",;:")
+        if text.count("`") % 2:
+            text = text[: text.rindex("`")].rstrip()
+        text += "..."
     return text
 
 

@@ -148,9 +148,32 @@ def test_unreadable_from_is_flagged():
     assert "fromUnreadable" not in wn.whatsnew(LOG, "none", "0.3.0")
 
 
-def test_upgrade_keeps_saved_whats_new_when_nothing_new_and_on_a_new_panel():
+def test_upgrade_keeps_saved_whats_new_when_nothing_new_and_never_rolls_back():
     shared = (PLUGIN / "skills" / "upgrade-plugin" / "SKILL.md").read_text()
-    assert "leave the saved `whatsNew` as it is" in shared and "had no `pluginVersion`" in shared
+    assert "leave the saved `whatsNew` as it is" in shared and "write nothing to `meta/main`" in shared and "plain text" in shared
     assert "A step is done when" in shared and "fromUnreadable" in shared
     codex = (PLUGIN / "codex-skills" / "upgrade-plugin" / "SKILL.md").read_text()
-    assert "older than the installed plugin" in codex
+    assert "missing or older than the installed plugin" in codex and "Never save a version older" in codex
+
+
+def test_heading_without_a_date_keeps_its_first_bullet():
+    log = "## [1.0.0]\n- Run lock: one at a time. More.\n"
+    r = wn.whatsnew(log, "0.9.0", "1.0.0")["releases"][0]
+    assert r["date"] == "" and r["items"] == [{"kind": "", "text": "Run lock: one at a time."}]
+
+
+def test_abbreviations_and_code_spans_do_not_end_a_sentence():
+    assert wn.first_sentence("Sites are paced, e.g. LinkedIn waits longer. Next.") == "Sites are paced, e.g. LinkedIn waits longer."
+    assert wn.first_sentence("Runs `a. B` first. Then more.") == "Runs `a. B` first."
+    cut = wn.first_sentence("word " * 25 + "`jobhunt_answers.py ready --with many options` end.")
+    assert cut.endswith("...") and cut.count("`") % 2 == 0
+
+
+def test_setup_saves_the_version_so_the_first_update_has_a_base():
+    assert "`meta/main` `{pluginVersion, upgradedAt}`" in (PLUGIN / "skills" / "setup-dashboard" / "SKILL.md").read_text()
+    assert "pluginVersion" in (PLUGIN / "codex-skills" / "job-hunt-setup" / "SKILL.md").read_text()
+
+
+def test_panel_card_reads_text_items_and_one_v():
+    html = (PLUGIN / "skills" / "setup-dashboard" / "references" / "dashboard.html").read_text()
+    assert 'typeof x.text==="string"?x.text' in html and 'replace(/^v/,"")' in html
