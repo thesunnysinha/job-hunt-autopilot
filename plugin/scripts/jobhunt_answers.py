@@ -150,13 +150,16 @@ def skill_years_known(profile: dict, answers: list[dict]) -> dict:
     dropped = set()
     # Entries saved from the resume or LinkedIn come first and the user's own answers after, so an answer the user
     # gave always wins over a found one, whatever order the bank lists them in.
-    found = [a for a in answers if a.get("foundIn") in SOURCES]
-    for a in found + [a for a in answers if a.get("foundIn") not in SOURCES]:
+    # An entry the user edited on the panel (userEdited) counts as their own.
+    def is_found(a):
+        return a.get("foundIn") in SOURCES and a.get("userEdited") is not True
+
+    for a in [a for a in answers if is_found(a)] + [a for a in answers if not is_found(a)]:
         sk = canon_skill(a.get("skill", ""))
         if not a.get("skill") or a.get("pending") is True:
             continue
         n = years_value(a.get("answer"))
-        if a.get("foundIn") in SOURCES and sk in page:
+        if is_found(a) and sk in page:
             # A years answer saved from the resume or LinkedIn gives way to the page while the page still states the
             # skill, so an updated resume takes effect, unless the user changed it (it no longer equals the figure
             # saved with it). A change the hunt cannot read ("3+") is not replaced by the page: the skill is asked again.
@@ -167,25 +170,26 @@ def skill_years_known(profile: dict, answers: list[dict]) -> dict:
                 if n is None:
                     dropped.add(sk)
                     continue
-            else:
-                # Older versions saved the form option picked for the figure and no figure. Such an entry never
-                # claims more than was saved: within a year of the page it takes the smaller of the two, and one
-                # further away is the user's edit.
-                if n is None:
-                    continue
-                if abs(n - page[sk][0]) < 1:
-                    n = min(n, page[sk][0])
-                    if n == page[sk][0]:
-                        continue
+            elif n is None or abs(n - page[sk][0]) < 1:
+                # Older versions saved the form option picked for the figure ("3" or "4" for 3.6) and no figure, so
+                # such an entry gives way to the page and the next save adds the figure; one further away is the
+                # user's edit.
+                continue
         if n is not None:
             out[sk] = (n, "answer:" + str(a.get("id", "")))
             dropped.discard(sk)
+        elif not is_found(a):
+            # The user's own years answer that the hunt cannot read ("4+"): the page figure is not answered in its
+            # place, so the skill is asked again.
+            dropped.add(sk)
     for sk in dropped:
         if out.get(sk, (None, ""))[1] in SOURCES:
             out.pop(sk)
     for k, v in (profile.get("skill_years") or {}).items():
         if (n := years_value(v)) is not None:
             out[canon_skill(k)] = (n, "profile")
+        elif out.get(canon_skill(k), (None, ""))[1] in SOURCES:
+            out.pop(canon_skill(k))
     return out
 
 
@@ -565,7 +569,8 @@ def ready(d: dict) -> dict:
     answers = {a["id"]: a for a in d.get("answers", []) if isinstance(a, dict) and a.get("id")}
     done = {k for k, a in answers.items() if answered(a)}
     blocked = [a for a in d.get("applications", []) if isinstance(a, dict) and a.get("status") == "blocked" and a.get("waitingOn")]
-    retry = [a.get("id") for a in blocked if all(w in done for w in a["waitingOn"])]
+    # An answer the user removed from the bank no longer holds the job: it is retried and asked again if still needed.
+    retry = [a.get("id") for a in blocked if all(w in done or w not in answers for w in a["waitingOn"])]
     # A waited-on answer that is empty, or was given but cannot be used (a years answer like "4+"), is asked again: merge each
     # item's `merge` into its answers doc so it shows as waiting on the user (options: [] for a skill's years, so it
     # gets a number box rather than form options that cannot be read as one number, and the rounding question's

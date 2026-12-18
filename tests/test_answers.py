@@ -357,13 +357,35 @@ def test_unreadable_found_edit_never_drops_the_users_own_answer_for_the_skill():
     assert A.skill_years_known(profile, [edited, mine])["python"] == (5.0, "answer:years-python")
 
 
-def test_old_found_entry_is_never_raised_above_what_was_saved():
-    profile = {**PROFILE, "skill_years": {}, "source_facts": {"resume": {"skill_years": {"python": 3.9}}}}
+def test_old_found_entry_within_a_year_gives_way_to_the_page_and_is_saved_again():
+    profile = {**PROFILE, "skill_years": {}, "source_facts": {"resume": {"skill_years": {"python": 3.6}}}}
+    # Older versions saved the whole-year option for the figure ("3" for 3.6) and no figure.
     old = {"id": "src-skill-years-python", "skill": "python", "answer": "3", "foundIn": "resume"}
-    assert A.skill_years_known(profile, [old])["python"][0] == 3.0
-    # An old entry above the page figure (the option label picked for it) gives way to the page.
-    above = {**old, "answer": "4"}
-    assert A.skill_years_known(profile, [above])["python"] == (3.9, "resume")
+    assert A.skill_years_known(profile, [old])["python"] == (3.6, "resume")
+    out = A.match({"questions": [{"label": "Years of experience in Python?"}], "answers": [old], "profile": profile})
+    # Saved again with the figure, so a later resume update still takes effect.
+    assert out["found"][0]["factValue"] == "3.6"
+
+
+def test_user_edit_on_the_panel_is_kept_even_when_it_equals_the_saved_figure():
+    profile = {**PROFILE, "skill_years": {}, "source_facts": {"resume": {"skill_years": {"python": 4.5}}}}
+    edited = {"id": "src-skill-years-python", "skill": "python", "answer": "3.2", "factValue": "3.2", "foundIn": "resume", "userEdited": True}
+    assert A.skill_years_known(profile, [edited])["python"] == (3.2, "answer:src-skill-years-python")
+
+
+def test_unreadable_own_years_answer_is_asked_not_answered_from_the_page():
+    profile = {**PROFILE, "skill_years": {}, "source_facts": {"resume": {"skill_years": {"python": 3}}}}
+    mine = {"id": "years-python", "skill": "python", "answer": "4+"}
+    assert "python" not in A.skill_years_known(profile, [mine])
+    out = A.match({"questions": [{"label": "Years of experience in Python?"}], "answers": [mine], "profile": profile})
+    assert out["results"][0]["needs"] == "answer"
+    # An unreadable profile value does the same.
+    assert "python" not in A.skill_years_known({**profile, "skill_years": {"python": "4+"}}, [])
+
+
+def test_job_waiting_on_a_removed_answer_is_retried():
+    r = A.ready({"answers": [], "applications": [{"id": "a", "status": "blocked", "waitingOn": ["notice-period"]}]})
+    assert r["retry"] == ["a"] and r["reask"] == []
 
 
 def test_found_entries_never_override_the_users_own_answer_in_any_order():

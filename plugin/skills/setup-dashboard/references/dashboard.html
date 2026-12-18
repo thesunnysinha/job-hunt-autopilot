@@ -561,7 +561,7 @@ return h("div",{class:"card"},h("h2",{},"Saved form recipes"),h("p",{class:"help
 h("div",{class:"tbl"},h("table",{},h("thead",{},h("tr",{},["Form","Steps","Used","Worked","Status",""].map(x=>h("th",{},x)))),h("tbody",{},rs.map(r=>h("tr",{},h("td",{},r.key||r.id),h("td",{},String((r.steps||[]).length)+(r.pages>1?" on "+r.pages+" pages":"")),h("td",{},String(r.uses||0)),h("td",{},String(r.successes||0)),h("td",{},st(r)),
 h("td",{},h("button",{class:"btn ghost sm",onclick:()=>save("recipes",r.id,{userDisabled:!r.userDisabled},true).then(ok=>ok&&toast(r.userDisabled?"Recipe on":"Recipe off"))},r.userDisabled?"Turn on":"Turn off"))))))))}
 const FOUND_IN={resume:"from your resume",linkedin:"from your LinkedIn"};
-function ansInput(r){const put=v=>save("answers",r.id,{answer:v,pending:false,updated:new Date().toISOString()},true);
+function ansInput(r){const put=v=>save("answers",r.id,{answer:v,pending:false,updated:new Date().toISOString(),...(r.foundIn?{userEdited:true}:{})},true);
 if(r.kind==="essay"||r.draft){const t=h("textarea",{rows:"5","aria-label":"Written answer for "+r.question,placeholder:"Write your answer"},r.pending?(r.draft||""):(r.answer||""));
 return h("div",{class:"stack"},t,r.pending&&r.draft?h("div",{class:"help"},"Drafted from your "+(r.draftFrom||[]).join(" and ")+". Edit it if you like. It is used only after you approve it."):null,
 h("div",{},h("button",{class:"btn sm",onclick:()=>{const v=t.value.trim();if(v)put(v)}},r.pending?"Approve this answer":"Save changes")))}
