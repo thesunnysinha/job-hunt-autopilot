@@ -10,6 +10,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, ConfigDict, Field, field_validator, model_validator
 
@@ -136,6 +137,53 @@ class Platform(Strict):
     logged_in: bool = True
 
 
+# Job platforms a queued link may point to, by host. A link to one that is not saved is proposed as a new platform.
+JOB_BOARDS = {
+    "linkedin.com": "LinkedIn", "naukri.com": "Naukri", "foundit.in": "Foundit", "hirist.tech": "Hirist", "hirist.com": "Hirist",
+    "instahyre.com": "Instahyre", "cutshort.io": "Cutshort", "wellfound.com": "Wellfound", "indeed.com": "Indeed",
+    "glassdoor.com": "Glassdoor", "glassdoor.co.in": "Glassdoor", "iimjobs.com": "iimjobs", "shine.com": "Shine",
+    "monster.com": "Monster", "foundit.com": "Foundit", "apna.co": "apna", "internshala.com": "Internshala",
+    "timesjobs.com": "TimesJobs", "dice.com": "Dice", "ziprecruiter.com": "ZipRecruiter", "updazz.com": "Updazz",
+}
+
+
+class QueueLink(Strict):
+    """One pending panel queue doc; other fields of the doc are ignored."""
+    model_config = ConfigDict(extra="ignore")
+    id: str
+    url: str = ""
+    addedAt: Any = None
+    routeTo: str = Field("", description="set by the Company site lane (with status blocked) when the company's own site has no posting, so the link's job platform lane takes it")
+
+
+def _link_host(url: str) -> str | None:
+    """The host of an http(s) link, lower case and without www., or None when it is not a web link."""
+    try:
+        parts = urlsplit(str(url or "").strip())
+        host = parts.hostname or ""
+    except ValueError:
+        return None
+    if parts.scheme.lower() not in ("http", "https") or not host:
+        return None
+    return host[4:] if host.startswith("www.") else host
+
+
+def _board(host: str | None) -> tuple[str, str] | None:
+    """(name, board host) when the host is a known job platform or one of its subdomains; never a look-alike."""
+    for b, name in JOB_BOARDS.items():
+        if host and (host == b or host.endswith("." + b)):
+            return name, b
+    return None
+
+
+def _added(v) -> datetime | None:
+    try:
+        d = datetime.fromisoformat(str(v).replace("Z", "+00:00")) if isinstance(v, str) else None
+    except ValueError:
+        return None
+    return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)) if d else None
+
+
 class PlanInput(Strict):
     platforms: list[Platform]
     shared_browser: bool = Field(True, description="one logged-in browser window for all platforms (each lane still gets its own tab)")
@@ -146,6 +194,7 @@ class PlanInput(Strict):
     company_site_hunt: bool = Field(True, description="profile companySiteHunt (unset means on): every run searches the web, Google Jobs and company career pages and applies in a Company site lane, whether or not keep_exploring is on")
     budget_minutes: int = Field(0, ge=0, le=720, description="total minutes for one run; 0 means no limit")
     explore_percent: int = Field(30, ge=0, le=100, description="share of the budget spent exploring when exploring is on")
+    queue: list[QueueLink] = Field(default_factory=list, description="the panel queue docs with status pending, and blocked ones with routeTo set")
 
 
 class Plan(Strict):
@@ -160,6 +209,9 @@ class Plan(Strict):
     apply_minutes: int = Field(0, description="minutes for the platform lanes; 0 means no limit")
     explore_minutes: int = Field(0, description="minutes for exploration; 0 means no limit")
     company_site_lane: bool = Field(False, description="a Company site lane applies on company career sites and ATS forms this run")
+    queue_lanes: dict[str, list[str]] = Field(default_factory=dict, description="queue ids per lane, oldest first; each lane takes them before anything else")
+    queue_unrouted: list[dict] = Field(default_factory=list, description="queue links no lane takes this run: write the reason as their result with this run's lastRunId")
+    new_platforms: list[dict] = Field(default_factory=list, description="job platforms queued links point to that are not saved: add each to the panel's platforms")
 
 
 def plan(i: PlanInput) -> Plan:
@@ -189,6 +241,15 @@ def plan(i: PlanInput) -> Plan:
     if i.quick_apply_only and "company_sites" in explore:
         explore = [x for x in explore if x != "company_sites"]
         notes.append("quick apply only: company career pages are not explored")
+    q_lanes, unrouted, new_platforms = _route_queue(i, active)
+    if COMPANY_SITE_LANE in q_lanes and not company_lane:
+        if not any(n.lower() == COMPANY_SITE_LANE.lower() for n in lanes):
+            lanes.append(COMPANY_SITE_LANE)
+        company_lane = True
+        notes.append("queued links: the Company site lane takes them this run, whatever the company-site hunt and quick apply only settings say")
+    # Lanes holding the user's links start first, in the order of their oldest link, so a short run still takes them.
+    first = list(q_lanes)
+    lanes = [n for n in first if n in lanes] + [n for n in lanes if n not in first]
     waves = [lanes[k:k + i.max_parallel] for k in range(0, len(lanes), i.max_parallel)]
     if explore:
         notes.append("exploring is on: sources are read-only until the user approves a new platform or account")
@@ -198,7 +259,41 @@ def plan(i: PlanInput) -> Plan:
         apply_m = i.budget_minutes - explore_m
         notes.append(f"time budget {i.budget_minutes} min: {apply_m} applying, {explore_m} exploring; stop starting new jobs when a share is used")
     return Plan(serial_browser_lane=browser, explore=explore, apply_minutes=apply_m, explore_minutes=explore_m, parallel_lane=other, skipped=skipped, notes=notes, lanes=lanes,
-                max_parallel=i.max_parallel, waves=waves, company_site_lane=company_lane)
+                max_parallel=i.max_parallel, waves=waves, company_site_lane=company_lane,
+                queue_lanes=q_lanes, queue_unrouted=unrouted, new_platforms=new_platforms)
+
+
+def _route_queue(i: PlanInput, active: list[Platform]) -> tuple[dict[str, list[str]], list[dict], list[dict]]:
+    """Every queued link goes to the Company site lane, which checks it with link-validator and applies on the
+    company's own careers site. A link the lane sent back (no posting on the company's site) goes to its job
+    platform's lane. Links to job platforms that are not saved are proposed as new platforms."""
+    saved = {p.name.lower(): p for p in i.platforms}
+    live = {p.name.lower(): p for p in active}
+    dated = sorted((x for x in i.queue if _added(x.addedAt)), key=lambda x: _added(x.addedAt))
+    order = dated + [x for x in i.queue if not _added(x.addedAt)]
+    lanes: dict[str, list[str]] = {}
+    unrouted: list[dict] = []
+    new: dict[str, dict] = {}
+    for q in order:
+        host = _link_host(q.url)
+        board = _board(host)
+        if board and board[0].lower() not in saved and board[0] not in new:
+            new[board[0]] = {"name": board[0], "host": board[1], "queueId": q.id}
+        if host is None:
+            unrouted.append({"id": q.id, "reason": "not a web link: edit it on the panel"})
+        elif q.routeTo.strip():
+            name = q.routeTo.strip()
+            if name.lower() in live:
+                lanes.setdefault(live[name.lower()].name, []).append(q.id)
+            elif name.lower() in saved:
+                unrouted.append({"id": q.id, "reason": f"{saved[name.lower()].name} is signed out: sign in on the panel and the next run takes it"})
+            elif board and board[0].lower() == name.lower():
+                unrouted.append({"id": q.id, "reason": f"{name} is not a saved platform yet: it was added to your platforms; sign in there and the next run takes it"})
+            else:
+                unrouted.append({"id": q.id, "reason": f"{name} is not a saved platform: add it on the panel and sign in, and the next run takes it"})
+        else:
+            lanes.setdefault(COMPANY_SITE_LANE, []).append(q.id)
+    return lanes, unrouted, list(new.values())
 
 
 class RunRecord(Strict):

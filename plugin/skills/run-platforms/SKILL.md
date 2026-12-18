@@ -22,14 +22,7 @@ Platforms are not hardcoded. The user adds, edits and disables them in the contr
 
 ## Queue first (user-added links)
 
-Before any search, read the panel `queue` collection and take every document with `status: "pending"`, oldest `addedAt` first. These are jobs the user chose, so they come before discovery on every run, including scheduled ones.
-
-1. Set the queue doc to `in_progress` (merge update, include `startedAt`).
-2. Open the link. The platform is the site it points to (LinkedIn, Naukri, a company careers page and so on). If the platform is not logged in or the page is gone, set `blocked` or `failed` with a short `result` and move on.
-3. Read the job detail and run the `fit` gate with `user_queued: true`. Location, experience and salary mismatches come back as `flags` and are reported, not denied. A deny still stands for already applied, an avoided ATS, a deal-breaker or a safety rule: set the queue doc to `skipped` with the reason in `result`.
-4. Run the normal stages from `prepare` onward (answers, tailor, apply, verify, record). Safety gates, CAPTCHA and password rules are unchanged.
-5. When the ticket ends, write the queue doc: `status` one of `applied`, `blocked`, `failed`, `skipped`; `result` the one-line reason or the confirmation seen; `finishedAt`; `applicationId` pointing at the `applications` doc. Never leave a doc `in_progress` after a run: resume it first on the next run.
-6. Only after the queue is empty, continue with normal discovery.
+Before any search, take every `queue` doc with `status: "pending"`, oldest `addedAt` first, and handle each as `run-pipeline` "Queue first" says: `link-validator` first, the `fit` gate with `user_queued: true` (mismatches are reported, not denied), then the company's own careers site, and the link's job platform only when the company's site has no posting (`routeTo`). Take a `blocked` doc with `routeTo` naming the platform you are on as a pending link for that platform, and clear `routeTo` when you write its final status. Only after the queue is empty, continue with discovery.
 
 Never invent queue items, and never write `pending` yourself. Only the user adds links.
 

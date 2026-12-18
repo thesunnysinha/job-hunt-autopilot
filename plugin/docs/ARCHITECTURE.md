@@ -143,7 +143,7 @@ at once. A lane never touches Gmail, memory or the run log; the orchestrator doe
 
 ```mermaid
 flowchart TD
-    START([Lane starts]) --> QF[Your queued links for this site first]
+    START([Lane starts]) --> QF[Your queued links first<br/>Company site lane: link check, then the company's own site]
     QF --> RQ[Recruiter questionnaires on existing applications]
     RQ --> INV[Jobs companies invited you to<br/>Cutshort invites and the like]
     INV --> TRI

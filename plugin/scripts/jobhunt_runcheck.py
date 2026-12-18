@@ -5,7 +5,7 @@ Pure standard library, no network. The run-checker agent reads the panel, the sc
 Drive link sharing, builds one snapshot, and this script decides pass, warn or fail per check. Exit 0 for
 pass or warn, 3 for fail, 2 for invalid input.
 
-Snapshot: {now, run, platforms[], inbox[], applications[], profile, schedule, crawl, min_seconds, final, unfinished, stopped}
+Snapshot: {now, run, platforms[], inbox[], applications[], queue[], profile, schedule, crawl, min_seconds, final, unfinished, stopped}
 final: true only when the check is the run's own last step (a run still marked running then fails).
 unfinished: a reason the runner knows the run did not finish (for example no report), which fails run_complete.
 close: in the result when a run still marked running is checked with final or unfinished: set the run's status,
@@ -209,6 +209,26 @@ def check(s: dict) -> dict:
     if dropped:
         out.append(_f("handover_used", "warn", f"{len(dropped)} board job(s) stopped at an employer site or an upload instead of going to the Company site lane, for example {dropped[0]}.", "claude",
                       "Return them in the lane's handover list (platform-runner) so the Company site lane applies in the same run."))
+    # Queue first: a link the user added before this run is taken by it, or carries this run's reason for waiting.
+    if status in ("done", "failed"):
+        left, stuck_q, yours = [], [], []
+        for q in s.get("queue") or []:
+            if not isinstance(q, dict):
+                continue
+            if q.get("status") == "in_progress":
+                stuck_q.append(q)
+            elif q.get("status") == "pending" and (added := _t(q.get("addedAt"))) is not None and added < started:
+                why = str(q.get("result") or "").strip()
+                (yours if q.get("lastRunId") == run.get("id") and why else left).append(q)
+        if left:
+            out.append(_f("queue_first", "fail" if status == "done" else "warn",
+                          f"{len(left)} queued link(s) added before this run were left pending with no reason, for example {left[0].get('url') or left[0].get('id')}.", "claude",
+                          "Every queue link a run does not take gets this run's lastRunId and a one-line result: the plan's queue_unrouted items, and links a lane never reached, as run-pipeline Queue first says."))
+        if stuck_q:
+            out.append(_f("queue_closed", "warn", f"{len(stuck_q)} queued link(s) are still in progress after the run ended, for example {stuck_q[0].get('url') or stuck_q[0].get('id')}.", "claude",
+                          "Run jobhunt_workflow.py recover at the start of the next run; it puts them back to pending."))
+        if yours:
+            actions.append(f"{len(yours)} queued link(s) are waiting: " + "; ".join(str(q.get("result")).strip()[:90] for q in yours[:4]))
     subs = [a for a in s.get("applications") or [] if a.get("status") == "to_submit"]
     if subs:
         actions.append(f"Submit {len(subs)} LinkedIn application(s) that are filled and saved: open each from Your turn and press Submit.")

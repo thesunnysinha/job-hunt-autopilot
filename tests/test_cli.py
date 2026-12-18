@@ -594,3 +594,26 @@ def test_catchup_makes_up_a_run_its_check_closed_as_aborted():
     assert _catch({**base, "runs": [done, closed, later]})["catch_up"] is False
     # An aborted run no check closed (a catch-up already handled it) is not made up again.
     assert _catch({**base, "runs": [done, {**closed, "check": None}]})["catch_up"] is False
+
+
+def test_runcheck_queue_link_left_pending_without_a_reason_fails():
+    q = [{"id": "q1", "url": "https://x.example/1", "status": "pending", "addedAt": "2026-12-13T03:00:00Z"},
+         {"id": "q2", "url": "https://x.example/2", "status": "pending", "addedAt": "2026-12-13T04:30:00Z"}]  # added during the run
+    code, out = _check(_snap(queue=q))
+    f = {x["id"]: x for x in out["findings"]}
+    assert code == 3 and f["queue_first"]["severity"] == "fail" and "1 queued link" in f["queue_first"]["message"]
+
+
+def test_runcheck_queue_link_waiting_with_this_runs_reason_is_the_users_action():
+    q = [{"id": "q1", "url": "https://x.example/1", "status": "pending", "addedAt": "2026-12-13T03:00:00Z", "lastRunId": "r1",
+          "result": "Naukri is signed out: sign in on the panel and the next run takes it"}]
+    code, out = _check(_snap(queue=q))
+    assert code == 0 and "queue_first" not in {x["id"] for x in out["findings"]}
+    assert any("Naukri is signed out" in a for a in out["user_actions"])
+
+
+def test_runcheck_queue_link_left_in_progress_warns():
+    q = [{"id": "q1", "url": "https://x.example/1", "status": "in_progress", "addedAt": "2026-12-13T03:00:00Z"}]
+    code, out = _check(_snap(queue=q))
+    f = {x["id"]: x for x in out["findings"]}
+    assert code == 0 and f["queue_closed"]["severity"] == "warn"

@@ -198,3 +198,62 @@ def test_confirm_counts_only_what_the_platform_shows():
                                      {"id": "f", "listingId": "8", "submittedAt": "2026-12-13T11:50:00Z"}],
                              history=[{"listingId": "8"}]))
     assert w.wait == ["e"] and [u["id"] for u in w.updates] == ["f"] and w.updates[0]["status"] == "applied"
+
+
+def _qp(**kw):
+    from jobhunt.workflow import QueueLink
+    base = dict(platforms=[Platform(name="LinkedIn"), Platform(name="Naukri", logged_in=False)], max_parallel=2)
+    base.update(kw)
+    base["queue"] = [QueueLink(**q) for q in base.get("queue", [])]
+    return plan(PlanInput(**base))
+
+
+def test_queue_links_go_to_the_company_site_lane_first_even_with_quick_apply_only():
+    p = _qp(quick_apply_only=True, company_site_hunt=False,
+            queue=[{"id": "q2", "url": "https://careers.example.com/jobs/2", "addedAt": "2026-12-13T05:00:00Z"},
+                   {"id": "q1", "url": "https://www.naukri.com/job-listings-x-1", "addedAt": "2026-12-13T04:00:00Z"}])
+    assert p.queue_lanes == {"Company site": ["q1", "q2"]}  # oldest first, every link validated and taken to the company's own site
+    assert p.lanes[0] == "Company site" and p.waves[0][0] == "Company site" and p.company_site_lane is True
+    assert p.queue_unrouted == []
+
+
+def test_no_queue_keeps_the_plan_as_it_was():
+    p = _qp(quick_apply_only=True, company_site_hunt=False)
+    assert "Company site" not in p.lanes and p.queue_lanes == {} and p.new_platforms == []
+
+
+def test_queue_link_on_an_unsaved_job_platform_is_proposed_as_a_platform():
+    p = _qp(queue=[{"id": "q1", "url": "https://cutshort.io/job/ai-engineer-abc", "addedAt": "2026-12-13T04:00:00Z"},
+                   {"id": "q2", "url": "https://www.linkedin.com/jobs/view/1", "addedAt": "2026-12-13T04:01:00Z"},
+                   {"id": "q3", "url": "https://cutshort.io/job/other", "addedAt": "2026-12-13T04:02:00Z"}])
+    assert p.new_platforms == [{"name": "Cutshort", "host": "cutshort.io", "queueId": "q1"}]  # once, and not LinkedIn (saved)
+    assert p.queue_lanes["Company site"] == ["q1", "q2", "q3"]
+
+
+def test_look_alike_host_is_not_a_job_platform():
+    p = _qp(queue=[{"id": "q1", "url": "https://cutshort.io.evil.example/job", "addedAt": "2026-12-13T04:00:00Z"},
+                   {"id": "q2", "url": "https://notcutshort.io/job", "addedAt": "2026-12-13T04:01:00Z"}])
+    assert p.new_platforms == [] and p.queue_lanes["Company site"] == ["q1", "q2"]
+
+
+def test_link_sent_back_to_its_platform_goes_to_that_lane_or_waits_for_sign_in():
+    p = _qp(queue=[{"id": "q1", "url": "https://www.linkedin.com/jobs/view/1", "routeTo": "linkedin", "addedAt": "2026-12-13T04:00:00Z"},
+                   {"id": "q2", "url": "https://www.naukri.com/job-listings-x-1", "routeTo": "Naukri", "addedAt": "2026-12-13T04:01:00Z"},
+                   {"id": "q3", "url": "https://wellfound.com/jobs/1", "routeTo": "Wellfound", "addedAt": "2026-12-13T04:02:00Z"}])
+    assert p.queue_lanes == {"LinkedIn": ["q1"]} and p.lanes[0] == "LinkedIn"
+    assert [(u["id"], u["reason"]) for u in p.queue_unrouted] == [
+        ("q2", "Naukri is signed out: sign in on the panel and the next run takes it"),
+        ("q3", "Wellfound is not a saved platform yet: it was added to your platforms; sign in there and the next run takes it")]
+    assert p.new_platforms == [{"name": "Wellfound", "host": "wellfound.com", "queueId": "q3"}]
+
+
+def test_queue_link_that_is_not_a_web_link_is_not_routed():
+    p = _qp(queue=[{"id": "q1", "url": "javascript:alert(1)"}, {"id": "q2", "url": ""}])
+    assert p.queue_lanes == {} and [u["id"] for u in p.queue_unrouted] == ["q1", "q2"]
+    assert all(u["reason"] == "not a web link: edit it on the panel" for u in p.queue_unrouted)
+
+
+def test_undated_queue_links_come_after_dated_ones_in_the_order_given():
+    p = _qp(queue=[{"id": "a", "url": "https://x.example/1"}, {"id": "b", "url": "https://x.example/2", "addedAt": "2026-12-13T04:00:00Z"},
+                   {"id": "c", "url": "https://x.example/3", "addedAt": "soon"}])
+    assert p.queue_lanes["Company site"] == ["b", "a", "c"]
