@@ -18,6 +18,7 @@ setting uses the default below. The full field list is in `skills/setup-dashboar
 | `crawlQueriesPerRun` | 12 | Search combinations the web crawler tries per run |
 | `targetCompanies` | none | Career pages whose public job feeds are read every run |
 | `minFitScore` | off | Skip jobs whose 1 to 5 fit score is lower, when the posting shows enough to judge |
+| `alwaysAllow` | `{}` | Kinds the user pressed Always allow for on the panel: `upload_file` (uploads of every version of the base resume) and `follow_company`. Written only by the panel buttons. Sends, accounts and terms still ask each time |
 | `autoFixProfiles` | false | The platform syncer updates out-of-date headline, summary, skills and preferences itself |
 
 ## Time and pace
