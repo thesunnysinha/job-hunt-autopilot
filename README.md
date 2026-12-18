@@ -132,6 +132,21 @@ The 18 agents behind them are listed in [plugin/docs/ARCHITECTURE.md](plugin/doc
 - Typed gates decide before every apply, answer, send and status change, and fail closed. Details in
   [plugin/docs/ARCHITECTURE.md](plugin/docs/ARCHITECTURE.md#gates-and-the-guard-hook).
 
+### When a scheduled run meets a step that needs you
+
+A scheduled run has nobody at the computer to say yes, so it never waits and never guesses. It parks the step,
+carries on with other jobs, and lists the step on **Your turn**:
+
+- **LinkedIn Easy Apply**: filled and saved for you to press Submit, unless you set Profile `linkedinSubmit` to let
+  the run submit.
+- **New accounts and sign-ins**: a sign-up or login card with the page; you type the password and any code.
+- **Human checks**: listed together for you to clear; the run tries another route to the same job meanwhile.
+- **Resume uploads**: only the resume version you approved on Profile (or Always allow) is uploaded; anything else waits.
+- **Mail, referral and LinkedIn messages**: drafted only; each goes out after you approve its exact text.
+- **Answers it cannot back with your facts**: asked once on Your turn, then reused.
+
+So check Your turn after runs; a job that waits there is not lost.
+
 ## Needs
 
 - Claude Desktop with a connected folder, or Codex Desktop with a local checkout and a private Site.
