@@ -37,6 +37,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote
 
 from jobhunt_followups import _address, _same_company, _when
+from jobhunt_outreach import declined as _outreach_declined
 
 TERMINAL = {"done", "closed", "skipped"}
 DEFAULTS = {"mode": "contacts", "wave_size": 10, "followup_hours": 24, "max_followups": 3,
@@ -212,10 +213,13 @@ def _reply_from(a: dict, inbox: list[dict]) -> dict | None:
 
 
 class Planner:
-    def __init__(self, s: dict, left: dict, outreach_connects: set[str] | None = None, outreach_recent: set[str] | None = None):
+    def __init__(self, s: dict, left: dict, outreach: dict[str, set[str]] | None = None):
         self.s, self.left = s, dict(left)
-        self.outreach_connects = outreach_connects or set()  # profiles recruiter outreach already sent a request to
-        self.outreach_recent = outreach_recent or set()  # profiles and addresses recruiter outreach wrote to in the last 3 days
+        o = outreach or {}
+        self.outreach_connects = o.get("connects", set())  # profiles recruiter outreach already sent a request to
+        self.outreach_recent = o.get("recent", set())  # profiles and addresses recruiter outreach wrote to in the last 3 days
+        self.outreach_declined = o.get("declined", set())  # profiles that turned down outreach's request (checked after it went)
+        self.outreach_open = o.get("open", set())  # profiles and addresses with an outreach draft waiting for approval or sending
         self.actions: list[dict] = []
         self.drafts = 0
 
@@ -308,19 +312,32 @@ def _outreach(p: Planner, base: dict, a: dict, s: dict, now: datetime, hours_lef
     if a.get("state") in ("declined", "given", "closed", "thanked"):
         return
     kinds = _kinds(a)
-    if not kinds and _person_keys(a) & p.outreach_recent:
+    keys = _person_keys(a)
+    # These come before sending an approved draft, so an approval made earlier never reaches the person twice.
+    if "ask" not in kinds and keys & p.outreach_open:
+        p.add(base, "wait", "recruiter outreach has a message to this person waiting: the referral ask waits so they do not get two cold messages", a,
+              hours_left=hours_left)
+        return
+    if not kinds and keys & p.outreach_recent:
         p.add(base, "wait", "recruiter outreach wrote to this person in the last 3 days: the referral ask waits so they do not get two cold messages", a,
               hours_left=hours_left)
+        return
+    if (a.get("channel") == "linkedin" and a.get("connection") != "connected" and "connect" not in kinds
+            and (keys & p.outreach_declined or (keys & p.outreach_connects and a.get("connection") == "none"))):
+        p.add(base, "wait", "this person did not accept the connection request recruiter outreach sent: no second request", a,
+              hours_left=hours_left)
+        return
+    if (a.get("draftKind") == "connect" and keys & p.outreach_connects and "connect" not in kinds
+            and a.get("channel") == "linkedin" and a.get("connection") != "connected"):
+        # outreach's request may still be pending: never a second one, even when this one was approved
+        p.add(base, "check_connection", "recruiter outreach already sent this person a connection request: check whether they accepted", a,
+              to=a.get("linkedinUrl"))
         return
     if a.get("draftKind") in OUTREACH and p.send(base, a):
         return
     if "ask" not in kinds:
         if a.get("channel") == "linkedin" and a.get("connection") != "connected":
-            if _person_keys(a) & p.outreach_connects and "connect" not in kinds and a.get("connection") == "none":
-                p.add(base, "wait", "this person did not accept the connection request recruiter outreach sent: no second request", a,
-                      hours_left=hours_left)
-                return
-            if "connect" in kinds or a.get("connection") == "pending" or _person_keys(a) & p.outreach_connects:
+            if "connect" in kinds or a.get("connection") == "pending" or keys & p.outreach_connects:
                 p.add(base, "check_connection", "connection request sent: check on their profile whether they accepted", a,
                       to=a.get("linkedinUrl"))
             else:
@@ -348,11 +365,14 @@ def plan(d: dict) -> dict:
                                                       for e in _sent(o) if e["kind"] in ("connect", "message")]}
                      for o in d.get("outreach") or [] if isinstance(o, dict)]
     outreach_docs = [o for o in d.get("outreach") or [] if isinstance(o, dict)]
-    outreach_connects = {k for o in outreach_docs if "connect" in _kinds(o) for k in _person_keys(o) if k.startswith("li:")}
-    outreach_recent = {k for o in outreach_docs
-                       if any(not _when(e.get("at")) or now - _when(e.get("at")) <= timedelta(days=3) for e in _sent(o))
-                       for k in _person_keys(o)}
-    p = Planner(s, linkedin_left(all_asks + outreach_sent, s, now), outreach_connects, outreach_recent)
+    outreach = {
+        "connects": {k for o in outreach_docs if "connect" in _kinds(o) for k in _person_keys(o) if k.startswith("li:")},
+        "recent": {k for o in outreach_docs if any(not _when(e.get("at")) or now - _when(e.get("at")) <= timedelta(days=3) for e in _sent(o))
+                   for k in _person_keys(o)},
+        "declined": {k for o in outreach_docs if _outreach_declined(o) for k in _person_keys(o) if k.startswith("li:")},
+        "open": {k for o in outreach_docs if o.get("draftStatus") in OPEN_DRAFT for k in _person_keys(o)},
+    }
+    p = Planner(s, linkedin_left(all_asks + outreach_sent, s, now), outreach)
     for r in d.get("referrals") or []:
         if not isinstance(r, dict) or r.get("state") in ("closed", "skipped"):
             continue

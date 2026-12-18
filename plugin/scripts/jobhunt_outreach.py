@@ -9,7 +9,9 @@
   twice, and anyone the user already wrote to (referral contacts, past mail) is skipped;
 - email only when the post text or the recruiter's own profile gives an address, never a guessed one;
 - otherwise LinkedIn: a connection request with a short note, or a message when already connected, and one
-  message after a connection request is accepted;
+  message after a connection request is accepted (not when a referral ask already wrote to the person);
+- `next` asks the lane to check pending requests: it records `connection` and `connectionCheckedAt`, and only a
+  "none" seen after the request went counts as declined;
 - at most `outreachPerRun` new drafts per run and `outreachPerDay` per 24 hours;
 - every outside link in the post is listed for link-validator.
 
@@ -189,6 +191,17 @@ def _sent(doc: dict) -> list[dict]:
     return [e for e in sent if isinstance(e, dict) and e.get("kind")] if isinstance(sent, list) else []
 
 
+def declined(doc: dict) -> bool:
+    """The connection request outreach sent was turned down or withdrawn: a check made after the request still
+    shows Connect. A "none" read from the post card before the request went says nothing about the answer."""
+    connects = [e for e in _sent(doc) if e["kind"] == "connect"]
+    checked = _when(doc.get("connectionCheckedAt"))
+    if not connects or doc.get("connection") != "none" or not checked:
+        return False
+    last = max((t for e in connects if (t := _when(e.get("at")))), default=None)
+    return last is None or checked >= last
+
+
 def _today(ts, since: datetime) -> bool:
     """A time in the last 24 hours; a missing or unreadable time counts as today, so the caps fail closed."""
     t = _when(ts)
@@ -201,10 +214,13 @@ def _used_today(outreach: list[dict], referral_asks: list[dict], now: datetime) 
     for doc in outreach:
         if _today(doc.get("createdAt"), since):
             used["drafts"] += 1
+        after_accept = any(e["kind"] == "connect" for e in _sent(doc))
         for e in _sent(doc):
             if not _today(e.get("at"), since):
                 continue
             used["connects" if e["kind"] == "connect" else "emails" if e["kind"] == "email" else "messages"] += 1
+            if after_accept and e["kind"] == "message":
+                used["drafts"] += 1  # the message after an accepted request is outreach too
     for a in referral_asks:
         for e in _sent(a):
             if (e.get("channel") or a.get("channel")) != "linkedin" or not _today(e.get("at"), since):
@@ -269,24 +285,39 @@ def pick(d: dict) -> dict:
         return {"drafts": [], "next": [], "skipped": [], "left": left, "settings": s,
                 "reasons": ["recruiter outreach is off (outreachMode)"]}
 
-    # a connection request that was accepted gets one message, drafted for approval, within the message cap
+    # a connection request that was accepted gets one message, drafted for approval, within the message cap and the
+    # outreach limits, unless a referral ask already wrote to the person (or has a message waiting): no two cold messages
+    asked: set[str] = set()
+    for a in d.get("referral_asks") if isinstance(d.get("referral_asks"), list) else []:
+        if isinstance(a, dict) and (any(e["kind"] != "connect" for e in _sent(a))
+                                    or (a.get("draftKind") in ("ask", "followup") and a.get("draftStatus") in ("proposed", "approved"))):
+            asked |= _keys_in(a.get("linkedinUrl")) | _keys_in(a.get("address"))
     checks = 0
     for doc in outreach:
         kinds = [e["kind"] for e in _sent(doc)]
         if ("connect" in kinds and "message" not in kinds and doc.get("connection") == "connected"
                 and doc.get("draftStatus") not in ("proposed", "approved", "rejected", "cancelled")
                 and doc.get("state") not in ("skipped", "closed")):
+            if (_keys_in(doc.get("recruiterProfile")) | _keys_in(doc.get("address"))) & asked:
+                skipped.append({"url": doc.get("postUrl", ""), "why": "a referral ask already wrote to this person: no second message"})
+                continue
+            if left["run"] < 1 or left["day"] < 1:
+                skipped.append({"url": doc.get("postUrl", ""), "why": "today's outreach limit is reached: the message after the accepted request waits for a later run"})
+                continue
             if left["messages"] < 1:
                 skipped.append({"url": doc.get("postUrl", ""), "why": "today's messages limit is reached: the message after the accepted request waits for a later run"})
                 continue
             left["messages"] -= 1
+            left["run"] -= 1
+            left["day"] -= 1
             nxt.append({"id": doc.get("id"), "kind": "message", "recruiterProfile": doc.get("recruiterProfile", "")})
-        elif ("connect" in kinds and "message" not in kinds and doc.get("connection") in ("pending", "unknown", None)
+        elif ("connect" in kinds and "message" not in kinds
+                and (doc.get("connection") in ("pending", "unknown", None) or (doc.get("connection") == "none" and not declined(doc)))
                 and doc.get("state") not in ("skipped", "closed") and checks < CHECKS_PER_RUN
                 and any(_when(e.get("at")) and now - _when(e.get("at")) <= timedelta(days=CHECK_DAYS)
                         for e in _sent(doc) if e["kind"] == "connect")):
-            # the lane opens the profile and records `connection` (Message: connected, Pending: pending, Connect: none);
-            # none means declined or withdrawn, and the record is left alone from then on
+            # the lane opens the profile and records `connection` (Message: connected, Pending: pending, Connect: none)
+            # and `connectionCheckedAt`; none seen after the request means declined or withdrawn, and the record is left alone
             checks += 1
             nxt.append({"id": doc.get("id"), "kind": "check_connection", "recruiterProfile": doc.get("recruiterProfile", "")})
 

@@ -338,7 +338,8 @@ def test_pending_connects_get_a_connection_check():
     doc = {"id": "li-1", "recruiterProfile": "https://www.linkedin.com/in/a", "connection": "pending",
            "sent": [{"kind": "connect", "at": "2026-12-10T00:00:00Z"}]}
     assert O.pick({"now": NOW, "settings": ON, "outreach": [doc]})["next"][0]["kind"] == "check_connection"
-    for stale in ({**doc, "connection": "none"}, {**doc, "sent": [{"kind": "connect", "at": "2026-10-01T00:00:00Z"}]}):
+    for stale in ({**doc, "connection": "none", "connectionCheckedAt": "2026-12-12T00:00:00Z"},
+                  {**doc, "sent": [{"kind": "connect", "at": "2026-10-01T00:00:00Z"}]}):
         assert O.pick({"now": NOW, "settings": ON, "outreach": [stale]})["next"] == []
     many = [{**doc, "id": f"li-{i}"} for i in range(25)]
     assert len(O.pick({"now": NOW, "settings": ON, "outreach": many})["next"]) == O.CHECKS_PER_RUN
@@ -403,3 +404,63 @@ def test_prefixed_no_reply_and_bad_sent_field():
         assert run_pick(posts=[post(1, text=f"apply via {m}")])["drafts"][0]["channel"] == "linkedin", local
         assert not outreach_send_gate(OutreachSendInput(**{**MAIL, "to": m, "saved_address": m, "source_text": m})).allow, local
     assert run_pick(posts=[post(1)], outreach=[{"id": "li-x", "sent": 1}])["drafts"]
+
+
+REF = {"id": "acme-ml", "company": "Acme", "role": "ML Engineer", "url": "https://acme.example.com/jobs/1", "state": "asking",
+       "createdAt": "2026-12-13T10:00:00Z"}
+JANE = "https://www.linkedin.com/in/jane-doe"
+
+
+def _ref_acts(asks, outreach):
+    import jobhunt_referrals as R
+    return [a["action"] for a in R.plan({"now": NOW, "referrals": [REF], "asks": asks, "outreach": outreach})["actions"]]
+
+
+def test_request_saved_as_none_from_the_post_card_is_still_checked():
+    # The card showed Connect ("none") before the request went; only a check after the send can say they declined.
+    doc = {"id": "li-1", "recruiterProfile": JANE, "connection": "none", "sent": [{"kind": "connect", "at": "2026-12-10T00:00:00Z"}]}
+    assert O.pick({"now": NOW, "settings": ON, "outreach": [doc]})["next"][0]["kind"] == "check_connection"
+    before = {**doc, "connectionCheckedAt": "2026-12-09T00:00:00Z"}  # checked before the request went
+    assert O.pick({"now": NOW, "settings": ON, "outreach": [before]})["next"][0]["kind"] == "check_connection"
+
+
+def test_approved_referral_request_never_goes_to_someone_who_declined_outreach():
+    declined = {"id": "li-j", "recruiterProfile": JANE, "connection": "none", "connectionCheckedAt": "2026-12-05T00:00:00Z",
+                "sent": [{"kind": "connect", "at": "2026-12-01T00:00:00Z"}]}
+    ask = {"id": "acme-ml--c1", "referralId": "acme-ml", "contactId": "c1", "channel": "linkedin", "state": "queued", "wave": 1,
+           "linkedinUrl": JANE, "connection": "unknown", "draft": "Hi Jane", "draftKind": "connect", "draftStatus": "approved"}
+    acts = _ref_acts([ask], [declined])
+    assert "send_connect" not in acts and acts == ["wait"]
+    # Not checked yet: the referral side checks the connection instead of sending a second request.
+    unchecked = {k: v for k, v in declined.items() if k != "connectionCheckedAt"}
+    assert "send_connect" not in _ref_acts([ask], [unchecked])
+
+
+def test_referral_waits_while_an_outreach_message_waits_for_approval():
+    od = {"id": "li-j", "recruiterProfile": JANE, "connection": "connected", "draftStatus": "proposed", "kind": "message",
+          "sent": [{"kind": "connect", "at": "2026-12-01T00:00:00Z"}]}
+    ask = {"id": "acme-ml--c1", "referralId": "acme-ml", "contactId": "c1", "channel": "linkedin", "state": "queued", "wave": 1,
+           "linkedinUrl": JANE, "connection": "connected", "draft": "Hi Jane", "draftKind": "ask", "draftStatus": "approved"}
+    assert _ref_acts([ask], [od]) == ["wait"]
+
+
+def test_message_after_accept_skipped_when_a_referral_ask_wrote_to_them():
+    doc = {"id": "li-j", "recruiterProfile": JANE, "connection": "connected", "sent": [{"kind": "connect", "at": "2026-12-01T00:00:00Z"}]}
+    sent = {"id": "a1", "channel": "linkedin", "linkedinUrl": "https://linkedin.com/in/Jane-Doe/", "sent": [{"kind": "ask", "at": "2026-12-02T00:00:00Z"}]}
+    out = O.pick({"now": NOW, "settings": ON, "outreach": [doc], "referral_asks": [sent]})
+    assert out["next"] == [] and "referral" in out["skipped"][0]["why"]
+    drafted = {"id": "a1", "channel": "linkedin", "linkedinUrl": JANE, "sent": [], "draftKind": "ask", "draftStatus": "approved"}
+    assert O.pick({"now": NOW, "settings": ON, "outreach": [doc], "referral_asks": [drafted]})["next"] == []
+    only_connect = {**sent, "sent": [{"kind": "connect", "at": "2026-12-02T00:00:00Z"}]}
+    assert O.pick({"now": NOW, "settings": ON, "outreach": [doc], "referral_asks": [only_connect]})["next"][0]["kind"] == "message"
+
+
+def test_message_after_accept_counts_against_run_and_day_limits():
+    doc = {"id": "li-1", "recruiterProfile": "https://www.linkedin.com/in/a", "connection": "connected", "createdAt": "2026-12-01T00:00:00Z",
+           "sent": [{"kind": "connect", "at": "2026-12-10T00:00:00Z"}]}
+    out = O.pick({"now": NOW, "settings": {**ON, "outreachPerRun": 1}, "outreach": [doc, {**doc, "id": "li-2"}], "posts": [post(1)]})
+    assert [n["id"] for n in out["next"]] == ["li-1"] and out["drafts"] == [] and out["left"]["run"] == 0
+    # A message after an accepted request sent today uses the day's outreach limit too.
+    sent_today = {**doc, "id": "li-3", "sent": doc["sent"] + [{"kind": "message", "at": "2026-12-14T09:00:00Z"}]}
+    out = O.pick({"now": NOW, "settings": {**ON, "outreachPerDay": 1}, "outreach": [sent_today], "posts": [post(1)]})
+    assert out["drafts"] == [] and out["left"]["day"] == 0
