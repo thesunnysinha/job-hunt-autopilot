@@ -9,6 +9,7 @@ from pydantic import Field
 
 from ..common import Decision, Strict, deny
 from ..models import Profile
+from ..skillyears import AI_SKILLS, skill_cap
 
 
 class AnswerProposal(Strict):
@@ -46,8 +47,10 @@ def _round(x: float, how: str) -> float | None:
 def answer_gate(i: AnswerInput) -> Decision:
     p, a = i.profile, i.proposal
     flags = ["estimate"] if a.source == "estimate" else []
+    if a.kind == "years" and a.topic == "total_exp" and (a.skill or "").strip():
+        return deny(f"the question asks about {a.skill}: answer with that skill's years, never total experience")
     if a.kind == "years" and a.whole_number and not a.options:
-        base = p.total_exp if a.topic == "total_exp" else p.skill_years.get((a.skill or "").lower())
+        base = p.total_exp if a.topic == "total_exp" else _skill_years(p, a.skill)
         if base is None:
             return deny("no stated years for this skill: ask the user once")
         want = _round(base, p.year_rounding)
@@ -56,10 +59,8 @@ def answer_gate(i: AnswerInput) -> Decision:
         n = _num(a.value)
         if n is None or n != want:
             return deny(f"whole-number answer must be {want:g} under the saved rounding rule '{p.year_rounding}'")
-        if want > math.ceil(p.total_exp) and a.topic == "total_exp":
-            return deny(f"{want:g} years exceeds total experience {p.total_exp}")
         if want > math.ceil(p.total_exp):
-            flags.append(f"stated {a.skill} years are above total work experience {p.total_exp}")
+            return deny(f"{want:g} years exceeds total experience {p.total_exp}")
         return Decision(allow=True, reasons=[f"{base} rounded {p.year_rounding} to {want:g}"], flags=flags + ([f"rounded from {base}"] if base != want else []))
     if a.topic == "ctc_current":
         if p.ctc_current is None:
@@ -75,6 +76,18 @@ def answer_gate(i: AnswerInput) -> Decision:
         return _match(a, float(p.notice_days), "notice period", flags, rule=p.notice_rule, days=True)
     if a.kind == "years" and a.options and a.topic == "total_exp":
         return _match(a, p.total_exp, "total experience", flags)
+    if a.kind == "years" and a.topic == "skill":
+        known = _skill_years(p, a.skill)
+        if known is None:
+            return deny(f"no stated years for {a.skill or 'this skill'}: ask the user")
+        if a.options:
+            return _match(a, known, f"{a.skill} years", flags)
+        n = _num(a.value)
+        if n is None:
+            return deny("years answer must be a number")
+        if n > known:
+            return deny(f"{n:g} years exceeds {known:g} for {a.skill} (skill years never go above total experience {p.total_exp:g}{_ai_note(p, a.skill)})")
+        return Decision(allow=True, reasons=["within profile limits"], flags=flags)
     if a.kind == "choice" and a.options and str(a.value).strip() not in a.options:
         return deny("value is not one of the offered options")
     if a.kind == "choice" and a.source == "estimate":
@@ -90,20 +103,21 @@ def answer_gate(i: AnswerInput) -> Decision:
             return deny("years answer must be a number")
         if a.topic == "total_exp" and n != p.total_exp:
             return deny(f"total experience is {p.total_exp}, not {n}")
-        known = p.skill_years.get((a.skill or "").lower()) if a.topic == "skill" else None
-        if n > p.total_exp and not (known is not None and n <= known):
-            return deny(f"{n} years exceeds total experience {p.total_exp}")
         if n > p.total_exp:
-            flags.append(f"stated {a.skill} years are above total work experience {p.total_exp}")
-        if a.topic == "skill":
-            if known is None and a.source == "stated":
-                return deny("no stated years for this skill: mark it as an estimate or ask")
-            if known is not None and n > known:
-                return deny(f"{n} years exceeds stated {known} for {a.skill}")
+            return deny(f"{n} years exceeds total experience {p.total_exp}")
         return Decision(allow=True, reasons=["within profile limits"], flags=flags)
     if a.source == "estimate":
         flags.append("report this answer to the user as an estimate")
     return Decision(allow=True, reasons=["no profile conflict"], flags=flags)
+
+
+def _skill_years(p: Profile, skill: str | None) -> float | None:
+    s = (skill or "").strip().lower()
+    return skill_cap(s, p.skill_years.get(s), p.total_exp, p.ai_exp)
+
+
+def _ai_note(p: Profile, skill: str | None) -> str:
+    return f" or AI experience {p.ai_exp:g}" if (skill or "").strip().lower() in AI_SKILLS and p.ai_exp is not None else ""
 
 
 _RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:-|to)\s*(\d+(?:\.\d+)?)")

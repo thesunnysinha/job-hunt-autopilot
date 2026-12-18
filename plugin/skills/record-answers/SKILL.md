@@ -21,7 +21,7 @@ Forms keep asking the same things. A question the profile cannot answer is asked
 The user may answer in the panel (the Answers tab sets `pending: false`) or in chat.
 
 1. In chat, save exactly what the user said: set `answer` to their words or value, `pending: false`, `source: "stated"`, `updated`. For a number (years, CTC, notice days) save the number. Never widen it: "45 days notice" is not "can join in 30".
-2. If the answer is a profile field (`noticeDays`, CTC fields, `totalExp`, locations), tell the user which field it matches and update `profile/main` only if they say so.
+2. If the answer is a profile field (`noticeDays`, CTC fields, `totalExp`, `aiExp`, locations), tell the user which field it matches and update `profile/main` only if they say so.
 3. Read the doc back after writing. Say in one line what was saved.
 4. When the user says an answer also covers a question worded differently ("same as the office question"), add that wording to the answer's `aliases` list (at most 20) instead of saving a second answer, so the answer bank matches it next time.
 5. Jobs waiting on that answer go back to the next run: set their applications `blocked` reason to "answer saved, retry" so `report-blocker` picks them up.

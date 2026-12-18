@@ -9,7 +9,7 @@ through the `answer` gate before it is typed.
 Input:
   questions: [{label, type?, options?, required?}]   type: text|textarea|select|radio|checkbox|number|file|...
   answers:   the panel `answers` docs [{id, question, answer, pending?, aliases?, kind?}]
-  profile:   the gate's profile shape (total_exp, skill_years, ctc_current, ctc_expected, notice_days, facts)
+  profile:   the gate's profile shape (total_exp, ai_exp, skill_years, ctc_current, ctc_expected, notice_days, facts)
              plus `contact` {first_name, last_name, full_name, email, phone, city, linkedin, github, portfolio}
 Output, per question:
   {label, category, proposal|null, match|null, needs|null}
@@ -42,6 +42,8 @@ import json
 import re
 import sys
 
+from jobhunt.skillyears import AI_SKILLS, skill_cap
+
 THRESHOLD = 0.6
 SWAP_FLOOR = 0.75  # when each wording has a word the other lacks, they must share this much to count as one question
 STOPWORDS = set("""a an the is are was were be been being am do does did have has had having i me my mine we our you your
@@ -72,6 +74,10 @@ NOTICE = re.compile(r"\b(notice period|notice|how soon can you join|earliest (?:
 CTC_CUR = re.compile(r"\b(current|present|last drawn)\b.{0,30}\b(ctc|salary|compensation|package|pay)\b|\bcurrent ctc\b", re.I)
 CTC_EXP = re.compile(r"\b(expected|desired|expectation|asking)\b.{0,30}\b(ctc|salary|compensation|package|pay)\b|\bexpected ctc\b|\bsalary expectation", re.I)
 YEARS = re.compile(r"\b(how many|number of|no\.? of|total)?\s*years?\b.{0,40}\b(experience|exp)\b|\b(experience|exp)\b.{0,20}\b(in )?years?\b", re.I)
+SKILL_BEFORE = re.compile(r"\byears?\s+of\s+([A-Za-z0-9+#./-][A-Za-z0-9+#./ -]{0,30}?)\s+(?:experience|exp)\b", re.I)
+# Words that sit where a skill would but mean experience in general: these questions get total experience.
+GENERAL_YEARS = {"total", "overall", "industry", "software", "it", "work", "working", "relevant", "professional", "prior",
+                 "previous", "related", "hands-on", "hands on", "full-time", "full time", "corporate", "years", "yrs", "months"}
 SKILL_IN = re.compile(r"\b(?:experience|exp|worked)\b(?:\s+\w+){0,3}?\s+(?:in|with|using|on)\s+([A-Za-z0-9+#./ -]{1,40}?)\s*(?:\?|\*|$|\(|,)", re.I)
 # Facts read from the user's own resume and LinkedIn profile (profile.source_facts), used only as written there.
 BACHELOR_Q = re.compile(r"\bbachelor|\bundergrad|\bb\.?\s?tech\b|\bb\.?\s?e\b\.?|engineering degree|\bgraduate\b(?!\s+school)", re.I)
@@ -142,6 +148,20 @@ def skill_years_known(profile: dict, answers: list[dict]) -> dict:
     for k, v in (profile.get("skill_years") or {}).items():
         out[canon_skill(k)] = (float(v), "profile")
     return out
+
+
+def _years_skill(label: str, named: str | None) -> str | None:
+    """The one skill a years question asks about, or None for total experience. A skill the answer preparer
+    named wins; an empty name means the preparer read the question as total experience."""
+    if named is not None:
+        s = canon_skill(named)
+        return s if s and s not in GENERAL_YEARS else None
+    for rx in (SKILL_IN, SKILL_BEFORE):
+        m = rx.search(label)
+        s = canon_skill(m.group(1)) if m else ""
+        if s and s not in GENERAL_YEARS:
+            return s
+    return None
 
 
 def _yes_no(opts: list[str], yes: bool) -> str | None:
@@ -340,20 +360,26 @@ def resolve(q: dict, answers: list[dict], profile: dict) -> dict:
                              "source": "stated", "fact_key": key, **({"options": opts} if opts else {})},
                    match={"via": src, "field": key, "fact_value": value})
         return out
-    if YEARS.search(label):
-        sm = SKILL_IN.search(label)
-        skill = canon_skill(sm.group(1)) if sm else None
-        if skill and skill not in ("total", "overall", "industry", "software", "it"):
+    named = q.get("skill") if isinstance(q.get("skill"), str) else None
+    if named is not None or YEARS.search(label):
+        skill = _years_skill(label, named)
+        if skill:
             out.update(category="skill_years", skill=skill)
-            known = skill_years_known(profile, answers).get(skill)
-            if known is None:
+            stated, via = skill_years_known(profile, answers).get(skill, (None, ""))
+            years = skill_cap(skill, stated, profile.get("total_exp"), profile.get("ai_exp"))
+            if years is None:
                 out["needs"] = "answer"
                 return out
-            years, via = known
+            if stated is None or (skill in AI_SKILLS and profile.get("ai_exp") is not None and years == profile["ai_exp"] < stated):
+                via, field = "profile", "ai_exp"
+            elif years < stated:
+                via, field = "profile", "total_exp"
+            else:
+                field = f"skill_years.{skill}"
             value = _pick_numeric(opts, years) if opts else years
             out.update(proposal={"question": label, "kind": "years", "topic": "skill", "skill": skill,
                                  "value": value if value is not None else years, "source": "stated", **({"options": opts} if opts else {})},
-                       match={"via": via.split(":")[0] if via.startswith("answer") else via, "field": f"skill_years.{skill}",
+                       match={"via": via.split(":")[0] if via.startswith("answer") else via, "field": field,
                               **({"id": via.split(":", 1)[1]} if via.startswith("answer") else {})})
             return out
         if profile.get("total_exp") is not None:

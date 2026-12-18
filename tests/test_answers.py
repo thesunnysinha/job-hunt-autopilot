@@ -154,12 +154,12 @@ def test_resume_then_linkedin_answer_missing_facts_with_their_source():
 
 
 def test_found_answers_are_reused_next_time_and_reworded_skills_share_one_answer():
-    saved = SAVED + [{"id": "years-python", "question": "Years of experience with python", "skill": "python", "answer": "4", "source": "stated"}]
+    saved = SAVED + [{"id": "years-python", "question": "Years of experience with python", "skill": "python", "answer": "3", "source": "stated"}]
     profile = {**PROFILE, "skill_years": {}, "facts": {}, "contact": CONTACT}
     out = A.match({"questions": [{"label": "Years of experience in Python programming?"}], "answers": saved, "profile": profile})
     r = out["results"][0]
-    assert r["proposal"]["value"] == 4.0 and r["match"] == {"via": "answer", "field": "skill_years.python", "id": "years-python"}
-    assert out["skill_years"]["python"] == 4.0
+    assert r["proposal"]["value"] == 3.0 and r["match"] == {"via": "answer", "field": "skill_years.python", "id": "years-python"}
+    assert out["skill_years"]["python"] == 3.0
 
 
 def test_nothing_is_guessed_when_sources_are_silent():
@@ -188,14 +188,14 @@ def test_gaps_ask_once_per_fact_and_ready_retries_waiting_jobs():
     assert A.ready({"answers": answers, "applications": apps}) == {"retry": ["c"], "profile_patch": {"yearRounding": "up"}}
 
 
-def test_stated_skill_years_above_total_are_the_users_word():
+def test_stated_skill_years_above_total_are_capped_at_total():
     p = {**PROFILE, "skill_years": {"python": 5}, "year_rounding": "nearest"}
-    ok = g.answer_gate(g.AnswerInput(profile=p, proposal={"question": "Years in Python", "kind": "years", "topic": "skill", "skill": "python", "value": 5, "source": "stated"}))
-    assert ok.allow and any("above total" in f for f in ok.flags)
-    whole = g.answer_gate(g.AnswerInput(profile=p, proposal={"question": "Years in Python", "kind": "years", "topic": "skill", "skill": "python", "value": 5, "source": "stated", "whole_number": True}))
-    assert whole.allow
-    bad = g.answer_gate(g.AnswerInput(profile=p, proposal={"question": "Years in Go", "kind": "years", "topic": "skill", "skill": "go", "value": 5, "source": "estimate"}))
-    assert not bad.allow
+    prop = {"question": "Years in Python", "kind": "years", "topic": "skill", "skill": "python", "source": "stated"}
+    assert not g.answer_gate(g.AnswerInput(profile=p, proposal={**prop, "value": 5})).allow
+    assert g.answer_gate(g.AnswerInput(profile=p, proposal={**prop, "value": 3.6})).allow
+    assert g.answer_gate(g.AnswerInput(profile=p, proposal={**prop, "value": 4, "whole_number": True})).allow
+    r = A.match({"questions": [{"label": "Years of experience in Python?"}], "answers": [], "profile": {**p, "facts": {}}})["results"][0]
+    assert r["proposal"]["value"] == 3.6 and r["match"]["field"] == "total_exp"
 
 
 def test_written_answers_are_drafted_for_approval_and_only_used_once_approved():

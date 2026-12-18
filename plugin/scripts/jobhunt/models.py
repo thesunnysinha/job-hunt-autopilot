@@ -11,6 +11,7 @@ from .common import Strict
 class Profile(Strict):
     total_exp: float = Field(ge=0, le=60)
     skill_years: dict[str, float] = Field(default_factory=dict)
+    ai_exp: float | None = Field(default=None, ge=0, le=60, description="panel aiExp: years of AI, ML and LLM work; caps and fills those skills")
     ctc_current: float | None = Field(default=None, ge=0)
     ctc_expected: float | None = Field(default=None, ge=0)
     ctc_min: float | None = Field(default=None, ge=0)
