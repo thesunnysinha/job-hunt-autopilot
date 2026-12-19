@@ -11,7 +11,7 @@ Many roles are posted as a LinkedIn post by the recruiter or hiring manager long
 
 ## When it runs
 
-Only when profile `outreachMode` is `on` (it is `off` by default; the user turns it on in the panel, Profile, Automation). Read the other settings from the profile: `outreachPerRun`, `outreachPerDay`, `outreachMaxPostAgeDays`, `outreachEmailsPerDay`, and the LinkedIn caps `linkedinConnectsPerDay` and `linkedinMessagesPerDay`, which referrals share. Pass the profile as `settings`; the script applies defaults and bounds.
+Only when profile `outreachMode` is `on` (it is `off` by default; the user turns it on in the panel's Settings). Read the other settings from the profile: `outreachPerRun`, `outreachPerDay`, `outreachMaxPostAgeDays`, `outreachEmailsPerDay`, and the LinkedIn caps `linkedinConnectsPerDay` and `linkedinMessagesPerDay`, which referrals share. Pass the profile as `settings`; the script applies defaults and bounds.
 
 ## Steps
 

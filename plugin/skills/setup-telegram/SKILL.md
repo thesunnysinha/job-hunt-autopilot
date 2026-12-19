@@ -15,16 +15,16 @@ that answers arrive at the next scheduled run.
 The bot token is a credential, so it never goes through chat, the panel or a log. The user enters it in a terminal
 on their own computer, where it is stored in a private file. Claude never asks for it, types it or reads the file.
 
-The panel is where the user sees and controls it: the Telegram card in Profile shows whether a bot is linked (and
+The panel is where the user sees and controls it: the Telegram card in Settings shows whether a bot is linked (and
 its public username), the setup steps with the exact command for their computer, and why the token is not typed
-there. The switch is `telegramMode` under Automation. Each run refreshes the card from `jobhunt_telegram.py status`.
+there. The switch (`telegramMode`) sits just above the card. Each run refreshes the card from `jobhunt_telegram.py status`.
 Every run reads the panel, so a token saved there would land in every run; that is why the card has no token field.
 
 ## Steps
 
 1. Check `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_telegram.py status`. If it says `configured`, tell the user it
    is already linked and offer to turn it off instead (step 4).
-2. Point the user to the Telegram card in Profile, which shows these steps and the exact command once a run has
+2. Point the user to the Telegram card in Settings, which shows these steps and the exact command once a run has
    filled it in, or give them in plain words:
    1. In Telegram, open @BotFather, send `/newbot`, pick a name and a username ending in `bot`. BotFather replies
       with a token. Keep that chat private.
@@ -38,7 +38,7 @@ Every run reads the panel, so a token saved there would land in every run; that 
    on the panel), and `/status`, `/jobs` and `/help` are answered. If they asked to approve from Telegram, say plainly
    that approving stays on the panel, and why: Telegram shows only the text, not who it goes to, and a tap recorded
    on this computer could be faked by a script, which the panel's approval cannot.
-4. To pause it, tell the user to set Telegram to `off` under Automation in Profile and press Save; runs then skip
+4. To pause it, tell the user to set Telegram to `off` in Settings and press Save settings; runs then skip
    it. To unlink it completely, tell the user to delete the `telegram` folder under `~/.claude/job-hunt-autopilot/` (or the
    folder in `JOBHUNT_TELEGRAM_DIR`) and, if they like, the bot in @BotFather with `/deletebot`. Runs then skip
    Telegram.

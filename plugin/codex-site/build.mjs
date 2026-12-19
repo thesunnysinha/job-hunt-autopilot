@@ -23,7 +23,8 @@ replaceOnce("setTimeout(loadSched,1500);", "");
 replaceOnce('top,cadence,chart,tbl', 'top,chart,tbl');
 // Telegram runs only inside the Claude scheduled hunt; Codex has no Telegram mode, so its panel shows neither the
 // card nor the switch.
-replaceOnce("groups.splice(1,0,uploadCard(),alwaysCard(),telegramCard());", "groups.splice(1,0,uploadCard(),alwaysCard());");
+replaceOnce('if(settings){const t=SETTINGS_SECTIONS.findIndex(x=>x[0]==="Telegram");groups.splice(t+1,0,telegramCard());groups.push(alwaysCard())}', "if(settings){groups.push(alwaysCard())}");
+replaceOnce('["Telegram",["telegramMode"]],', "");
 replaceOnce(`["telegramMode","Telegram: send each run's summary and new drafts to your linked bot",["on","off"]],`, "");
 const start = page.indexOf('h("div",{class:"row"},h("button",{class:"btn sm",onclick:()=>schedAct');
 const end = page.indexOf("\nS.schedErr?", start);

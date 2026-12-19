@@ -43,24 +43,24 @@ To stop, say "stop the hunt". To update, say "update the plugin".
 ## Install
 
 Use the tag on [the latest release page](https://github.com/thesunnysinha/job-hunt-autopilot/releases/latest) for the
-command-line installs below. These examples use `v0.43.0`.
+command-line installs below. These examples use `v0.43.1`.
 
 ### Claude
 
 The Desktop steps are in Quick start above. Claude Code asks a few optional first-run settings when you install
 (target roles, locations, experience, notice period, quick apply only, job sites at the same time, minutes per run,
 referrals). Setup uses them so it asks you less; change them later with `claude plugin configure job-hunt-autopilot`
-or on the panel Profile, which always wins.
+or on the panel's Profile and Settings pages, which always win.
 
 ```sh
-claude plugin marketplace add "https://github.com/thesunnysinha/job-hunt-autopilot.git#v0.43.0"
+claude plugin marketplace add "https://github.com/thesunnysinha/job-hunt-autopilot.git#v0.43.1"
 claude plugin install job-hunt-autopilot@job-hunt-autopilot-marketplace
 ```
 
 ### Codex
 
 ```sh
-codex plugin marketplace add thesunnysinha/job-hunt-autopilot --ref v0.43.0
+codex plugin marketplace add thesunnysinha/job-hunt-autopilot --ref v0.43.1
 codex plugin add job-hunt-autopilot@job-hunt-autopilot-marketplace
 ```
 

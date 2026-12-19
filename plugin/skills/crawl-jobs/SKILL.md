@@ -7,7 +7,7 @@ description: Crawls the web for jobs across ATS career pages, company career pag
 
 The `job-crawler` agent finds candidates; the normal gates and agents decide and apply. Nothing here bypasses a gate.
 
-## Settings (panel Profile tab, Automation)
+## Settings (the panel's Settings page)
 
 The crawler runs on every run, scheduled or manual, as part of the company-site hunt (`run-pipeline`), unless profile `companySiteHunt` is false; then it runs only when `keepExploring` and `exploreWebCrawler` are both true. `crawlQueriesPerRun` (default 12, range 1 to 60) sets how many searches one run uses; `runBudgetMinutes` and `explorePercent` bound the time. Asked directly ("crawl for jobs now"), run it once regardless of `keepExploring`.
 

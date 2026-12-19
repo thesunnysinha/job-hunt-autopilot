@@ -1,4 +1,5 @@
 """The control panel design is plugin content: guard its structure and that its script parses."""
+import json
 import re
 import shutil
 import subprocess
@@ -595,7 +596,7 @@ S.meta.telegram={linked:false,setupCommand:'python3 "/x/plugin/scripts/jobhunt_t
 if(!view().includes('python3 "/x/plugin/scripts/jobhunt_telegram.py" setup'))throw new Error("exact command not shown");
 S.meta={telegram:{linked:true,bot:"sample_hunt_bot",folder:"/tmp/sample-tg",checkedAt:"2026-12-19T06:00:00Z"},telegramSentAt:"2026-12-19T06:05:00Z",telegramError:"Sample problem"};
 out=view();
-for(const need of ["Linked to @sample_hunt_bot","is on","last sent 2026-12-19","Automation","/tmp/sample-tg","Sample problem"])if(!out.includes(need))throw new Error("linked: missing "+need);
+for(const need of ["Linked to @sample_hunt_bot","is on","last sent 2026-12-19","Telegram switch","/tmp/sample-tg","Sample problem"])if(!out.includes(need))throw new Error("linked: missing "+need);
 S.profile.telegramMode="off";if(!view().includes("is off"))throw new Error("off not shown");
 S.meta={telegram:{linked:true}};if(view().includes("@"))throw new Error("no bot name means no @");
 const inputs=[];const walk=n=>{if(n&&n.nodeType===1){if(n.tag==="input"||n.tag==="textarea")inputs.push(n);n.kids.forEach(walk)}};walk(telegramCard());
@@ -617,3 +618,64 @@ def test_codex_panel_has_no_telegram_card_or_switch():
     page = (root / "dist/server/index.js").read_text()
     assert "alwaysCard(),telegramCard()" not in page and "telegramMode\\\",\\\"Telegram" not in page
     assert "Telegram: send each run" not in page
+
+
+def _js_list(name: str):
+    src = re.search(rf"^const {name}=(\[.*?\]);$", HTML, re.S | re.M).group(1)
+    return json.loads(src)
+
+
+def test_settings_have_their_own_section_and_every_field_has_one_home():
+    groups = {g: [f[0] for f in fs] for g, fs in _js_list("PROFILE_GROUPS")}
+    sections = _js_list("SETTINGS_SECTIONS")
+    in_settings = [k for _, keys in sections for k in keys]
+    assert len(in_settings) == len(set(in_settings)), "a setting is listed twice"
+    # every Automation and Drive field is on Settings, every personal field stays on Profile
+    assert set(in_settings) == set(groups["Automation"]) | set(groups["Drive and tracker"])
+    for g in ("Identity", "Targeting", "Experience and pay"):
+        assert not set(groups[g]) & set(in_settings), g
+    for n in ('["settings","Settings"]', "settings:settingsView", 'settings:"Settings"', "settings:'"):
+        assert n in HTML, n
+    assert "under Automation" not in HTML and "Profile, under" not in HTML
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_profile_and_settings_views_render_and_save_only_their_own_fields(tmp_path):
+    js = re.search(r"<script>(.*)</script>", HTML, re.S).group(1)
+    pick = lambda name: re.search(rf"^function {name}\(.*?(?=^function |\Z)", js, re.S | re.M).group(0)
+    consts = "\n".join(re.search(rf"^const {n}=.*?;$", js, re.M | re.S).group(0)
+                       for n in ("PROFILE_GROUPS", "KNOWN", "SETTINGS_SECTIONS"))  # ALWAYS_KINDS comes with uploadCard
+    harness = """
+const text=n=>n==null?"":n.nodeType===3?n.data:(n.kids||[]).map(text).join(" ");
+const all=n=>n&&n.nodeType===1?[n,...n.kids.flatMap(all)]:[];
+global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},on:{},value:"",checked:false,set className(v){this.attrs.class=v},
+  addEventListener(k,f){this.on[k]=f},setAttribute(k,v){this.attrs[k]=v;if(k==="value")this.value=v;if(k==="checked")this.checked=true},append(c){this.kids.push(c)}}),
+  createTextNode:s=>({nodeType:3,data:s})};
+const updates=[],how=[];const S={profile:{name:"Sample Person",telegramMode:"off",outreachMode:"on",customFact:"x"},profileExists:false,meta:{},ready:{},
+  dbh:{collection:()=>({doc:()=>({update:d=>{updates.push(d);how.push("update");return Promise.resolve()},set:d=>{updates.push(d);how.push("set");return Promise.resolve()}})})}};
+const toast=()=>{},fmt=t=>String(t).slice(0,10),save=()=>Promise.resolve(true),OUT_ON=v=>v===true||["on","true","1","yes"].includes(String(v).toLowerCase());
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "uploadCard", "approveUploads", "isAlways", "setAlways", "alwaysCard",
+                                                   "telegramCard", "formView", "profileView", "settingsView")) + """
+(async()=>{
+const ids=v=>v.flatMap(all).filter(n=>n.attrs&&n.attrs.id&&n.attrs.id.startsWith("pf_")).map(n=>n.attrs.id.slice(3));
+const p=profileView(),s=settingsView();const pi=ids(p),si=ids(s);
+for(const k of ["name","roles","totalExp","customFact"])if(!pi.includes(k))throw new Error("profile misses "+k);
+for(const k of ["telegramMode","outreachMode","trackerSheetId","tailorResume"])if(!si.includes(k))throw new Error("settings misses "+k);
+if(pi.some(k=>si.includes(k)))throw new Error("a field is on both pages");
+const pt=p.map(text).join(" "),st=s.map(text).join(" ");
+for(const need of ["Resume uploads","Save profile"])if(!pt.includes(need))throw new Error("profile: "+need);
+for(const need of ["Always allow","Telegram","Save settings","Applying","Exploring"])if(!st.includes(need))throw new Error("settings: "+need);
+const sel=all(s[0]).find(n=>n.attrs.id==="pf_telegramMode");if(!sel.kids.find(o=>o.attrs.value==="off"&&"selected" in o.attrs))throw new Error("saved off not selected");
+const btn=v=>v.flatMap(all).find(n=>n.tag==="button"&&/^Save (profile|settings)$/.test(text(n).trim()));
+await btn(s).on.click();if(updates.length)throw new Error("saved before the profile had loaded");
+S.ready.profile=true;await btn(s).on.click();await btn(p).on.click();
+if(!("telegramMode" in updates[0])||"name" in updates[0])throw new Error("settings save wrote other fields");
+if(!("name" in updates[1])||"telegramMode" in updates[1])throw new Error("profile save wrote other fields");
+// the first save creates the record; the second must merge into it, never replace what the first page saved
+if(how.join()!=="set,update")throw new Error("second save replaced the record: "+how.join());
+console.log("ok")})().catch(e=>{console.error(e.message);process.exit(1)});
+"""
+    f = tmp_path / "p.js"
+    f.write_text(harness)
+    r = subprocess.run(["node", str(f)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr + r.stdout

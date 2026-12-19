@@ -1,6 +1,6 @@
 # Settings and defaults
 
-Every setting lives in `profile/main` on your Control Panel and is changed on the panel's Profile page. An unset
+Every setting lives in `profile/main` on your Control Panel and is changed on the panel's Settings page (facts about you are on the Profile page). An unset
 setting uses the default below. The full field list is in `skills/setup-dashboard/SKILL.md`.
 
 ## What the hunt does

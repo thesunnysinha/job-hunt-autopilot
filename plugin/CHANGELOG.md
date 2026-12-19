@@ -4,6 +4,11 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.43.1] - 2026-12-19
+
+### Changed
+- Settings has its own page in the panel's sidebar. Profile keeps only facts about you (identity, what you are looking for, experience and pay, other saved facts) and your resume uploads. Settings holds how the hunt runs, in short groups (applying; browser, time and schedule; exploring; follow-ups and referrals; recruiter outreach; Telegram with its card; Drive and tracker) plus Always allow. Each page saves only its own fields, and every saved value stays as it was.
+
 ## [0.43.0] - 2026-12-19
 
 ### Added

@@ -217,7 +217,7 @@ def test_the_panel_and_the_run_set_telegram_up_without_the_token():
     pipe = (ROOT / "skills/run-pipeline/SKILL.md").read_text()
     assert "telegramMode" in pipe and "meta/main" in pipe and "setupCommand" in pipe
     skill = (ROOT / "skills/setup-telegram/SKILL.md").read_text()
-    assert "Profile" in skill and "Telegram card" in skill and "never put it in the panel" in skill
+    assert "Settings" in skill and "Telegram card" in skill and "never put it in the panel" in skill
     schema = (ROOT / "skills/setup-dashboard/SKILL.md").read_text()
     assert "telegramMode" in schema and "setupCommand" in schema
 

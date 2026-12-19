@@ -154,6 +154,9 @@ def test_an_unreleased_migration_counts_as_the_current_version():
     mig = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mig)
     cur = mig.current_version()
+    # a release names its migrations; one added since stays "unreleased" until then and counts as the current version
+    mig.MIGRATIONS = [*mig.MIGRATIONS, ("unreleased", "sample_step", "A sample change", "", False, "")]
     steps = {s["id"]: s for s in mig.plan("0.42.0", set())["steps"]}
-    assert steps["company_invites"]["since"] == cur
-    assert "company_invites" not in {s["id"] for s in mig.plan(cur, set())["steps"]}
+    assert steps["sample_step"]["since"] == cur
+    assert steps["company_invites"]["since"] == "0.43.0"
+    assert "sample_step" not in {s["id"] for s in mig.plan(cur, set())["steps"]}

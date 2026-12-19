@@ -5,7 +5,7 @@ description: One-time setup of a job seeker's profile before applying. Use when 
 
 # Set up the job profile
 
-Save the interview result to the Job Hunt Control Panel database as `profile/main` (run `setup-dashboard` first if no dashboard exists). Every apply skill reads it. It is the only source of screening-form answers. The user can also edit it in the panel's Profile tab. Keep a copy as `job-profile.md` in the connected folder only if the user asks.
+Save the interview result to the Job Hunt Control Panel database as `profile/main` (run `setup-dashboard` first if no dashboard exists). Every apply skill reads it. It is the only source of screening-form answers. The user can also edit it in the panel: facts on the Profile page, how the hunt runs on the Settings page. Keep a copy as `job-profile.md` in the connected folder only if the user asks.
 
 ## Steps
 
