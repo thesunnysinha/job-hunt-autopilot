@@ -679,3 +679,18 @@ console.log("ok")})().catch(e=>{console.error(e.message);process.exit(1)});
     f.write_text(harness)
     r = subprocess.run(["node", str(f)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr + r.stdout
+
+
+def test_sidebar_groups_put_related_pages_together_and_keep_every_page():
+    groups = _js_list("GROUPS")
+    pages = [p for _, items in groups for p, _ in items]
+    views = re.search(r"^const VIEWS=\{(.*?)\};", HTML, re.M).group(1)
+    view_ids = {k.split(":")[0] for k in views.split(",")}
+    assert sorted(pages) == sorted(view_ids) and len(pages) == len(set(pages)), "every page once, none lost"
+    where = {p: g for g, items in groups for p, _ in items}
+    assert where["inbox"] == where["referrals"] == where["outreach"]  # messages and drafts
+    assert where["queue"] == where["applications"] == where["documents"]  # jobs
+    assert where["platforms"] == where["sync"] == where["accounts"]  # sites and the accounts on them
+    assert where["profile"] == where["answers"]  # facts about you
+    assert where["settings"] == where["schedule"] == where["memory"]  # how the hunt runs
+    assert where["overview"] == where["attention"]

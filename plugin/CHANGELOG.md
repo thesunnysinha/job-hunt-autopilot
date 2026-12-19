@@ -4,6 +4,14 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.43.2] - 2026-12-19
+
+### Changed
+- The panel's sidebar groups related pages together: Today (Overview, Your turn), Jobs (Job queue, Applications, Documents, Insights), Messages (Inbox, Referrals, Outreach), Sites and accounts (Platforms, Platform sync, Accounts), About you (Profile, Answers) and How it runs (Settings, Schedule, Memory). Every page, link and saved value stays as it was.
+
+### Fixed
+- Upgrading no longer lists panel changes from versions your panel already has as new work each time.
+
 ## [0.43.1] - 2026-12-19
 
 ### Changed

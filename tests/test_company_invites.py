@@ -160,3 +160,17 @@ def test_an_unreleased_migration_counts_as_the_current_version():
     assert steps["sample_step"]["since"] == cur
     assert steps["company_invites"]["since"] == "0.43.0"
     assert "sample_step" not in {s["id"] for s in mig.plan(cur, set())["steps"]}
+
+
+def test_a_panel_republish_is_not_planned_again_once_its_version_is_reached():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("mig", ROOT / "scripts/jobhunt_migrate.py")
+    mig = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mig)
+    cur = mig.current_version()
+    have = {c for *_, c, _a, _q in mig.MIGRATIONS if c and c != "dashboard"}
+    assert mig.plan(cur, have)["steps"] == []
+    ids = [s["id"] for s in mig.plan("0.43.0", have)["steps"]]
+    assert ids[:2] == ["settings_section", "sidebar_groups"]
+    vers = [mig.vt(v) for v, *_ in mig.MIGRATIONS if v.startswith("0.4")]
+    assert vers == sorted(vers), "0.4x migrations are listed oldest first, so upgrades run them in order"

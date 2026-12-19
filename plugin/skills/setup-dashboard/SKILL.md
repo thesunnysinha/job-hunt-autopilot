@@ -50,7 +50,7 @@ The panel is a private artifact backed by its own database. It is the source of 
 
 ## The panel design is part of the plugin
 
-`references/dashboard.html` is the one source of the design: left sidebar (Overview, Your turn, Job queue, Applications, Documents, Platforms, Answers, Profile for facts about the user, Settings for how the hunt runs), overview charts, platform health, a detail drawer per application, Drive and tracker links, grouped profile settings, light and dark themes. Never hand-write a different page, and never edit the design inside a published artifact only, or it is lost on the next install.
+`references/dashboard.html` is the one source of the design: left sidebar in six groups (Today: Overview, Your turn; Jobs: Job queue, Applications, Documents, Insights; Messages: Inbox, Referrals, Outreach; Sites and accounts: Platforms, Platform sync, Accounts; About you: Profile for facts about the user, Answers; How it runs: Settings, Schedule, Memory), overview charts, platform health, a detail drawer per application, Drive and tracker links, grouped profile settings, light and dark themes. Never hand-write a different page, and never edit the design inside a published artifact only, or it is lost on the next install.
 
 - To change the design: edit `references/dashboard.html`, run `scripts/check.sh` from the repo root (one level above `plugin`), then preview with `?demo` (sample data, nothing saved) before publishing.
 - To apply a newer design to an existing panel: read its slug from `job-hunt-config.md`, call `get_artifact` for the live version, then publish `references/dashboard.html` as `index.html` to the same slug with that `base_version`. The database is separate, so no data is touched and the link stays the same.

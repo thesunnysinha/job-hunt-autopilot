@@ -42,10 +42,11 @@ MIGRATIONS = [
     ("0.42.0", "fewer_human_checks", "Each site is paced with varied waits and rested after repeated human checks, the crawler follows robots.txt, a job at a check is parked with its answers kept or sent another way, and the checks left wait together on Your turn with an I cleared it button (panel republish)", "dashboard", False, ""),
     ("0.43.0", "company_invites", "Each run reads the jobs companies invited you to (Cutshort's invites and the like) before searching; they still pass the fit and answer checks; new applyToInvites setting, on by default (panel republish, scheduled prompt refresh)", "", False, ""),
     ("0.43.0", "always_allow", "Next to Allow, the panel now has Always allow for uploads of your base resume, profile updates and following companies; sends, new accounts and terms still ask each time (panel republish)", "dashboard", False, ""),
-    ("0.43.1", "settings_section", "Settings has its own page in the sidebar: how the hunt runs (applying, limits, exploring, referrals, outreach, Telegram, Always allow, Drive and tracker) is there, and Profile keeps only facts about you and your resume; every saved value stays as it was (panel republish)", "dashboard", False, ""),
     ("0.43.0", "recruiter_outreach", "New Outreach section: when you turn recruiter outreach on (Settings), each run finds recruiters through LinkedIn hiring posts and drafts a short note for each; you approve, edit or skip each one, and only the text you approved goes, to the person you approved it for (panel republish, scheduled prompt refresh)", "dashboard", False, ""),
     ("0.43.0", "telegram_panel", "Telegram on the panel: Settings has a Telegram card with your bot's status, the setup steps and the exact command for your computer, with a Telegram on or off switch; the bot token is still typed only in Terminal (panel republish, scheduled prompt refresh)", "dashboard", False, ""),
     ("0.43.0", "run_lock", "Only one run works at a time: each run takes a run lock on the panel and keeps it alive, and the lock of a run that stopped frees itself 75 minutes after its last sign of life; a Codex panel is redeployed so it can keep the lock (scheduled and catch-up prompt refresh, panel republish)", "dashboard", False, ""),
+    ("0.43.1", "settings_section", "Settings has its own page in the sidebar: how the hunt runs (applying, limits, exploring, referrals, outreach, Telegram, Always allow, Drive and tracker) is there, and Profile keeps only facts about you and your resume; every saved value stays as it was (panel republish)", "dashboard", False, ""),
+    ("0.43.2", "sidebar_groups", "The sidebar groups related pages together: Today (Overview, Your turn), Jobs (Job queue, Applications, Documents, Insights), Messages (Inbox, Referrals, Outreach), Sites and accounts (Platforms, Platform sync, Accounts), About you (Profile, Answers) and How it runs (Settings, Schedule, Memory); every page and saved value stays as it was (panel republish)", "dashboard", False, ""),
     ("0.36.0", "form_recipes", "Forms the hunt has already got through are saved as recipes (labels and sources, never your answers) and replayed next time from your current answers. See them, and turn any off, in Platforms, Saved form recipes.", "dashboard", False, ""),
     ("0.35.0", "interview_prep", "Upcoming interviews in the Inbox now get a prep pack: the role, short company notes with sources, the resume you sent, the numbers you gave on forms and likely questions built from your profile. Open it with Prep pack next to the interview.", "dashboard", False, ""),
     ("0.33.0", "first_run_settings", "Optional plugin options at install (target roles, locations, experience, notice period, quick apply only, job sites at the same time, minutes per run, referrals) prefill empty profile fields during setup; nothing changes for a profile that is already filled", "", False, ""),
@@ -78,7 +79,8 @@ def plan(frm: str, have: set[str]) -> dict:
     steps = []
     for ver, sid, desc, coll, ask, question in MIGRATIONS:
         ver = cur if ver == "unreleased" else ver  # scripts/release.py writes the real version at release
-        if vt(ver) <= base and (not coll or coll in have):
+        # "dashboard" is not a collection: a panel republish from an older version is done once that version is reached
+        if vt(ver) <= base and (not coll or coll == "dashboard" or coll in have):
             continue
         if coll and coll in have and sid != "dashboard":
             continue
