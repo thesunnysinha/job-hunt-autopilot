@@ -4,6 +4,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-19
+
 ### Added
 - Telegram on the panel: Profile has a Telegram card that shows whether your bot is linked (by its public name), when a run last checked and sent, and the setup steps with the exact command for your computer, which each run fills in. A Telegram switch under Automation turns it off for runs without unlinking. The bot token is still typed only in your Terminal: every run reads the panel, so a token saved there would be copied into each run, and the card says so.
 - Recruiter outreach now runs: each run (when outreach is on in Profile, Automation) searches LinkedIn hiring posts, drafts a note for each new recruiter, checks pending connection requests, and sends only the drafts approved in Outreach, exactly as approved and to the person they were approved for. A draft that changed after approval goes back for a new approval. In Codex the drafts are saved for you to send yourself.
