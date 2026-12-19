@@ -47,8 +47,10 @@ def test_personal_mail_in_a_session_without_hunt_work_is_left_alone(cfg):
     assert run(MAIL, personal_mail(), cwd=cfg) is None
 
 
-def test_mail_rules_apply_while_no_panel_is_known():
-    assert run(MAIL, personal_mail())
+def test_mail_rules_follow_hunt_work_even_while_no_panel_is_known():
+    assert run(MAIL, personal_mail()) is None       # a session doing other work sends mail the user approved there
+    run("Skill", {"skill": "job-hunt-autopilot:check-inbox"})
+    assert run(MAIL, personal_mail())               # hunt work: every send needs its gate
 
 
 def test_mail_rules_apply_once_the_session_does_hunt_work(cfg):
@@ -74,11 +76,13 @@ def test_mail_rules_apply_once_the_session_does_hunt_work(cfg):
 
 
 def test_a_prompt_or_slash_command_marks_the_session(cfg):
-    for i, prompt in enumerate(("/job-hunt-autopilot:check-inbox", "/run-pipeline", "Read the dashboard slug from job-hunt-config.md")):
+    for i, prompt in enumerate(("/job-hunt-autopilot:check-inbox", "/run-pipeline")):
         guardscope.decide({"hook_event_name": "UserPromptSubmit", "session_id": f"p{i}", "prompt": prompt})
         assert run(MAIL, personal_mail(), sid=f"p{i}", cwd=cfg), prompt
-    guardscope.decide({"hook_event_name": "UserPromptSubmit", "session_id": "p9", "prompt": "email Sam about dinner"})
-    assert run(MAIL, personal_mail(), sid="p9", cwd=cfg) is None
+    # talking about the plugin is not hunt work; the work itself (a skill, agent or script) marks the session
+    for i, prompt in enumerate(("email Sam about dinner", "Fix the job-hunt-autopilot guard", "is jobhunt done?")):
+        guardscope.decide({"hook_event_name": "UserPromptSubmit", "session_id": f"q{i}", "prompt": prompt})
+        assert run(MAIL, personal_mail(), sid=f"q{i}", cwd=cfg) is None, prompt
 
 
 def test_a_transcript_with_plugin_work_marks_a_resumed_session(cfg, dirs):
@@ -230,4 +234,117 @@ def test_a_transcript_with_bare_names_or_scripts_marks_a_resumed_session(cfg, di
 
 def test_a_grep_on_the_config_learns_no_fake_panel(dirs):
     run("Grep", {"pattern": "dashboard:", "path": "/x/job-hunt-config.md"}, sid="g1")
-    assert run(MAIL, personal_mail(), sid="g2")   # still no panel known, so mail rules apply
+    # still no panel known, so panel rules cover every artifact write
+    assert run(DBW, {"slug": "notes-9", "path": "inbox/a", "data": {"draftStatus": "approved"}}, sid="g2")
+
+
+
+
+def test_hunt_work_keeps_every_rule_for_the_rest_of_the_session(cfg):
+    run("Skill", {"skill": "job-hunt-autopilot:run-pipeline"}, sid="w1", cwd=cfg)
+    for _ in range(3):  # however long the run goes on, browser and chat steps never lift the rules
+        run("mcp__playwright__browser_click", {"element": "Apply"}, sid="w1", cwd=cfg)
+        run("mcp__hearthbot__reply", {"text": "Still working"}, sid="w1", cwd=cfg)
+    assert run(MAIL, personal_mail(), sid="w1", cwd=cfg)
+
+
+def test_an_older_mark_counts_only_if_the_transcript_shows_plugin_work(cfg, dirs):
+    d = dirs / "guard" / "sessions"
+    d.mkdir(parents=True, exist_ok=True)
+    talk = dirs / "talk.jsonl"
+    talk.write_text("\n".join(json.dumps(e) for e in (
+        {"type": "user", "message": {"content": "Fix the job-hunt-autopilot guard"}},
+        {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "mcp__hearthbot__message_thread",
+                                                       "input": {"message": "run job-hunt-autopilot:run-pipeline"}}]}},
+    )) + "\n")
+    work = dirs / "work.jsonl"
+    work.write_text(json.dumps({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "Skill", "input": {"skill": "job-hunt-autopilot:check-inbox"}}]}}) + "\n")
+    for sid, transcript, hunt in (("o1", talk, False), ("o2", work, True), ("o3", None, True)):
+        (d / guardscope._key(sid)).write_text("1")
+        out = run(MAIL, personal_mail(), sid=sid, cwd=cfg, **({"transcript_path": str(transcript)} if transcript else {}))
+        assert bool(out) is hunt, sid
+    assert not (d / guardscope._key("o1")).exists()   # released for good
+    assert run(MAIL, personal_mail(), sid="o1", cwd=cfg, transcript_path=str(talk)) is None
+
+
+def test_talk_does_not_mark_a_session_but_running_or_opening_the_plugin_does(cfg):
+    for name, tool_input in (
+        ("mcp__hearthbot__message_thread", {"message": "Run job-hunt-autopilot:run-pipeline, then jobhunt_gates.py"}),
+        ("mcp__hearthbot__post_message", {"text": "The job-hunt-autopilot guard blocked it"}),
+        ("mcp__claude-artifacts__db_get", {"slug": "panel-123", "path": "profile/main"}),
+    ):
+        run(name, tool_input, sid="chat", cwd=cfg)
+    assert run(MAIL, personal_mail(), sid="chat", cwd=cfg) is None
+    for i, (name, tool_input) in enumerate((
+        ("mcp__shell__run", {"command": f"python3 {ROOT}/scripts/jobhunt_gates.py reply"}),
+        ("mcp__claude-artifacts__db_write", {"slug": "panel-123", "path": "runs/r1", "data": {"status": "running"}}),
+        ("mcp__claude-artifacts__db_get", {"slug": "panel-123", "path": "inbox/t1"}),
+        ("mcp__claude-artifacts__db_list", {"slug": "panel-123", "collection": "outreach"}),
+    )):
+        run(name, tool_input, sid=f"work{i}", cwd=cfg)
+        assert run(MAIL, personal_mail(), sid=f"work{i}", cwd=cfg), name
+
+
+def test_reading_drafts_marks_hunt_work_even_while_no_panel_is_known():
+    run("mcp__claude-artifacts__db_get", {"slug": "notes-9", "path": "profile/main"}, sid="n1")
+    assert run(MAIL, personal_mail(), sid="n1") is None
+    run("mcp__claude-artifacts__db_get", {"slug": "some-panel", "path": "inbox/t1"}, sid="n2")
+    assert run(MAIL, personal_mail(), sid="n2")
+
+
+def test_a_slash_command_in_the_transcript_marks_a_resumed_session(cfg, dirs):
+    t = dirs / "slash.jsonl"
+    t.write_text(json.dumps({"type": "user", "message": {"content": "<command-name>/job-hunt-autopilot:run-pipeline</command-name>"}}) + "\n")
+    assert run(MAIL, personal_mail(), sid="sl1", cwd=cfg, transcript_path=str(t))
+
+
+
+def test_a_run_writing_a_panel_the_config_does_not_name_is_hunt_work(cfg):
+    run(DBW, {"slug": "new-panel-9", "path": "applications/x", "data": {"status": "applied"}}, sid="np", cwd=cfg)
+    assert run(MAIL, personal_mail(), sid="np", cwd=cfg)
+    run(DBW, {"slug": "notes-9", "path": "ideas/a", "data": {"text": "x"}}, sid="nn", cwd=cfg)
+    assert run(MAIL, personal_mail(), sid="nn", cwd=cfg) is None
+
+
+def test_other_mcp_tools_count_by_everything_but_their_talk(cfg):
+    for i, tool_input in enumerate(({"input": f"python3 {ROOT}/scripts/jobhunt_workflow.py recover"},
+                                    {"cwd": str(ROOT), "argv0": "python3"})):
+        run("mcp__shell__exec", tool_input, sid=f"sh{i}", cwd=cfg)
+        assert run(MAIL, personal_mail(), sid=f"sh{i}", cwd=cfg), tool_input
+    run("mcp__notes__create", {"title": "job-hunt-autopilot ideas", "text": "jobhunt plans"}, sid="sh9", cwd=cfg)
+    assert run(MAIL, personal_mail(), sid="sh9", cwd=cfg) is None
+
+
+def test_an_older_mark_backed_by_panel_work_in_the_transcript_is_kept(cfg, dirs):
+    d = dirs / "guard" / "sessions"
+    d.mkdir(parents=True, exist_ok=True)
+    for i, use in enumerate(({"name": DBW, "input": {"slug": "panel-123", "path": "profile/main", "data": {}}},
+                             {"name": "mcp__claude-artifacts__db_get", "input": {"slug": "panel-123", "path": "inbox/t1"}})):
+        t = dirs / f"pw{i}.jsonl"
+        t.write_text(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", **use}]}}) + "\n")
+        (d / guardscope._key(f"pw{i}")).write_text("1")
+        assert run(MAIL, personal_mail(), sid=f"pw{i}", cwd=cfg, transcript_path=str(t)), use
+
+
+def test_a_work_mark_written_while_an_older_one_is_released_is_kept(cfg, dirs, monkeypatch):
+    d = dirs / "guard" / "sessions"
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / guardscope._key("race")
+    f.write_text("1")
+    talk = dirs / "race.jsonl"
+    talk.write_text(json.dumps({"type": "user", "message": {"content": "hello"}}) + "\n")
+    real = guardscope._transcript_shows_hunt
+
+    def parallel_step(*a):
+        guardscope.mark("race")   # another hook marks the session while this one scans
+        return real(*a)
+
+    monkeypatch.setattr(guardscope, "_transcript_shows_hunt", parallel_step)
+    assert run(MAIL, personal_mail(), sid="race", cwd=cfg, transcript_path=str(talk))
+    assert f.read_text() == guardscope.MARK
+
+
+def test_the_bare_plugin_slash_command_marks_the_session(cfg):
+    guardscope.decide({"hook_event_name": "UserPromptSubmit", "session_id": "bare", "prompt": "/job-hunt-autopilot run the hunt"})
+    assert run(MAIL, personal_mail(), sid="bare", cwd=cfg)

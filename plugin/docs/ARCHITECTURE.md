@@ -361,13 +361,15 @@ answer, mail that did not pass the `reply`, `referral_send` or `outreach_send` g
 only you write, and secrets in memory or account records. The send window is keyed by the message text, not the
 recipient: the gate checks the address, and the skill sends to the address the gate allowed.
 
-The typing rules apply in every session. The mail rules apply only in job hunt sessions, and the panel rules apply to
-writes on your panel and, in job hunt sessions, to every artifact write (`scripts/guardscope.py`). A session becomes a
-job hunt session for good once a prompt, slash command or tool call names the plugin, its scripts, its skills, agents
-or workflows or `job-hunt-config.md`, once it works on your panel, or when its transcript shows a plugin skill, agent
-or slash command (a resumed session). Every doubt counts as job hunt work. The panel is known only from
-`job-hunt-config.md`. When the guard cannot tell (no session id, state it cannot read or write, no panel known yet, a
-write that names no artifact, a transcript it cannot read), every rule applies. The Codex guard applies every rule.
+The typing rules apply in every session. The mail rules apply only in sessions that do job hunt work, and the panel
+rules apply to writes on your panel and, in those sessions, to every artifact write (`scripts/guardscope.py`). A
+session does job hunt work for good once it uses a plugin skill, agent, workflow or slash command, runs or opens the
+plugin's scripts or `job-hunt-config.md`, writes your panel, reads the panel's drafts (inbox, referrals, referral asks,
+outreach), or its transcript shows such work. Talking about the plugin is not work: a prompt's words, a chat message
+or another panel read never mark a session, so a reply you approve in another conversation goes out. Inside hunt work
+every doubt counts as job hunt. The panel is known only from `job-hunt-config.md`. When the guard cannot tell (no
+session id, state it cannot read or write, a write that names no artifact, a transcript it cannot read), every rule
+applies, and while no panel is known the panel rules cover every artifact write. The Codex guard applies every rule.
 
 ## Human checks (CAPTCHAs)
 

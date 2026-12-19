@@ -3,7 +3,7 @@
 Install the plugin using the [Codex marketplace commands](https://github.com/thesunnysinha/job-hunt-autopilot#codex). To give the runner a local project, clone the same release tag you installed and open the checkout's `plugin` folder in a Local Codex chat (releases up to 0.42.1 have no `plugin` folder: open the checkout itself). Every path below is relative to that folder.
 
 ```sh
-git clone --depth 1 --branch v0.43.2 https://github.com/thesunnysinha/job-hunt-autopilot.git
+git clone --depth 1 --branch v0.43.3 https://github.com/thesunnysinha/job-hunt-autopilot.git
 ```
 
 Enable **Job Hunt Autopilot** in Codex and review its PreToolUse hook. Codex setup starts with its own Site and profile. If you want to bring over an existing Claude profile or history, use the [optional import guide](IMPORT-CLAUDE.md) after connecting the Site.

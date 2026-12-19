@@ -4,6 +4,11 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.43.3] - 2026-12-19
+
+### Fixed
+- The send guard no longer blocks mail you approve in conversations that only talk about the job hunt. Its mail rules still apply for the whole session once it does hunt work (a plugin skill, agent, workflow, slash command or script, a write to your panel, or a read of the panel's drafts), so a hunt run stays fully guarded. A prompt or chat message that mentions the plugin, another panel read, or a machine with no panel known no longer turns them on, and a session that older versions marked only from such talk is let go once its transcript shows no plugin work.
+
 ## [0.43.2] - 2026-12-19
 
 ### Changed
