@@ -1,6 +1,6 @@
 ---
 name: setup-telegram
-description: Links the user's own Telegram bot so scheduled runs send a summary and each new draft, and read Skip taps, NEW rewrites and /status, /jobs, /help at the next run. Approving stays on the panel. Use when the user says "set up Telegram", "approve from Telegram", "connect my Telegram bot" or "turn off Telegram". No server or deploy; answers come at each run.
+description: Links the user's own Telegram bot so scheduled runs send a summary and each new draft, and read Skip taps, NEW rewrites and /status, /jobs, /help at the next run. Approving stays on the panel. Use when the user says "set up Telegram", "approve from Telegram", "connect my Telegram bot", "turn off Telegram", or cannot find Telegram on the panel. No server or deploy; answers come at each run.
 ---
 
 # Set up Telegram
@@ -15,16 +15,22 @@ that answers arrive at the next scheduled run.
 The bot token is a credential, so it never goes through chat, the panel or a log. The user enters it in a terminal
 on their own computer, where it is stored in a private file. Claude never asks for it, types it or reads the file.
 
+The panel is where the user sees and controls it: the Telegram card in Profile shows whether a bot is linked (and
+its public username), the setup steps with the exact command for their computer, and why the token is not typed
+there. The switch is `telegramMode` under Automation. Each run refreshes the card from `jobhunt_telegram.py status`.
+Every run reads the panel, so a token saved there would land in every run; that is why the card has no token field.
+
 ## Steps
 
 1. Check `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_telegram.py status`. If it says `configured`, tell the user it
    is already linked and offer to turn it off instead (step 4).
-2. Give the user these steps, in plain words:
+2. Point the user to the Telegram card in Profile, which shows these steps and the exact command once a run has
+   filled it in, or give them in plain words:
    1. In Telegram, open @BotFather, send `/newbot`, pick a name and a username ending in `bot`. BotFather replies
       with a token. Keep that chat private.
    2. In a terminal on this computer, run
-      `python3 "<the plugin folder>/scripts/jobhunt_telegram.py" setup` (give the real folder path from
-      `${CLAUDE_PLUGIN_ROOT}`), paste the token when asked (it is hidden while typing), then send the bot `/start` with the
+      the `setupCommand` that `status` prints (it holds the real plugin folder, and the Telegram folder when
+      `JOBHUNT_TELEGRAM_DIR` is set), paste the token when asked (it is hidden while typing), then send the bot `/start` with the
       short code the terminal shows, within three minutes, and confirm the name it shows. The bot replies "Linked."
    Explain that only that one private chat is listened to; messages from anyone else are ignored.
 3. When the user says it is done, check `status` again and tell them what happens at each run: a summary line, each
@@ -32,7 +38,8 @@ on their own computer, where it is stored in a private file. Claude never asks f
    on the panel), and `/status`, `/jobs` and `/help` are answered. If they asked to approve from Telegram, say plainly
    that approving stays on the panel, and why: Telegram shows only the text, not who it goes to, and a tap recorded
    on this computer could be faked by a script, which the panel's approval cannot.
-4. To turn it off, tell the user to delete the `telegram` folder under `~/.claude/job-hunt-autopilot/` (or the
+4. To pause it, tell the user to set Telegram to `off` under Automation in Profile and press Save; runs then skip
+   it. To unlink it completely, tell the user to delete the `telegram` folder under `~/.claude/job-hunt-autopilot/` (or the
    folder in `JOBHUNT_TELEGRAM_DIR`) and, if they like, the bot in @BotFather with `/deletebot`. Runs then skip
    Telegram.
 

@@ -21,6 +21,10 @@ replaceOnce('await claude.use("mcp")', "null");
 replaceOnce("async function loadSched(){if(S.demo){return}", "async function loadSched(){return;");
 replaceOnce("setTimeout(loadSched,1500);", "");
 replaceOnce('top,cadence,chart,tbl', 'top,chart,tbl');
+// Telegram runs only inside the Claude scheduled hunt; Codex has no Telegram mode, so its panel shows neither the
+// card nor the switch.
+replaceOnce("groups.splice(1,0,uploadCard(),alwaysCard(),telegramCard());", "groups.splice(1,0,uploadCard(),alwaysCard());");
+replaceOnce(`["telegramMode","Telegram: send each run's summary and new drafts to your linked bot",["on","off"]],`, "");
 const start = page.indexOf('h("div",{class:"row"},h("button",{class:"btn sm",onclick:()=>schedAct');
 const end = page.indexOf("\nS.schedErr?", start);
 if (start < 0 || end < 0) throw new Error("The schedule controls changed");

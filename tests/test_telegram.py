@@ -183,3 +183,63 @@ def test_a_failed_send_keeps_what_was_already_sent(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError):
         cli.notify(_docs_file(tmp_path, docs), None)
     assert [v["path"] for v in cli.load_state()["sent"].values()] == ["inbox/t1"]
+
+
+def test_status_names_the_bot_and_never_the_token():
+    folder = str(cli.tg_dir())
+    first = cli.status()
+    assert {k: first[k] for k in ("configured", "chatLinked", "bot", "folder")} == {
+        "configured": False, "chatLinked": False, "bot": "", "folder": folder}
+    cli.save_config({"token": TOKEN, "chatId": CHAT, "bot": "sample_hunt_bot"})
+    out = cli.status()
+    assert (out["configured"], out["chatLinked"], out["bot"]) == (True, True, "sample_hunt_bot")
+    assert TOKEN not in json.dumps(out)
+
+
+def test_setup_saves_the_bot_name_for_the_panel(monkeypatch):
+    code = "abc123"
+    monkeypatch.setattr(cli.getpass, "getpass", lambda *_: TOKEN)
+    monkeypatch.setattr(cli.secrets, "token_hex", lambda n: code)
+    monkeypatch.setattr("builtins.input", lambda *_: "y")
+    replies = {"getMe": {"username": "sample_hunt_bot"}}
+
+    def fake(token, method, payload):
+        if method == "getUpdates":
+            return [] if payload.get("offset") == -1 else [_msg(f"/start {code}", uid=9)]
+        return replies.get(method, {})
+
+    monkeypatch.setattr(cli, "api", fake)
+    assert cli.setup()["configured"] is True
+    assert cli.status()["bot"] == "sample_hunt_bot"
+
+
+def test_the_panel_and_the_run_set_telegram_up_without_the_token():
+    pipe = (ROOT / "skills/run-pipeline/SKILL.md").read_text()
+    assert "telegramMode" in pipe and "meta/main" in pipe and "setupCommand" in pipe
+    skill = (ROOT / "skills/setup-telegram/SKILL.md").read_text()
+    assert "Profile" in skill and "Telegram card" in skill and "never put it in the panel" in skill
+    schema = (ROOT / "skills/setup-dashboard/SKILL.md").read_text()
+    assert "telegramMode" in schema and "setupCommand" in schema
+
+
+def test_a_link_made_before_names_were_saved_gets_the_bot_name_once(monkeypatch, tmp_path):
+    cli.save_config({"token": TOKEN, "chatId": CHAT})
+    calls = []
+
+    def fake(token, method, payload):
+        calls.append(method)
+        return {"username": "sample_hunt_bot"} if method == "getMe" else []
+
+    monkeypatch.setattr(cli, "api", fake)
+    cli.poll(_docs_file(tmp_path))
+    cli.poll(_docs_file(tmp_path))
+    assert calls.count("getMe") == 1 and cli.status()["bot"] == "sample_hunt_bot"
+
+
+def test_setup_command_runs_this_script_and_writes_where_runs_read(monkeypatch):
+    cmd = cli.status()["setupCommand"]
+    script = str(Path(cli.__file__).resolve())
+    # the fixture sets JOBHUNT_TELEGRAM_DIR, so the command carries it and setup writes where runs read
+    assert cmd == f'JOBHUNT_TELEGRAM_DIR="{cli.tg_dir()}" python3 "{script}" setup'
+    monkeypatch.delenv("JOBHUNT_TELEGRAM_DIR")
+    assert cli.status()["setupCommand"] == f'python3 "{script}" setup'

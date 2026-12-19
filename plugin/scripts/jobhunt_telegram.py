@@ -2,7 +2,7 @@
 """Telegram scheduled mode for the job hunt. Stdlib only.
 
   jobhunt_telegram.py setup                  run by the user in a terminal: stores the bot token and links the chat
-  jobhunt_telegram.py status                 {"configured", "chatLinked"}, no network
+  jobhunt_telegram.py status                 {"configured", "chatLinked", "bot", "folder", "setupCommand"}, no network; the panel shows it
   jobhunt_telegram.py poll --docs F          at the start of a run: read taps and commands since the last run
   jobhunt_telegram.py notify --docs F [--summary TEXT]   at the end of a run: send the summary and new drafts
 
@@ -115,8 +115,21 @@ def poll(docs_path) -> dict:
     if out["offset"]:
         state["offset"] = out["offset"]
     save_state(state)
+    _name_the_bot(cfg)
     return {"configured": True, "decisions": out["decisions"], "notes": out["notes"],
             "answered": [r["command"] for r in out["replies"]], "ignored": out["ignored"]}
+
+
+def _name_the_bot(cfg: dict) -> None:
+    """Links made before the bot's name was saved get it once, so the panel can show it. Never fails a run."""
+    if cfg.get("bot"):
+        return
+    try:
+        me = api(cfg["token"], "getMe", {})
+    except RuntimeError:
+        return
+    if isinstance(me, dict) and me.get("username"):
+        save_config({**cfg, "bot": str(me["username"])})
 
 
 def notify(docs_path, summary: str | None) -> dict:
@@ -152,7 +165,7 @@ def setup() -> dict:
     old = api(token, "getUpdates", {"offset": -1, "timeout": 0}) or []  # drop anything sent before setup
     offset = old[-1]["update_id"] + 1 if old else 0
     code = secrets.token_hex(3)
-    print(f"Open @{me.get('username')} in Telegram and send:  /start {code}\nWaiting up to 3 minutes...", file=sys.stderr)
+    print(f"Open @{me.get('username') or 'your bot'} in Telegram and send:  /start {code}\nWaiting up to 3 minutes...", file=sys.stderr)
     deadline = time.time() + 180
     while time.time() < deadline:
         for u in api(token, "getUpdates", {"offset": offset, "timeout": 20}) or []:
@@ -167,11 +180,21 @@ def setup() -> dict:
             answer = input(f"Link the chat of {name or 'this account'} (@{sender.get('username', '?')})? [y/N] ")
             if answer.strip().lower() != "y":
                 return {"configured": False, "error": "not linked; run setup again"}
-            save_config({"token": token, "chatId": chat["id"]})
+            save_config({"token": token, "chatId": chat["id"], "bot": str(me.get("username") or "")})
             save_state({"offset": offset, "sent": {}})
             api(token, "sendMessage", {"chat_id": chat["id"], "text": "Linked. " + tg.HELP_TEXT})
             return {"configured": True, "chatLinked": True}
     return {"configured": False, "error": "no /start with the code arrived; run setup again"}
+
+
+def status() -> dict:
+    """What the panel may show: linked or not and the bot's public username. Never the token."""
+    cfg = load_config()
+    cmd = f'python3 "{Path(__file__).resolve()}" setup'
+    if os.environ.get("JOBHUNT_TELEGRAM_DIR"):  # setup must write where runs read
+        cmd = f'JOBHUNT_TELEGRAM_DIR="{tg_dir()}" ' + cmd
+    return {"configured": bool(cfg), "chatLinked": bool(cfg.get("chatId")), "bot": str(cfg.get("bot") or ""),
+            "folder": str(tg_dir()), "setupCommand": cmd}
 
 
 def main() -> int:
@@ -189,8 +212,7 @@ def main() -> int:
         if a.cmd == "setup":
             out = setup()
         elif a.cmd == "status":
-            cfg = load_config()
-            out = {"configured": bool(cfg), "chatLinked": bool(cfg.get("chatId"))}
+            out = status()
         elif a.cmd == "poll":
             out = poll(a.docs)
         else:

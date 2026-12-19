@@ -563,3 +563,57 @@ def test_outreach_section_wired():
     assert f"const OUT_NOTE_MAX={CONNECT_NOTE_MAX}" in HTML
     skill = (Path(__file__).resolve().parents[1] / "plugin/skills/setup-dashboard/SKILL.md").read_text()
     assert "- `outreach/{id}`" in skill and "approvedBody" in skill.split("- `outreach/{id}`")[1].split("\n")[0]
+
+
+def _telegram_harness(tmp_path, body: str) -> subprocess.CompletedProcess:
+    js = re.search(r"<script>(.*)</script>", HTML, re.S).group(1)
+    pick = lambda name: re.search(rf"^function {name}\(.*?(?=^function |\Z)", js, re.S | re.M).group(0)
+    harness = """
+const text=n=>n==null?"":n.nodeType===3?n.data:(n.kids||[]).map(text).join(" ");
+global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},on:{},value:"",set className(v){this.attrs.class=v},
+  addEventListener(k,f){this.on[k]=f},setAttribute(k,v){this.attrs[k]=v},append(c){this.kids.push(c)}}),
+  createTextNode:s=>({nodeType:3,data:s})};
+const S={profile:{},meta:{}},toasts=[];const toast=m=>toasts.push(m);const fmt=t=>String(t).slice(0,10);
+""" + "\n".join(pick(n) for n in ("h", "telegramCard")) + """
+const view=()=>text(telegramCard());
+(async()=>{
+""" + body + """
+console.log("ok")})().catch(e=>{console.error(e.message);process.exit(1)});
+"""
+    f = tmp_path / "t.js"
+    f.write_text(harness)
+    return subprocess.run(["node", str(f)], capture_output=True, text=True)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_telegram_card_shows_status_switch_and_setup_without_a_token_field(tmp_path):
+    r = _telegram_harness(tmp_path, """
+let out=view();
+for(const need of ["not linked","@BotFather","/newbot","jobhunt_telegram.py\\" setup","next run","password"])
+  if(!out.includes(need))throw new Error("unlinked: missing "+need);
+S.meta.telegram={linked:false,setupCommand:'python3 "/x/plugin/scripts/jobhunt_telegram.py" setup',checkedAt:"2026-12-19T06:00:00Z"};
+if(!view().includes('python3 "/x/plugin/scripts/jobhunt_telegram.py" setup'))throw new Error("exact command not shown");
+S.meta={telegram:{linked:true,bot:"sample_hunt_bot",folder:"/tmp/sample-tg",checkedAt:"2026-12-19T06:00:00Z"},telegramSentAt:"2026-12-19T06:05:00Z",telegramError:"Sample problem"};
+out=view();
+for(const need of ["Linked to @sample_hunt_bot","is on","last sent 2026-12-19","Automation","/tmp/sample-tg","Sample problem"])if(!out.includes(need))throw new Error("linked: missing "+need);
+S.profile.telegramMode="off";if(!view().includes("is off"))throw new Error("off not shown");
+S.meta={telegram:{linked:true}};if(view().includes("@"))throw new Error("no bot name means no @");
+const inputs=[];const walk=n=>{if(n&&n.nodeType===1){if(n.tag==="input"||n.tag==="textarea")inputs.push(n);n.kids.forEach(walk)}};walk(telegramCard());
+if(inputs.length)throw new Error("the card must have no field to type a token into");
+""")
+    assert r.returncode == 0, r.stderr + r.stdout
+
+
+def test_telegram_card_wired():
+    for n in ('["telegramMode"', "telegramCard()"):
+        assert n in HTML, n
+
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_codex_panel_has_no_telegram_card_or_switch():
+    root = Path(__file__).resolve().parents[1] / "plugin/codex-site"
+    subprocess.run(["node", str(root / "build.mjs")], check=True, capture_output=True)
+    page = (root / "dist/server/index.js").read_text()
+    assert "alwaysCard(),telegramCard()" not in page and "telegramMode\\\",\\\"Telegram" not in page
+    assert "Telegram: send each run" not in page
