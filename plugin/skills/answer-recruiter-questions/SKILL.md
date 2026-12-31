@@ -23,7 +23,7 @@ Run it inside the platform lane, after the queue and before discovery, for every
 
 ## Record
 
-- Write the result on the matching `applications/{id}` doc: `recruiterQuestions: {status: answered|waiting_on_you|handed_off, answeredAt, questions: N, pending: [question]}` (read first, pass `ifVersion`). Create the application doc if the panel has none for that job, with `status: "applied"` and `source: "platform"`.
+- Write the result on the matching `applications/{id}` doc: `recruiterQuestions: {status: answered|waiting_on_you|handed_off, answeredAt, questions: N, pending: [question]}` (read first, pass `ifVersion`). Create the application doc if the panel has none for that job, with `status: "applied"`, `source: "platform"`, `tailor: {decision: "not_possible", why: "applied before this run; the resume sent is not known"}` and no `runId`.
 - Return `{platform, found, answered, waiting_on_you, handed_off, items: [{company, role, status}]}` so the orchestrator adds `questionnaires: {found, answered, waitingOnYou}` to the `runs` doc and puts the waiting items in the report.
 
 ## Rules

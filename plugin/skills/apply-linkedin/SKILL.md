@@ -17,7 +17,7 @@ Open a search URL per target keyword:
 
 1. Select the job, then click Easy Apply. If the button does not open the modal, locate it with JavaScript by exact text "Easy Apply" and click it. If a "may not be the best fit" dialog appears, choose Continue applying.
 2. Contact page: confirm email and phone match the profile. Next.
-3. Resume page: keep the pre-selected resume unless the profile names a different one. Next. Browser tools cannot upload files; never try to.
+3. Resume page: keep the pre-selected resume unless the profile names a different one. Next. Browser tools cannot upload files; never try to. So every LinkedIn record you fill carries the `runId` and `tailor: {decision: "not_possible", why: "Easy Apply sends the resume already on LinkedIn"}` (with profile `tailorResume` `never` or unset, `not_needed`), in the same write as `applied` or `to_submit`. If the flow did upload a tailored file, record it as "Tailoring record" in `apply-job-boards` says.
 4. Additional questions: answer only from the profile and saved answers, and run the `answer` gate from `job-gates` for each one. A deny means skip the job or ask the user; never type a denied answer.
    - Numeric fields take numbers only ("12.5", not "12.5 LPA"). Click elsewhere to clear stale "Invalid input".
    - Radio questions: pick the profile answer. Check pre-selected radios; LinkedIn prefills from old answers and they can be wrong (for example "start immediately").
@@ -26,7 +26,7 @@ Open a search URL per target keyword:
 5. Review page: run the `safety` gate for `follow_company` with `always_allowed` (true only when profile `alwaysAllow.follow_company` is set: the user pressed Always allow for following companies on the panel) and `user_approved` (true only when the user asked in chat for this run to follow companies); leave "Follow company" ticked only when it allows, otherwise untick it. Then, by profile `linkedinSubmit`:
    - `you` (the default when unset): do not press Submit. Close the modal with its X and choose **Save** when LinkedIn asks "Save this application?", so every answer stays filled. Write the application with `status: "to_submit"`, `link` (the job page), `filledAt`, the answers given, and `nextStep` "Open the job on LinkedIn, press Easy Apply (your answers are saved), check and press Submit". It shows in the panel's Your turn list for the user to submit. Never press Submit in this mode, and never count it as applied.
    - `claude`: run the `safety` gate for `submit_application`, press Submit once, confirm "Your application was sent", then dismiss.
-6. Submitted by the user: at the start of every LinkedIn lane, open each `to_submit` application's job page. If LinkedIn shows "Applied" (with a date), set `status: "applied"`, `confirmation: "submitted by you on LinkedIn"`, `submittedBy: "user"`, `verified: true`. If the posting says it no longer accepts applications, set `skipped` with "posting closed". Otherwise leave it.
+6. Submitted by the user: at the start of every LinkedIn lane, open each `to_submit` application's job page. If LinkedIn shows "Applied" (with a date), set `status: "applied"`, `confirmation: "submitted by you on LinkedIn"`, `submittedBy: "user"`, `verified: true`, keeping its `runId` and `tailor` (when it has no `tailor`, add `tailor: {decision: "not_possible", why: "filled earlier with the resume already on LinkedIn"}`). If the posting says it no longer accepts applications, set `skipped` with "posting closed". Otherwise leave it.
 7. Never apply when the form asks for a password, payment, an essay on a topic outside the profile, or when a CAPTCHA appears. Skip and list it.
 
 ## Avoid
@@ -35,4 +35,4 @@ Skip postings that route to unknown third-party forms asking for dates the profi
 
 ## Report
 
-After each batch, send a short report: every application (company, role, location), the jobs filled and saved for the user to submit (with links), every screening answer given, which answers were estimates, and what was skipped or blocked. No em dashes, concise, plain language.
+After each batch, send a short report: every application (company, role, location), how many were tailored, not needed, not possible, the jobs filled and saved for the user to submit (with links), every screening answer given, which answers were estimates, and what was skipped or blocked. No em dashes, concise, plain language.

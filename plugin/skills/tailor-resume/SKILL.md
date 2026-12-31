@@ -13,5 +13,9 @@ The base resume in this conversation (pasted text, an attached file, or the prof
 4. Run `humanize-text` on the reworded lines, then the `lint` gate.
 5. Run the `tailor` gate: `echo '<json>' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_gates.py tailor` with `base_resume_text`, `tailored_resume_text`, `base_skills`, `tailored_skills` and `job_skills`. On a deny, fix exactly the listed items and rerun. Never show the user text the gate denied.
 6. Reply with the tailored text first, then a short gap list ("the job asks for Kubernetes and Go; the resume does not show them, so they are not claimed"). If the user may have more facts elsewhere, ask them to add those facts to the base resume first rather than pulling them in yourself.
+7. In a hunt run (a lane or stage that is applying to the job), the reply is not enough, because the file is what gets uploaded:
+   - When Drive is not set up (no `driveRootId` or `baseResumeFileId` on the profile, or no Drive connector), do not tailor; return `not_possible`, "Drive is not set up".
+   - Render the allowed text to the profile's `resumeFormat` (default PDF) within `resumeMaxPages` and save the file in the folder the caller gave. If no file can be rendered, return `not_possible` with why.
+   - Return `{path, basedOn, tailor_allowed}`: `basedOn` is `profile.baseResumeVersion.version`, the version of the base resume you read; `tailor_allowed` is the tailor gate's result for exactly the saved text. The upload gate refuses a tailored file without them.
 
 If Python is unavailable, apply `skills/job-gates/references/gate-rules.md` (tailor section) by hand and say so.

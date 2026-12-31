@@ -46,7 +46,7 @@ whenever a call fails.
 
 ## Wellfound (tested 2026-12-09 and 2026-12-13)
 
-- Read `/jobs/applications` first: it can hold applications the panel lacks. Add those to the panel as `applied`
+- Read `/jobs/applications` first: it can hold applications the panel lacks. Add those to the panel as `applied`, with no `runId` and `tailor: {decision: "not_possible", why: "applied outside this run; the resume sent is not known"}`,
   with `origin: "platform"` and skip those jobs.
 - Role search can list closed jobs: skip a job whose page says it no longer takes applications.
 - An apply sits in a 5 minute undo window. Confirm it on `/jobs/applications` after the window, not before.

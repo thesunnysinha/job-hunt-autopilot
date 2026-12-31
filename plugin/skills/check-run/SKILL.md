@@ -17,6 +17,8 @@ Every run ends here, scheduled or manual, even a run that stopped early. A run t
    - `sync_ran`, `sync_fresh`: sync ran this run and every platform was checked after the run started.
    - `mail_checked`, `reply_sent`: mail was read, and every approved reply was sent or has a recorded reason. A reply approved before this run and still unsent is a `fail`.
    - `applied_verified`, `tracker_logged`: applied jobs have verifier evidence and a tracker row.
+   - `tailoring_recorded`: with `tailorResume` `needed` or `always`, every job this run applied to says `tailor: {decision, why}`, a `tailored` one has its saved file (`resumeFile`), and `always` has no `not_needed`. Otherwise `fail`. A snapshot without a profile is a finding too.
+   - `applied_recorded`: the run and lane `applied` totals are not higher than the applications carrying this run id.
    - `explore_ran`: the crawler ran when it is on.
    - `schedule_alive`: the scheduled task exists, is enabled and has a next run.
 3. The agent writes `check` on the run doc. A `fail` on a `done` run sets its status to `needs_attention`.
