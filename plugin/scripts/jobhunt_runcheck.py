@@ -20,6 +20,7 @@ import sys
 from datetime import datetime, timezone
 
 DONE = {"done", "failed", "skipped", "needs_attention"}
+TAILOR_DECISIONS = ("tailored", "not_needed", "not_possible")
 
 
 def _t(ts):
@@ -41,7 +42,7 @@ def _overlap(lanes):
 
 def check(s: dict) -> dict:
     run = s.get("run") or {}
-    prof = s.get("profile") or {}
+    prof = s.get("profile") if isinstance(s.get("profile"), dict) else {}
     now = _t(s.get("now")) or datetime.now(timezone.utc)
     started, finished = _t(run.get("startedAt")), _t(run.get("finishedAt"))
     status = run.get("status")
@@ -159,6 +160,34 @@ def check(s: dict) -> dict:
         out.append(_f("applied_verified", "warn", f"{len(unver)} of {len(mine)} applied jobs have no verifier evidence."))
     if prof.get("trackerEnabled") and any(not a.get("loggedAt") for a in mine):
         out.append(_f("tracker_logged", "warn", "Some applied jobs are not logged in the tracker sheet."))
+    tailoring = prof.get("tailorResume") in ("needed", "always")
+    # Only records carrying this run id can be judged, so fewer of them than the run says it applied is a finding.
+    claimed = int(max(_num(run.get("applied")), sum(_num(x.get("applied")) for x in lanes)))
+    recorded = sum(1 for a in s.get("applications") or [] if a.get("runId") == run.get("id") and a.get("status") in ("applied", "rejected"))
+    if claimed > recorded:
+        out.append(_f("applied_recorded", "fail" if tailoring else "warn", f"The run counts {claimed} applied, but only {recorded} application record(s) carry its run id, so the rest cannot be checked.", "claude",
+                      "Set runId and tailor on each application this run made, or correct the run and lane totals."))
+    if not prof:
+        out.append(_f("tailoring_recorded", "fail" if claimed or mine else "warn", "The check was given no profile, so it cannot tell whether tailoring was required.", "claude",
+                      "Pass profile/main as profile in the snapshot and run the check again."))
+    elif tailoring:
+        silent, unsaved, skipped = [], [], []
+        for a in mine:
+            t = a.get("tailor") if isinstance(a.get("tailor"), dict) else {}
+            who = str(a.get("company") or a.get("id"))
+            if t.get("decision") not in TAILOR_DECISIONS or not _text(t.get("why")):
+                silent.append(who)
+            elif t["decision"] == "tailored" and not _text(a.get("resumeFile")):
+                unsaved.append(who)
+            elif t["decision"] == "not_needed" and prof["tailorResume"] == "always":
+                skipped.append(who)
+        if silent or unsaved or skipped:
+            parts = [f"{len(names)} applied job(s) {what}, for example {names[0]}"
+                     for names, what in ((silent, "do not say what was done about tailoring"), (unsaved, "say tailored but have no saved file"),
+                                         (skipped, "say tailoring was not needed while it is set to always"))
+                     if names]
+            out.append(_f("tailoring_recorded", "fail", "; ".join(parts) + ".", "claude",
+                          "Set tailor {decision, why} on each application from what was really sent; for a tailored one, save the file with drive-organizer and set resumeFile."))
 
     # blocked records must be actionable (company, role, page link, kind, next step, a real reason)
     vague = {"needs login", "login required", "blocked", "failed", "error", "needs sign up", "needs signup", "needs user", "company site needs login"}

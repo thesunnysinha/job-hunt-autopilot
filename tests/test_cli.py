@@ -267,7 +267,9 @@ def _snap(**kw):
                           {"platform": "foundit", "applied": 1, "startedAt": "2026-12-13T04:06:00Z", "finishedAt": "2026-12-13T04:20:00Z", "status": "done"}]},
         "platforms": [{"id": "naukri", "enabled": True, "loginStatus": "ok", "sync": {"checkedAt": "2026-12-13T04:01:00Z"}},
                       {"id": "foundit", "enabled": True, "loginStatus": "ok", "sync": {"checkedAt": "2026-12-13T04:01:00Z"}}],
-        "inbox": [], "applications": [], "profile": {}, "schedule": {"found": True, "enabled": True, "nextRunAt": "2026-12-13T07:00:00Z"},
+        "inbox": [], "profile": {"name": "Test User"}, "schedule": {"found": True, "enabled": True, "nextRunAt": "2026-12-13T07:00:00Z"},
+        "applications": [{"id": f"done{n}", "company": "Example Co", "role": "Engineer", "status": "applied", "runId": "r1", "verified": True}
+                         for n in range(3)],
     }
     base.update(kw)
     return json.dumps(base)
@@ -527,7 +529,7 @@ def test_runcheck_flags_thin_blocked_records():
     assert code == 3 and ids["blockers_actionable"] == "fail" and ids["blockers_old"] == "warn"
     good = [{"id": "b3", "company": "X", "role": "Engineer", "status": "blocked", "runId": "r1", "blockedUrl": "https://x.com/a",
              "blockedKind": "signup", "nextStep": "You approve the account, the form is pre-filled", "reason": "Company site needs a sign-up before the form opens"}]
-    assert _check(_snap(applications=good))[1]["status"] == "pass"
+    assert _check(_snap(applications=json.loads(_snap())["applications"] + good))[1]["status"] == "pass"
 
 
 

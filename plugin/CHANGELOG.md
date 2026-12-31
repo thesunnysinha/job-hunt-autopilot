@@ -4,6 +4,9 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Added
+- Resume tailoring is recorded on every applied job (tailored, not needed or not possible, with why), lanes run the `tailor-resume` skill before any upload, the report counts each, and with `tailorResume` `needed` or `always` the run check fails a run whose applied job has no record, says tailored without a saved file, or says not needed under `always`. It also reports applications the run counted but did not record under its id, and a check given no profile. A tailored file carries the base resume version and tailor result the upload gate needs, and without Drive nothing is tailored.
+
 ### Fixed
 - Blocked and failed applications are always saved complete: a write that sets either status without a known blocker kind, a reason and a next step is refused with what to add (guard and Codex site commands). `time_budget` is now an accepted kind. The run check also counts the older `needs_answer` and `answers` kinds as waiting on an answer.
 - Catch-up runs: the check now reads the allowed hours and other values as the panel stores them. "any" no longer stops the check with an error, daytime-only wording is understood, hours it cannot read stop the check instead of allowing any hour, and a next run time already in the past no longer causes a missed run to be skipped.

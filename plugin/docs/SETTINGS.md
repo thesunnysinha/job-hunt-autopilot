@@ -41,7 +41,7 @@ Site pacing (varied waits per page load, data call and submit, and rests after r
 |---|---|---|
 | `yearRounding` | `exact` (ask once) | How a whole-number years field is filled when your experience has decimals: `nearest`, `up`, `down` |
 | `noticeOptionRule` | `unset` (next longer, flagged) | Which notice option to pick when a form lacks your exact notice period |
-| `tailorResume` | from setup | Tailor the resume `always`, only when `needed`, or `never`; unset tailors nothing |
+| `tailorResume` | from setup | Tailor the resume `always`, only when `needed`, or `never`; unset tailors nothing. With `needed` or `always`, every applied job records what was done and the run check fails one that does not |
 | `resumeFormat` | from setup | `pdf` or `docx` for tailored resumes |
 | `resumeMaxPages` | from setup | Page limit for a tailored resume |
 | `uploadApproval` | none | Set only by your Allow uploads button: uploads without asking for that one resume version |

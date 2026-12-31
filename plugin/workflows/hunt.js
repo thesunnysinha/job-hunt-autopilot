@@ -218,7 +218,7 @@ if (!lost) await holds()
 phase('Record')
 const report = await agent([
   RULES,
-  'You are the orchestrator for the post-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do step 6 and 6b of "Parallel lanes" and steps 7 and 8 of "Every run" with the lane results below: drive-organizer once, sheet-tracker once, sign-up codes through gmail-handler, the runs doc (mode from the lanes\' real start and finish times, runner "workflow", companySites from the discovery counts, questionnaires and invites summed as steps 6b and 6c of "Every run" say, each lane\'s skipped invites with their reason in the report), and lessons through the memory gate. A lane whose result is null stopped or failed: record it as failed with "lane stopped" and do not rerun it.',
+  'You are the orchestrator for the post-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do step 6 and 6b of "Parallel lanes" and steps 7 and 8 of "Every run" with the lane results below: drive-organizer once (then merge each saved resume link into its applications doc as `resumeFile`), sheet-tracker once, sign-up codes through gmail-handler, the runs doc (mode from the lanes\' real start and finish times, runner "workflow", companySites from the discovery counts, questionnaires and invites summed as steps 6b and 6c of "Every run" say, each lane\'s skipped invites with their reason in the report), and lessons through the memory gate. A lane whose result is null stopped or failed: record it as failed with "lane stopped" and do not rerun it.',
   `runId: ${plan.runId}`,
   // When the lock was lost the record step must still finish, so it gets no beat (whose stop clause would end it).
   ...(lost
