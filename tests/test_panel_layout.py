@@ -139,3 +139,25 @@ if(split("desk",rows).attrs.class.includes("open"))throw new Error("still open")
 
 def test_whats_new_shows_on_the_page_that_opens_first():
     assert 'S.tab==="attention"||S.tab==="overview"?whatsNew():null' in HTML
+
+
+@needs_node
+def test_applications_is_a_list_with_a_box_to_add_a_job_link(tmp_path):
+    run_node(tmp_path, """
+const saves=[],toasts=[];
+const S={sels:{},queue:[],f:{status:"all",platform:"all",q:""},apps:[
+  {id:"a1",company:"Acme",role:"Engineer",status:"applied",date:"2026-01-02"},
+  {id:"a2",company:"Globex",role:"Analyst",status:"to_submit",date:"2026-01-01"}]};
+const $=id=>document.getElementById(id),render=()=>{},scrollTo=()=>{},toast=m=>toasts.push(m),uid=p=>p+"1";
+const save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
+const chip=s=>h("span",{},STATUS_LABEL[s]||s),appBody=a=>[h("p",{},"Detail of "+a.company)],isAttn=()=>false;
+""" + "\n".join([const("STATUS_LABEL"), const("FILTER_LABEL"), const("REPLY_LABEL"), const("day"), const("safeUrl")]
+                   + [function(n) for n in ("h", "pickRow", "split", "addToQueue", "addLinkBox", "filtered", "appList", "applicationsView")]) + """
+const v=applicationsView(),nodes=()=>v.flatMap(all),words=v.map(text).join(" ");
+for(const need of ["to submit 1","Acme","Detail of Acme"])if(!words.includes(need))throw new Error("missing "+need+": "+words);
+if(words.includes("to_submit"))throw new Error("raw status shown");
+const url=nodes().find(n=>n.tag==="input"&&n.attrs.id==="addurl"),add=nodes().find(n=>n.tag==="button"&&text(n).includes("Add to queue"));
+url.value="not a link";add.on.click();if(saves.length)throw new Error("saved a bad link");
+url.value="https://example.com/jobs/1";add.on.click();
+if(saves.length!==1||saves[0][0]!=="queue"||saves[0][2].status!=="pending")throw new Error(JSON.stringify(saves));
+""")
