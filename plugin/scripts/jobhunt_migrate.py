@@ -57,6 +57,7 @@ MIGRATIONS = [
     ("0.29.0", "insights", "New Insights section: per-site scorecard and where replies come from (panel republish)", "", False, ""),
     ("0.29.0", "time_budget", "Each application gets applyMinutesPerJob (default 15) and applyActionsPerJob (default 150) before it is left and retried next run", "", False, ""),
     ("0.26.0", "company_site_hunt", "Every run searches the web and applies on company career sites; new companySiteHunt setting, on by default (panel republish, scheduled prompt refresh)", "", False, ""),
+    ("0.45.0", "panel_redesign", "The panel has a new look: five places in a side rail (a bottom bar on phones), and lists with the open item beside them; every page and saved value stays as it was (panel republish)", "dashboard", False, ""),
     ("0.12.1", "schedule_required", "A schedule is required unless the user chose none", "schedule", True,
      "Schedule not set: ask how often and for how long (setup-schedule)"),
 ]

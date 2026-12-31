@@ -4,16 +4,17 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-31
+
 ### Changed
-- Panel: when the open item leaves a list, nothing else opens in its place; you choose the next one. The list keeps its scroll, and unsaved typing stays with the item you typed it on.
-- The panel has a new look and new navigation: five places (Today, Jobs, Messages, Insights, Setup) in a top bar, or a bottom bar on phones, with Your turn opening first. No page or saved value was removed.
+- The panel has a new look and new navigation: five places (Today, Jobs, Messages, Insights, Setup) in a dark side rail, or a bottom bar on phones, with Your turn opening first. No page or saved value was removed.
 - Your turn is now a list with the open item beside it (on a phone, one then the other). There is one row for everything that waits on you, and you can answer, approve or clear it right there. Resume and platform sync steps no longer stop at six.
 - Applications is a list with the job beside it instead of a table and a slide-over, with a box on top to paste a job link. The filters use plain words.
 - Inbox, Referrals and Outreach use the same list with the open item beside it. Your contacts sit under the referral list.
+- In these lists, nothing else opens in place of an item that leaves; you choose the next one. The list keeps its place, and unsaved typing stays with the item you typed it on.
 - Settings and Profile show one row per setting with on and off switches, and a save bar that says when something is not saved yet. Platforms are rows that open to their fields. On a phone, tables show as cards.
+- Each area has one colour, with one typeface, smaller controls and status shown as a dot with words.
 - In the Codex copy, Import Claude data is now in Settings.
-- Plainer styling throughout: one typeface, smaller controls, ruled panels in place of stacked cards, and status shown as a dot with words.
-- The panel now has a dark side rail and one colour for each area, with lists and the open item side by side without boxes.
 
 ## [0.44.0] - 2026-12-31
 
