@@ -29,7 +29,7 @@ Select applications with `userAction` set and `replyHandled` not true. The user 
 | userAction | do |
 |---|---|
 | `done` | open the platform and verify. Applied only with a confirmation seen there; then set `applied`, adding `tailor: {decision: "not_possible", why: "the user finished it; the resume sent is not known"}` when it has none. If not confirmed, keep `blocked` and update `reason` |
-| `retry` | rerun the apply stage once with the normal gates. A job parked at a human check reopens its `blockedUrl` and reuses its `preparedAnswers`. A new block overwrites the blocker fields and screenshot; a check that shows again parks it again |
+| `retry` | rerun the apply stage once with the normal gates. A job parked at a human check reopens its `blockedUrl` and reuses its `preparedAnswers`. A new block overwrites the blocker fields and screenshot; a check that shows again parks it again. In an unattended run where Chrome is not connected, an `upload` block is not rerun ("Resume uploads" in `browser-fallback`): keep it `blocked` and say so in `handledNote` |
 | `info` | the note is a fact the user stated for this job. Use it through the `answer` gate as `source: stated`; offer to save it to `answers` if it is reusable |
 | `skip` | the panel already set `skipped`; just mark handled |
 
