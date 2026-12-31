@@ -12,6 +12,7 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 - Settings and Profile show one row per setting with on and off switches, and a save bar that says when something is not saved yet. Platforms are rows that open to their fields. On a phone, tables show as cards.
 - In the Codex copy, Import Claude data is now in Settings.
 - Plainer styling throughout: one typeface, smaller controls, ruled panels in place of stacked cards, and status shown as a dot with words.
+- The panel now has a dark side rail and one colour for each area, with lists and the open item side by side without boxes.
 
 ## [0.44.0] - 2026-12-31
 

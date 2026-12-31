@@ -217,3 +217,14 @@ def test_the_codex_import_button_lives_in_settings():
     ui = (DASH.parents[3] / "codex-site/import-ui.js").read_text()
     assert '.brand' not in ui and "S.extras" in ui
     assert '...(S.extras||[]).map(f=>f())' in function("settingsView")
+
+
+def test_each_place_and_desk_group_has_its_own_colour():
+    for place in ("today", "jobs", "messages", "insights", "setup"):
+        assert f"--a-{place}:" in HTML, place
+    assert '"data-place":g' in function("nav")
+    assert "DESK_AREA" in function("split")
+
+
+def test_no_side_bar_marks_the_selected_row():
+    assert "inset 2px 0 0" not in HTML

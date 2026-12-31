@@ -10,7 +10,8 @@
 :root{
   color-scheme:light;
   --bg:#f7f8f9;--surface:#ffffff;--soft:#f3f4f6;--ink:#111827;--mute:#64707d;--line:#e3e6ea;--strong:#cfd4da;
-  --accent:#0f5e66;--accent-bg:#edf5f6;--btnink:#ffffff;
+  --accent:#2747d9;--accent-bg:#f1f3f8;--btnink:#ffffff;--primary:#16181d;--onprimary:#ffffff;--rail:#16181d;
+  --a-today:#e89b12;--a-jobs:#4a68ea;--a-messages:#1fa371;--a-insights:#9c6ade;--a-setup:#8b93a1;
   --applied:#257de0;--attn:#f47230;--skip:#9aa4b2;
   --ok:#1a6b41;--okbg:#e8f4ee;--warn:#8a4b07;--warnbg:#fcf3e4;--bad:#ad3129;--badbg:#fcecea;--idle:#55606c;--idlebg:#eef0f3;
   --radius:8px;--control:6px;--h:32px;--font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
@@ -18,13 +19,13 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   color-scheme:dark;
   --bg:#101316;--surface:#171b1f;--soft:#1e2328;--ink:#e7eaee;--mute:#949eaa;--line:#282e35;--strong:#39414a;
-  --accent:#5cbcc4;--accent-bg:#172a2d;--btnink:#071719;
+  --accent:#8ea2ff;--accent-bg:#20242d;--btnink:#0d1020;--primary:#e7eaee;--onprimary:#16181d;--rail:#0a0c0f;
   --applied:#338ced;--attn:#e76624;--skip:#6d7886;
   --ok:#66c795;--okbg:#152c21;--warn:#e6a95a;--warnbg:#302513;--bad:#f58b80;--badbg:#35201e;--idle:#aab3be;--idlebg:#242a31}}
 :root[data-theme="dark"]{
   color-scheme:dark;
   --bg:#101316;--surface:#171b1f;--soft:#1e2328;--ink:#e7eaee;--mute:#949eaa;--line:#282e35;--strong:#39414a;
-  --accent:#5cbcc4;--accent-bg:#172a2d;--btnink:#071719;
+  --accent:#8ea2ff;--accent-bg:#20242d;--btnink:#0d1020;--primary:#e7eaee;--onprimary:#16181d;--rail:#0a0c0f;
   --applied:#338ced;--attn:#e76624;--skip:#6d7886;
   --ok:#66c795;--okbg:#152c21;--warn:#e6a95a;--warnbg:#302513;--bad:#f58b80;--badbg:#35201e;--idle:#aab3be;--idlebg:#242a31}
 *{box-sizing:border-box}
@@ -162,14 +163,14 @@ legend{font-size:14px;padding:0}
 .split{display:grid;grid-template-columns:minmax(250px,330px) minmax(0,1fr);gap:14px;align-items:start}
 .list-pane{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);max-height:calc(100vh - 80px);overflow:auto;position:sticky;top:62px}
 .list-pane h2{font-size:12px;font-weight:600;color:var(--mute);background:var(--soft);border-bottom:1px solid var(--line);padding:5px 12px;margin:0}
-.pick{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:8px 12px;border-bottom:1px solid var(--line);box-shadow:inset 2px 0 0 transparent;cursor:pointer;flex:none}
+.pick{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer;flex:none}
 .pick:last-child{border-bottom:0}
 .pick b,.pick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pick b{font-weight:600}
 .pick .sub{grid-column:1/-1}
 .pick>.chip{font-weight:400}
 .pick:hover{background:var(--soft)}
-.pick[aria-current=true]{background:var(--accent-bg);box-shadow:inset 2px 0 0 var(--accent)}
+.pick[aria-current=true]{background:var(--accent-bg)}
 .pick:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .detail-pane{min-width:0;display:flex;flex-direction:column;gap:14px;overflow-wrap:anywhere}
 .back{display:none;align-self:flex-start}
@@ -253,6 +254,69 @@ dialog::backdrop{background:rgba(9,12,16,.4)}
   td{border:0;padding:4px 0;overflow-wrap:anywhere}
   td:empty{display:none}
   td[data-label]:not([data-label=""])::before{content:attr(data-label);display:block;font-size:12px;color:var(--mute)}
+}
+
+/* Identity Manual: a dark rail, one colour per area, open list and detail held by rules. */
+:root{--area:var(--a-today)}
+body:has(.nav [data-place=Jobs][aria-current]){--area:var(--a-jobs)}
+body:has(.nav [data-place=Messages][aria-current]){--area:var(--a-messages)}
+body:has(.nav [data-place=Insights][aria-current]){--area:var(--a-insights)}
+body:has(.nav [data-place=Setup][aria-current]){--area:var(--a-setup)}
+body{background:var(--surface)}
+.nav [data-place]::before{content:"";width:9px;height:9px;flex:none;background:var(--a-today)}
+.nav [data-place=Jobs]::before{background:var(--a-jobs)}
+.nav [data-place=Messages]::before{background:var(--a-messages)}
+.nav [data-place=Insights]::before{background:var(--a-insights)}
+.nav [data-place=Setup]::before{background:var(--a-setup)}
+h1{font-size:23px;letter-spacing:-.02em}
+.top{border-bottom:3px solid var(--area);padding-bottom:14px}
+.btn{background:var(--primary);border-color:var(--primary);color:var(--onprimary)}
+.btn:hover{filter:none;opacity:.88}
+.btn.ghost:hover,.btn.danger:hover{opacity:1}
+.btn:active{transform:scale(.98)}
+.pick{grid-template-columns:8px minmax(0,1fr) auto;column-gap:12px;padding:10px 14px 10px 0;box-shadow:none}
+.pick::before{content:"";grid-column:1;grid-row:1/span 2;background:var(--area)}
+.pick[data-area=today]::before{background:var(--a-today)}
+.pick[data-area=jobs]::before{background:var(--a-jobs)}
+.pick[data-area=messages]::before{background:var(--a-messages)}
+.pick[data-area=insights]::before{background:var(--a-insights)}
+.pick[data-area=setup]::before{background:var(--a-setup)}
+.pick b{grid-column:2}
+.pick>.chip{grid-column:3}
+.pick .sub{grid-column:2/-1}
+.pick[aria-current=true]{background:var(--accent-bg);box-shadow:none}
+.split{grid-template-columns:minmax(280px,440px) minmax(0,1fr);gap:0;border-top:1px solid var(--line)}
+.list-pane{border:0;border-right:1px solid var(--line);border-radius:0;top:0;max-height:100vh}
+.list-pane h2{background:var(--surface);padding:14px 14px 6px 20px}
+.detail-pane{padding:20px 0 0 32px;max-width:720px}
+.detail-pane>.card{border:0;padding:0;border-radius:0}
+@media (min-width:861px){
+  body{padding-left:216px}
+  .topbar{position:fixed;top:0;bottom:0;left:0;width:216px;background:var(--rail);border:0;color:#cfd3db;overflow:auto}
+  .bar-row{flex-direction:column;align-items:stretch;gap:0;padding:20px 0;min-height:100%}
+  .brand{padding:0 20px 24px;color:#fff}
+  .brand b{font-size:15px}
+  .mark{background:#fff;color:#16181d}
+  .nav{flex-direction:column;flex:1;gap:2px}
+  .nav button{gap:12px;height:40px;padding:0 20px;border:0;color:#cfd3db}
+  .nav button:hover{color:#fff;background:#ffffff0d}
+  .nav button[aria-current=page]{color:#fff;background:#ffffff1a}
+  .nav button:focus-visible{outline-color:#8ea2ff}
+  .nav .badge{margin-left:auto;background:none;color:#aab1bd}
+  .nextrun{padding:0 20px 12px;color:#aab1bd}
+  .finder,.themebtn{margin:0 12px 8px;border-color:#ffffff24;color:#cfd3db;justify-content:center;height:32px}
+  .finder:hover,.themebtn:hover{color:#fff;border-color:#ffffff55}
+  .finder kbd{border-color:#ffffff33}
+  .content,.foot,.subnav{max-width:1180px;margin-left:0;margin-right:auto}
+  .content{padding:22px 32px 28px}
+  .foot{padding:0 32px 28px}
+  .subnav{width:auto;padding:0 32px;margin-top:8px}
+}
+@media (max-width:860px){
+  .nav [data-place]::before{display:none}
+  .split{border-top:0}
+  .list-pane{border-right:0;max-height:none}
+  .detail-pane{padding:0;max-width:none}
 }
 </style>
 </head>
@@ -440,11 +504,12 @@ return h("div",{class:"card row"},h("div",{class:"sev bad"}),h("div",{class:"gro
 function pickRow(rows,st){let i=rows.findIndex(r=>r.key===st.key);if(i<0)i=Math.max(0,Math.min(st.at,rows.length-1));const r=rows[i];st.at=i;st.key=r?r.key:null;if(!r)st.open=false;return r}
 function split(name,rows){const st=S.sels[name]||(S.sels[name]={key:null,at:0,open:false});const cur=pickRow(rows,st);const list=[];let group="";
   rows.forEach(r=>{if(r.group&&r.group!==group){group=r.group;list.push(h("h2",{},group))}
-  list.push(h("button",{type:"button",class:"pick",id:"row:"+r.key,"aria-current":r===cur?"true":null,onclick:()=>{st.key=r.key;st.open=true;render();scrollTo(0,0)}},h("b",{},r.title),r.status?chip(r.status):r.tag?h("span",{class:"chip"},r.tag):null,r.sub?h("span",{class:"sub"},r.sub):null))});
+  list.push(h("button",{type:"button",class:"pick","data-area":typeof DESK_AREA!=="undefined"&&DESK_AREA[r.group]||null,id:"row:"+r.key,"aria-current":r===cur?"true":null,onclick:()=>{st.key=r.key;st.open=true;render();scrollTo(0,0)}},h("b",{},r.title),r.status?chip(r.status):r.tag?h("span",{class:"chip"},r.tag):null,r.sub?h("span",{class:"sub"},r.sub):null))});
   return h("div",{class:"split"+(st.open?" open":"")},h("div",{class:"list-pane"},list),h("section",{class:"detail-pane","aria-label":"Selected item"},h("button",{type:"button",class:"btn ghost sm back",onclick:()=>{st.open=false;render()}},"Back to the list"),cur?cur.detail():null))}
   
 /* Your turn: one row for each thing the badge counts */
 const DESK_GROUPS=["Unblock applications","Send","Answer","Fix access","Check"];
+const DESK_AREA={"Unblock applications":"today",Send:"messages",Answer:"insights","Fix access":"jobs",Check:"setup"};
 function deskRows(at){const rows=[];const add=(group,key,title,sub,tag,detail)=>rows.push({group:DESK_GROUPS[group],key,title,sub,tag,detail});
   const job=a=>(a.company||"Unknown")+(a.role?" - "+a.role:"");
   at.checks.forEach(a=>add(0,"job:"+a.id,job(a),a.platform||"","human check",()=>checkDetail(a)));
@@ -710,7 +775,7 @@ function icon(id){const s=svg("svg",{viewBox:"0 0 24 24","aria-hidden":"true"});
 function nav(){const A=attention();const C=navCounts(A);const [place,pages]=placeOf(S.tab);S.last=S.last||{};S.last[place]=S.tab;
   const badge=n=>n?h("span",{class:"badge","aria-label":n+" waiting"},n):null;
   const due={Today:()=>A.n,Messages:items=>items.reduce((t,[id])=>t+(C[id]||0),0)};
-  $("nav").replaceChildren(...GROUPS.map(([g,items])=>h("button",{type:"button","aria-current":g===place?"page":null,onclick:()=>goTo(S.last[g]||items[0][0])},icon(PLACE_ICONS[g]),h("span",{},g),badge(due[g]?due[g](items):0))));
+  $("nav").replaceChildren(...GROUPS.map(([g,items])=>h("button",{type:"button","data-place":g,"aria-current":g===place?"page":null,onclick:()=>goTo(S.last[g]||items[0][0])},icon(PLACE_ICONS[g]),h("span",{},g),badge(due[g]?due[g](items):0))));
   const tabs=pages.length>1?pages.map(([id,l])=>h("button",{type:"button","aria-current":S.tab===id?"page":null,onclick:()=>goTo(id)},l,C[id]?h("span",{class:"badge","aria-label":C[id]+" waiting"},C[id]):null)):[];
   $("sub").replaceChildren(...tabs);
   const at=pages.findIndex(x=>x[0]===S.tab);if(tabs[at])$("sub").scrollLeft=tabs[at].offsetLeft-40  // phones: keep the open page in view
