@@ -4,6 +4,8 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-31
+
 ### Added
 - Resume tailoring is recorded on every applied job (tailored, not needed or not possible, with why), lanes run the `tailor-resume` skill before any upload, the report counts each, and with `tailorResume` `needed` or `always` the run check fails a run whose applied job has no record, says tailored without a saved file, or says not needed under `always`. It also reports applications the run counted but did not record under its id, and a check given no profile. A tailored file carries the base resume version and tailor result the upload gate needs, and without Drive nothing is tailored.
 
