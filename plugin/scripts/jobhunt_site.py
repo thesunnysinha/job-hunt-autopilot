@@ -9,6 +9,8 @@ import subprocess
 import sys
 from urllib.parse import quote, urlencode, urlsplit
 
+from guardlib import check_application_write
+
 
 class SiteError(Exception):
     def __init__(self, status):
@@ -108,11 +110,16 @@ def main():
             path += "/" + quote(args.id, safe="")
             if args.command == "get":
                 result = client.call("GET", path)
-            elif args.command == "create":
-                result = client.call("PUT", path, json.load(sys.stdin), {"If-None-Match": "*"})
             else:
-                method = "PATCH" if args.command == "patch" else "PUT"
-                result = client.call(method, path, json.load(sys.stdin), {"If-Match": args.revision})
+                data = json.load(sys.stdin)
+                refused = check_application_write(data) if args.collection == "applications" else None
+                if refused:
+                    raise ValueError(refused)
+                if args.command == "create":
+                    result = client.call("PUT", path, data, {"If-None-Match": "*"})
+                else:
+                    method = "PATCH" if args.command == "patch" else "PUT"
+                    result = client.call(method, path, data, {"If-Match": args.revision})
     except SiteError as error:
         print(str(error), file=sys.stderr)
         return {403: 3, 404: 4, 409: 9}.get(error.status, 1)

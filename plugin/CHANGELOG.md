@@ -5,6 +5,7 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 ## [Unreleased]
 
 ### Fixed
+- Blocked and failed applications are always saved complete: a write that sets either status without a known blocker kind, a reason and a next step is refused with what to add (guard and Codex site commands). `time_budget` is now an accepted kind. The run check also counts the older `needs_answer` and `answers` kinds as waiting on an answer.
 - Catch-up runs: the check now reads the allowed hours and other values as the panel stores them. "any" no longer stops the check with an error, daytime-only wording is understood, hours it cannot read stop the check instead of allowing any hour, and a next run time already in the past no longer causes a missed run to be skipped.
 
 ## [0.43.3] - 2026-12-19

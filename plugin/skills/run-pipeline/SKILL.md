@@ -121,7 +121,7 @@ while ticket.stage not in (done, dropped):
 
 One stuck form must not use up a run. Before starting each job, and again between stages, run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_workflow.py budget` with `now`, `run_started_at` (the `runs` doc), `run_minutes` (the plan's `apply_minutes`, or `runBudgetMinutes`; 0 means no limit), `typical_job_minutes` (this site's `minutes_per_application` from `insights/main`, if any), `job_started_at`, `job_minutes` (profile `applyMinutesPerJob`, default 15, 0 = off), `actions` (browser actions taken on this job so far; count them as you go), `max_actions` (profile `applyActionsPerJob`, default 150, 0 = off), `stage` and `submitted`.
 - `start_next_job: false`: start no new job in this lane; finish what is in progress and return.
-- `stop_job: true`: leave the job before the submit. Record it `failed` with the reason (for example "time budget for one application used up at the apply stage") and `blockedKind: "time_budget"`, with the page link, so the next run can try again. It counts as one attempt; it is not a block for the user.
+- `stop_job: true`: leave the job before the submit. Record it `failed` with the reason (for example "time budget for one application used up at the apply stage") and `blockedKind: "time_budget"`, `nextStep` "the next run tries it again" and the page link, so the next run can try again. It counts as one attempt; it is not a block for the user.
 - It never says stop once the form was submitted or the job reached verify or record: those always finish, so nothing is submitted twice or left unrecorded.
 The cap is time and browser actions. Tokens are not visible from inside a run, so the action count stands in for them.
 

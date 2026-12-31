@@ -201,3 +201,67 @@ def test_approved_text_cannot_be_rewritten_by_claude():
     assert guardlib.check_tool(sr, {"path": "inbox/t1", "field": "draft", "old_str": "Tuesday", "new_str": "Wednesday"}) is None
     assert guardlib.check_tool(w, {"ops": [{"op": "merge", "path": "inbox/t1",
                                             "data": {"draft": "new text", "draftStatus": "proposed"}}]}) is None
+
+
+DBW = "mcp__claude-artifacts__db_write"
+BLOCKED = {"status": "blocked", "blockedKind": "form", "reason": "the form needs a box only you may tick",
+           "nextStep": "you tick the box on the page"}
+
+
+def _app(data, op="merge"):
+    return guardlib.check_tool(DBW, {"ops": [{"op": op, "path": "applications/a1", "data": data}]})
+
+
+@pytest.mark.parametrize("op", ["set", "merge", "update"])
+@pytest.mark.parametrize("status", ["blocked", "failed"])
+def test_blocked_application_write_must_be_complete(op, status):
+    assert _app({**BLOCKED, "status": status}, op) is None
+    for key in ("blockedKind", "reason", "nextStep"):
+        for value in (None, "", "  ", {"__delete__": True}):
+            data = {**BLOCKED, "status": status, key: value}
+            assert key in _app(data, op), (key, value)
+        assert key in _app({k: v for k, v in {**BLOCKED, "status": status}.items() if k != key}, op)
+
+
+@pytest.mark.parametrize("kind", ["needs_answer", "answers", "Answer"])
+def test_unknown_blocker_kind_is_refused_and_the_message_names_the_right_ones(kind):
+    reason = _app({**BLOCKED, "blockedKind": kind})
+    assert "blockedKind" in reason and "'answer'" in reason and "waitingOn" in reason and "applications/a1" in reason
+
+
+def test_time_budget_is_a_kind():
+    assert _app({**BLOCKED, "status": "failed", "blockedKind": "time_budget"}) is None
+
+
+def test_writes_that_leave_status_alone_or_are_not_blocked_are_allowed():
+    assert _app({"screenshotId": "s1"}) is None
+    assert _app({"reason": "answer saved, retry"}) is None
+    assert _app({"blockedKind": "needs_answer"}) is None
+    assert _app({"status": "applied"}, "set") is None
+    assert _app({"status": "skipped", "reason": "x"}) is None
+    assert _app({"status": "expired"}) is None
+    assert guardlib.check_tool(DBW, {"ops": [{"op": "delete", "path": "applications/a1"}]}) is None
+    assert guardlib.check_tool(DBW, {"ops": [{"op": "merge", "path": "queue/q1", "data": {"status": "blocked"}}]}) is None
+
+
+def test_every_shape_of_an_application_write_is_checked():
+    bad = {"status": "blocked"}
+    good = {"op": "set", "path": "applications/a1", "data": BLOCKED}
+    batch = guardlib.check_tool(DBW, {"ops": [good, {"op": "merge", "path": "applications/a2", "data": bad},
+                                             {"op": "set", "path": "/applications/a3", "data": bad}]})
+    assert "applications/a2" in batch and "applications/a3" in batch and "applications/a1" not in batch
+    assert guardlib.check_tool(DBW, {"path": "applications/a1", "data": bad})
+    assert guardlib.check_tool(DBW, {"ops": json.dumps([{"op": "merge", "path": "applications/a1", "data": bad}])})
+    assert guardlib.check_tool(DBW, {"ops": [{"op": "merge", "path": "applications/a1", "data": json.dumps(bad)}]})
+    assert guardlib.check_tool(DBW, {"ops": '[{"path": "applications/a1", broken'})
+    assert guardlib.check_tool("mcp__claude-artifacts__db_write_files", {"files": [{"path": "applications/a1", "file_path": "x.json"}]})
+
+
+def test_partial_edit_cannot_spoil_a_blocked_record():
+    tool = "mcp__claude-artifacts__db_str_replace"
+    edit = lambda field, new, path="applications/a1": guardlib.check_tool(  # noqa: E731
+        tool, {"path": path, "field": field, "old_str": "answer", "new_str": new})
+    assert edit("blockedKind", "needs_answer")
+    assert edit("nextStep", "") and edit("reason", " ")
+    assert edit("nextStep", "you answer it in the panel") is None
+    assert edit("blockedKind", "x", "leads/l1") is None

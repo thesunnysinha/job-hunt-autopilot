@@ -324,3 +324,11 @@ def test_fit_drops_dead_foundit_links_and_dates_that_have_passed():
     assert fit(text="Interview in Jan 5 round, virtual drive Jan 5").allow  # next January, not last
     assert fit(text="We celebrate Dec 1 as founders day").allow
     assert g.fit_gate(g.FitInput(profile=P, job={**J, "text": "walk-in on 1 Dec 2026"})).allow  # no date given, no check
+
+
+def test_transition_accepts_time_budget_like_the_guard():
+    from jobhunt.gates.transition import TransitionInput, transition_gate
+
+    assert transition_gate(TransitionInput(current="new", new="failed", reason="time budget used up at apply stage",
+                                           company="Example Co", role="AI Engineer", kind="time_budget",
+                                           next_step="the next run tries it again")).allow

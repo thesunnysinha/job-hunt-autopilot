@@ -65,5 +65,5 @@ whenever a call fails.
 After a lane's applies, read the site's applied list once (Naukri application history, Foundit applied jobs,
 Hirist `job/detail` `applied`, Wellfound `/jobs/applications`, Instahyre and Cutshort applications) and pass it to
 `jobhunt_workflow.py confirm` with the applications claimed this run. It returns which are confirmed and which are
-not; mark the unconfirmed ones `blocked` with "submitted, but the platform shows no proof yet" so the next run checks
-again. Record a new working call or a changed one in `hunt-memory` and in this file's site entry.
+not; write each unconfirmed update as returned (`blocked`, with its `blockedKind`, `reason` and `nextStep`) so the next
+run checks again. Record a new working call or a changed one in `hunt-memory` and in this file's site entry.

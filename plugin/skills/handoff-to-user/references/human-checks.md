@@ -24,7 +24,7 @@ When a check appears on a job:
 2. Look for another way to the same job with `jobhunt_workflow.py routes` (part 4).
 3. If none, **park** it: save the answers already prepared on the application (`preparedAnswers`, ids only, never
    secrets), keep the tab open where the runtime allows it, write the application `blocked` with
-   `blockedKind: "captcha"`, the exact `blockedUrl`, and `nextStep` "clear the check on the page, then press I cleared
+   `blockedKind: "captcha"`, a one-sentence `reason`, the exact `blockedUrl`, and `nextStep` "clear the check on the page, then press I cleared
    it". Record the check time for `pace`. Move to the next job.
 
 ## 3. One list to clear them

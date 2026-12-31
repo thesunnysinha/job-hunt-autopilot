@@ -1,6 +1,8 @@
 import json, os, subprocess, sys
 from pathlib import Path
 
+import pytest
+
 SCRIPTS = (Path(__file__).resolve().parents[1] / "plugin") / "scripts"
 
 
@@ -571,6 +573,14 @@ def test_runcheck_answer_blocks_need_a_pending_answer_and_a_retry():
     apps[0]["waitingOn"] = ["visa"]
     code, out = _check(_snap(applications=apps, answers=answers + [{"id": "visa", "pending": True, "answer": "", "jobs": ["x"]}]))
     assert "answers_recorded" not in {f["id"] for f in out["findings"]}
+
+
+@pytest.mark.parametrize("kind", ["answer", "needs_answer", "answers"])
+def test_runcheck_old_answer_kinds_still_count_as_waiting_on_an_answer(kind):
+    apps = [{"id": "a1", "company": "Example Co", "role": "AI Engineer", "status": "blocked", "runId": "r1", "blockedKind": kind,
+             "reason": "the form stopped at a required field", "nextStep": "fill it", "blockedUrl": "https://example.com/j/1"}]
+    code, out = _check(_snap(applications=apps))
+    assert any(f["id"] == "answers_recorded" and f["severity"] == "fail" for f in out["findings"])
 
 
 def test_runcheck_board_jobs_left_at_company_site_and_linkedin_to_submit():

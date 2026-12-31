@@ -76,3 +76,26 @@ def test_codex_submission_claim_is_stable_across_boards_and_runs():
     second = {"company": "example co", "role": "senior engineer",
               "url": "https://example.test/jobs/two", "runId": "two"}
     assert claim_submission(FakeSite(), first) == claim_submission(FakeSite(), second)
+
+
+@pytest.mark.parametrize("command", [["create", "applications", "a1"], ["update", "applications", "a1", "r1"],
+                                     ["patch", "applications", "a1", "r1"]])
+def test_codex_site_writes_share_the_blocked_record_rule(command, monkeypatch, capsys):
+    import io
+
+    import jobhunt_site
+
+    calls = []
+
+    class FakeSite:
+        def call(self, *args):
+            calls.append(args)
+            return {}
+
+    monkeypatch.setattr(jobhunt_site, "Site", FakeSite)
+    monkeypatch.setattr(sys, "argv", ["jobhunt_site.py", *command])
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"status": "blocked"})))
+    assert jobhunt_site.main() == 1
+    assert "nextStep" in capsys.readouterr().err and not calls
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"screenshotId": "s1"})))
+    assert jobhunt_site.main() == 0 and calls

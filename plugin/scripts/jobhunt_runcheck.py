@@ -192,7 +192,7 @@ def check(s: dict) -> dict:
         if a.get("waitingOn"):
             if a.get("runId") != run.get("id") and all(w in done for w in a["waitingOn"]):
                 stuck.append(a.get("company") or a.get("id"))
-        elif a.get("runId") == run.get("id") and (a.get("blockedKind") == "answer" or asked.search(str(a.get("reason") or ""))):
+        elif a.get("runId") == run.get("id") and (a.get("blockedKind") in ("answer", "needs_answer", "answers") or asked.search(str(a.get("reason") or ""))):
             unlinked.append(a.get("company") or a.get("id"))
     if unlinked:
         out.append(_f("answers_recorded", "fail", f"{len(unlinked)} job(s) blocked on a form question with no pending answer for you, for example {unlinked[0]}.", "claude",
