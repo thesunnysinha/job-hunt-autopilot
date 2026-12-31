@@ -277,16 +277,16 @@ const text=n=>n==null?"":n.nodeType===3?n.data:(n.kids||[]).map(text).join(" ");
 global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},set className(v){this.attrs.class=v},
   addEventListener(){},setAttribute(k,v){this.attrs[k]=v},append(c){this.kids.push(c)}}),
   createTextNode:s=>({nodeType:3,data:s})};
-const S={referrals:[],asks:[],contacts:[],selRef:null,profile:{}};
+const S={referrals:[],asks:[],contacts:[],sels:{},profile:{}};
 const chip=s=>({nodeType:3,data:"["+s+"]"}),link=(u,t)=>({nodeType:3,data:t}),fmt=t=>String(t).slice(0,10);
 const safeUrl=u=>/^https:\\/\\//.test(u||"")?u:null,save=()=>Promise.resolve(true),del=()=>{},toast=()=>{},render=()=>{},uid=p=>p+"1",confirmDel=()=>true;
-""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "referralsView", "refDrawer", "refBody")) + """
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "pickRow", "split", "referralsView", "refBody")) + """
 const all=()=>referralsView().map(text).join(" ");
 let out=all();
 for(const need of ["People who can refer you","No contacts yet","No referrals yet","up to 10","Every 24 hours","at most 3"])
   if(!out.includes(need))throw new Error("empty: missing "+need);
 """ + sample + """
-S.selRef="r2";out=all();
+S.sels={referrals:{key:"r2",at:0,open:true}};out=all();
 for(const need of ["Sample Contact","Acme","[asking]","[wanted]","[proposed]","2 to check","1 of 1 asked","Approve all 2 drafts","connection request","not connected yet","send it yourself on whatsapp","They referred me","Skip this job"])
   if(!out.includes(need))throw new Error("sample: missing "+need);
 S.profile.referralMode="off";if(!all().includes("Referrals are off"))throw new Error("off note missing");
@@ -311,13 +311,13 @@ const all=n=>n&&n.nodeType===1?[n,...n.kids.flatMap(all)]:[];
 global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},on:{},value:"",set className(v){this.attrs.class=v},
   addEventListener(k,f){this.on[k]=f},setAttribute(k,v){this.attrs[k]=v},append(c){this.kids.push(c);if(this.tag==="textarea"&&c.nodeType===3)this.value+=c.data}}),
   createTextNode:s=>({nodeType:3,data:s})};
-const S={referrals:[],asks:[],contacts:[],selRef:null,profile:{}},saves=[];
+const S={referrals:[],asks:[],contacts:[],sels:{},profile:{}},saves=[];
 const chip=s=>({nodeType:3,data:"["+s+"]"}),link=(u,t)=>({nodeType:3,data:t}),fmt=t=>String(t).slice(0,10);
 const safeUrl=u=>/^https:\\/\\//.test(u||"")?u:null;let save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
 const toasts=[],del=()=>{},toast=m=>toasts.push(m),render=()=>{},uid=p=>p+"1",confirmDel=()=>true;
-""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "referralsView", "refDrawer", "refBody")) + """
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "pickRow", "split", "referralsView", "refBody")) + """
 """ + sample + """
-S.selRef="r2";
+S.sels={referrals:{key:"r2",at:0,open:true}};
 const nodes=()=>referralsView().flatMap(all),btn=l=>nodes().filter(n=>n.tag==="button"&&text(n).trim()===l);
 (async()=>{
 let ns=nodes();ns.find(n=>n.tag==="textarea"&&/Third Contact/.test(n.attrs["aria-label"])).value=" Typed, not saved ";
@@ -485,13 +485,15 @@ const all=n=>n&&n.nodeType===1?[n,...n.kids.flatMap(all)]:[];
 global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},on:{},value:"",set className(v){this.attrs.class=v},
   addEventListener(k,f){this.on[k]=f},setAttribute(k,v){this.attrs[k]=v},append(c){this.kids.push(c);if(this.tag==="textarea"&&c.nodeType===3)this.value+=c.data}}),
   createTextNode:s=>({nodeType:3,data:s})};
-const S={outreach:[],profile:{}},saves=[],toasts=[];
+const S={outreach:[],sels:{},profile:{}},saves=[],toasts=[];
 const chip=s=>({nodeType:3,data:"["+s+"]"}),link=(u,t)=>({nodeType:3,data:t}),fmt=t=>String(t).slice(0,10);
 const safeUrl=u=>/^https:\\/\\//.test(u||"")?u:null;let save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
 const toast=m=>toasts.push(m),render=()=>{};
-""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "outTodo", "outreachItem", "outreachView")) + """
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "pickRow", "split", "outTodo", "outreachItem", "outreachView")) + """
 const nodes=()=>outreachView().flatMap(all),btn=(l,i=0)=>nodes().filter(n=>n.tag==="button"&&text(n).trim()===l)[i];
 const view=()=>outreachView().map(text).join(" ");
+const open=id=>{S.sels={outreach:{key:id,at:0,open:true}}};
+const item=()=>nodes().find(n=>n.attrs.class==="item");
 (async()=>{
 """ + body + """
 console.log("ok")})().catch(e=>{console.error(e.message);process.exit(1)});
@@ -512,14 +514,14 @@ S.outreach=[
  {id:"li-a",recruiterName:"Sample Recruiter",recruiterHeadline:"Talent at Acme",company:"Acme",role:"ML Engineer",postUrl:"https://www.linkedin.com/posts/x",recruiterProfile:"https://www.linkedin.com/in/sample-r",channel:"linkedin",kind:"connect",connection:"none",draft:"Hi, saw your post.",draftStatus:"proposed",createdAt:"2026-12-01T00:00:00Z"},
  {id:"li-b",recruiterName:"Mail Recruiter",company:"Beta",role:"AI Engineer",postUrl:"https://www.linkedin.com/posts/y",channel:"email",kind:"email",address:"jobs@example.com",draft:"Hello",draftStatus:"proposed",draftNote:"Approve it again, please.",createdAt:"2026-12-02T00:00:00Z"},
  {id:"li-c",recruiterName:"Done Recruiter",company:"Gamma",channel:"linkedin",kind:"message",draftKind:"message",draft:"old",approvedBody:"Kept text",draftStatus:"approved",createdAt:"2026-11-01T00:00:00Z"}];
-out=view();
+out=["li-a","li-b"].map(id=>{open(id);return view()}).join(" ");
 for(const need of ["Sample Recruiter","Acme","ML Engineer","connection request","email to jobs@example.com","Approve it again, please.","2 waiting for you","Open the post"])
   if(!out.includes(need))throw new Error("sample: missing "+need);
 if(outTodo().length!==2)throw new Error("todo count");
-if(!nodes().some(n=>n.tag==="textarea"&&n.value==="Kept text"&&"disabled" in n.attrs))throw new Error("approved shows approvedBody, read-only");
-const order=nodes().filter(n=>n.tag==="textarea").map(n=>n.attrs["aria-label"]);
+open("li-c");if(!nodes().some(n=>n.tag==="textarea"&&n.value==="Kept text"&&"disabled" in n.attrs))throw new Error("approved shows approvedBody, read-only");
+const order=nodes().filter(n=>n.attrs.class==="pick").map(text);
 if(!/Sample|Mail/.test(order[0])||/Done/.test(order[0]))throw new Error("waiting drafts first: "+order);
-const it=outreachView().flatMap(all).find(n=>n.attrs.class==="item"&&text(n).includes("Sample Recruiter"));const bs=all(it);const ta=bs.find(n=>n.tag==="textarea");ta.value="  Edited note  ";
+open("li-a");const bs=all(item());const ta=bs.find(n=>n.tag==="textarea");ta.value="  Edited note  ";
 const click=l=>bs.find(n=>n.tag==="button"&&text(n).trim()===l).on.click();
 click("Approve to send");await new Promise(r=>setTimeout(r,0));
 if(JSON.stringify(saves[0])!==JSON.stringify(["outreach","li-a",{draft:"Edited note",approvedBody:"Edited note",approvedKind:"connect",approvedTo:"https://www.linkedin.com/in/sample-r",draftNote:"",draftStatus:"approved",approvedAt:saves[0][2].approvedAt}]))throw new Error("approve: "+JSON.stringify(saves));
@@ -538,10 +540,10 @@ if(saves.length||!/changed/.test(toasts.pop()))throw new Error("a draft turned i
 delete S.outreach[0].draftKind;S.outreach[0].draftStatus="proposed";
 saves.length=0;ta.value="Saved only";click("Save edits");
 if(JSON.stringify(saves[0])!==JSON.stringify(["outreach","li-a",{draft:"Saved only"}]))throw new Error("save edits: "+JSON.stringify(saves));
-saves.length=0;const done=all(outreachView().flatMap(all).find(n=>n.attrs.class==="item"&&text(n).includes("Done Recruiter")));
+saves.length=0;open("li-c");const done=all(item());
 done.find(n=>n.tag==="button"&&text(n).trim()==="Take back approval").on.click();
 if(JSON.stringify(saves[0])!==JSON.stringify(["outreach","li-c",{draftStatus:"proposed",approvedBody:"",approvedKind:"",approvedTo:"",approvedAt:""}]))throw new Error("take back: "+JSON.stringify(saves));
-S.outreach[1].address="";const nomail=all(outreachView().flatMap(all).find(n=>n.attrs.class==="item"&&text(n).includes("Mail Recruiter")));saves.length=0;
+S.outreach[1].address="";open("li-b");const nomail=all(item());saves.length=0;
 nomail.find(n=>n.tag==="button"&&text(n).trim()==="Approve to send").on.click();if(saves.length||!/no address/.test(toasts.pop()))throw new Error("an email with no address was approved");
 S.outreach[2]={...S.outreach[2],draftStatus:"sent"};saves.length=0;done.find(n=>n.tag==="button"&&text(n).trim()==="Take back approval").on.click();if(saves.length)throw new Error("a stale take back wrote");
 if(view().includes("no reply needed"))throw new Error("wrong chip");S.outreach.push({id:"li-d",recruiterName:"New",draftStatus:"none"});if(view().includes("[none]"))throw new Error("none chip shown");

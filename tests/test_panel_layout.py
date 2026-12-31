@@ -161,3 +161,21 @@ url.value="not a link";add.on.click();if(saves.length)throw new Error("saved a b
 url.value="https://example.com/jobs/1";add.on.click();
 if(saves.length!==1||saves[0][0]!=="queue"||saves[0][2].status!=="pending")throw new Error(JSON.stringify(saves));
 """)
+
+
+@needs_node
+def test_approving_a_reply_from_the_inbox_list_keeps_the_text_shown(tmp_path):
+    run_node(tmp_path, """
+const saves=[];const S={sels:{},preps:[],inbox:[
+  {id:"m1",fromName:"Sample Sender",subject:"Hello",draft:"Old text",draftStatus:"proposed",receivedAt:"2026-01-02T10:00"},
+  {id:"m2",fromName:"Other Sender",subject:"News",draftStatus:"none",receivedAt:"2026-01-03T10:00"}]};
+const render=()=>{},scrollTo=()=>{},toast=()=>{},chip=s=>h("span",{},s),link=()=>null,upcoming=()=>[];
+const save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
+""" + "\n".join([const("MAIL_CAT"), const("mailDate"), const("mailRank"), const("prepOf"), const("safeUrl")]
+                   + [function(n) for n in ("h", "pickRow", "split", "inboxView", "mailBody")]) + """
+const nodes=inboxView().flatMap(all),titles=nodes.filter(n=>n.attrs.class==="pick").map(text);
+if(!titles[0].includes("Sample Sender"))throw new Error("waiting drafts come first: "+titles);
+const ta=nodes.find(n=>n.tag==="textarea");ta.value="  New text  ";
+nodes.find(n=>n.tag==="button"&&text(n).trim()==="Approve to send").on.click();
+const [c,id,d]=saves[0];if(saves.length!==1||c!=="inbox"||id!=="m1"||d.approvedBody!=="New text"||d.draftStatus!=="approved")throw new Error(JSON.stringify(saves));
+""")
