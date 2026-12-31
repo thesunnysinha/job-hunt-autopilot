@@ -325,7 +325,7 @@ The full field list is in `skills/setup-dashboard/SKILL.md`. Fields only you wri
 
 ## Where it waits on you
 
-Everything below shows on the panel's **Your turn** list, with counts on the sidebar badges.
+Everything below shows on the panel's **Your turn** list, with counts on the tab badges.
 
 | Waits on you | Why | What you do | What happens next |
 |---|---|---|---|

@@ -4,6 +4,9 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Changed
+- The panel has a new look and new navigation: five places (Today, Jobs, Messages, Insights, Setup) in a top bar, or a bottom bar on phones, with Your turn opening first. No page or saved value was removed.
+
 ## [0.44.0] - 2026-12-31
 
 ### Added
