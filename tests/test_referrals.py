@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -316,12 +317,12 @@ def _route(records=(), **kw):
 def test_a_new_listing_after_a_finished_referral_gets_a_record_of_its_own():
     old = job(id="acme-ml-engineer", state="closed", listingId="naukri:1")
     out = _route([old], listing_id="naukri:2")
-    assert out["route"] == "ask_referral" and out["record"]["id"] == "acme-ml-engineer-2"
-    assert out["asks"][0]["id"] == "acme-ml-engineer-2--c1" and out["asks"][0]["referralId"] == "acme-ml-engineer-2"
+    assert out["route"] == "ask_referral" and out["record"]["id"] == "acme-ml-engineer_2"
+    assert out["asks"][0]["id"] == "acme-ml-engineer_2--c1" and out["asks"][0]["referralId"] == "acme-ml-engineer_2"
     # the next run sees the new record, so the job is held by a record that exists
     assert _route([old, out["record"]], listing_id="naukri:2")["route"] == "already_waiting"
     done = {**out["record"], "state": "done"}
-    assert _route([old, done], listing_id="naukri:3")["record"]["id"] == "acme-ml-engineer-3"
+    assert _route([old, done], listing_id="naukri:3")["record"]["id"] == "acme-ml-engineer_3"
     assert _route([old, done], listing_id="naukri:1")["route"] == "already_done"
     # a finished record still covers the job when either side has no listing id
     assert _route([old])["route"] == "already_done"
@@ -360,7 +361,7 @@ def test_a_copy_on_another_site_of_a_closed_job_is_applied_to_directly_asking_no
 @pytest.mark.parametrize("state", ["skipped", "done", "closed"])
 def test_a_new_id_on_the_same_site_is_a_repost(state):
     out = _copy(state, listing="naukri:2")
-    assert out["route"] == "ask_referral" and out["record"]["id"] == "acme-ml-engineer-2"
+    assert out["route"] == "ask_referral" and out["record"]["id"] == "acme-ml-engineer_2"
 
 
 @pytest.mark.parametrize("state", ["skipped", "done", "closed"])
@@ -388,3 +389,43 @@ def test_a_record_holds_the_same_company_only_not_one_whose_name_starts_with_it(
         out = _route([job(state=state, listingId="naukri:1")], company="Acme Robotics", listing_id="naukri:2")
         assert out["route"] not in ("already_waiting", "already_done"), state
     assert _route([job()], company="Acme Pvt Ltd")["route"] == "already_waiting"
+
+
+VARIANTS = [("Acme", "Engineer, ML"), ("ACME", "engineer  -  ml "), ("Acme Pvt. Ltd.", "Engineer (ML)"), ("Acme, Inc", "Engineer/ML"), ("Acme", "Engineer \u2013 ML")]
+
+
+@pytest.mark.parametrize("state", ["wanted", "asking", "given", "done", "skipped", "closed"])
+@pytest.mark.parametrize("company,role", VARIANTS)
+def test_punctuation_variants_are_the_record_s_job_in_every_state(state, company, role):
+    record = job(id="acme-engineer-ml", role="Engineer - ML", state=state, listingId="naukri:1")
+    live = state in ("wanted", "asking", "given")
+    copy = _route([record], company=company, role=role, listing_id="linkedin:9")
+    assert copy["route"] == ("already_waiting" if live else "apply_now" if state == "closed" else "already_done")
+    assert "asks" not in copy
+    unlisted = _route([record], company=company, role=role)
+    assert unlisted["route"] == ("already_waiting" if live else "already_done")
+
+
+def test_punctuation_variants_name_one_record():
+    ids = {_route(company=c, role=r)["record"]["id"] for c, r in VARIANTS}
+    assert ids == {"acme-engineer-ml"}
+
+
+@pytest.mark.parametrize("one,other", [("C++ Developer", "C# Developer"), ("C++ Developer", "C Developer"),
+                                       ("C# Developer", "C Developer"), ("\u0921\u0947\u0935\u0932\u092a\u0930", "\u0907\u0902\u091c\u0940\u0928\u093f\u092f\u0930"),
+                                       ("Lead " * 20 + "Engineer", "Lead " * 20 + "Manager"),
+                                       ("\u0915\u092e", "\u0915\u093e\u092e")])  # differ by a vowel sign only
+def test_different_roles_stay_different_records(one, other):
+    record = _route(role=one)["record"]
+    for state in ("asking", "done", "skipped", "closed"):
+        out = _route([{**record, "state": state}], role=other)
+        assert out["route"] == "ask_referral" and out["record"]["id"] != record["id"], state
+    # two lanes meeting both in one run must not name them alike either
+    assert _route(role=other)["record"]["id"] != record["id"]
+    assert re.fullmatch(r"[a-z0-9_-]+", record["id"]) and len(record["id"]) <= 80
+
+
+def test_a_repost_number_never_takes_the_name_of_another_role():
+    first = {**_route(role="Engineer")["record"], "state": "done", "listingId": "naukri:1"}
+    repost = _route([first], role="Engineer", listing_id="naukri:2")["record"]["id"]
+    assert repost != _route(role="Engineer 2")["record"]["id"]

@@ -30,13 +30,15 @@ plan   {now, settings, referrals, asks, contacts, inbox, live: {url: open|closed
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote
 
-from jobhunt_followups import _address, _company, _same_company, _when
+from jobhunt_followups import SUFFIX, _address, _same_company, _when
 from jobhunt_outreach import declined as _outreach_declined
 
 TERMINAL = {"done", "closed", "skipped"}
@@ -86,6 +88,18 @@ def _key(*parts) -> str:
     return re.sub(r"[^a-z0-9]+", "-", " ".join(str(p or "") for p in parts).lower()).strip("-")[:80]
 
 
+def _norm(s) -> str:
+    """Case, punctuation and spacing dropped; `+` and `#` kept (C++ and C# are different roles)."""
+    # letters, their vowel signs and numbers of any alphabet; everything else separates words
+    kept = (c if c in "+#" or unicodedata.category(c)[0] in "LMN" else " " for c in str(s or "").lower())
+    return " ".join("".join(kept).split())
+
+
+def _identity(company, role) -> tuple[str, str]:
+    """What makes two jobs the same company and role, for matching records and for naming them."""
+    return " ".join(SUFFIX.sub(" ", _norm(company)).split()), _norm(role)
+
+
 def _usable(c) -> bool:
     return isinstance(c, dict) and bool(str(c.get("name", "")).strip()) and bool(c.get("channel")) and not c.get("disabled")
 
@@ -124,9 +138,8 @@ def _covering(records: list[dict], job: dict, now: datetime) -> tuple[str, dict]
     Its own listing, then a live record for the same company and role (copies on other sites are one opening),
     then a finished one that no listing id tells apart. Otherwise the listing id differs from every finished
     one: on the same site as the last of them it is a repost; on another site, within the window, a copy."""
-    company, role = _company(job.get("company")), str(job.get("role", "")).strip().lower()
-    same_role = [r for r in records if company and _company(r.get("company")) == company
-                 and str(r.get("role", "")).strip().lower() == role]
+    identity = _identity(job.get("company"), job.get("role"))
+    same_role = [r for r in records if identity[0] and _identity(r.get("company"), r.get("role")) == identity]
     held = next((r for r in records if _same_listing(r, job)), None) \
         or next((r for r in same_role if r.get("state") not in TERMINAL), None) \
         or next((r for r in same_role if _same_listing(r, job) is None), None)
@@ -145,13 +158,19 @@ def _covering(records: list[dict], job: dict, now: datetime) -> tuple[str, dict]
 
 
 def _new_record_id(records: list[dict], job: dict) -> str:
-    """From company and role only, so every lane names one opening the same; numbered past earlier records."""
-    base = _key(_company(job.get("company")), job.get("role"))
+    """From company and role only, so every lane names one opening the same; numbered past earlier records.
+
+    Ids are ASCII: symbols and other alphabets are spelled out, and a long name ends in a hash, so that two
+    different jobs never share one. A number follows `_`, which no name contains."""
+    name = " ".join(_identity(job.get("company"), job.get("role"))).replace("+", " plus ").replace("#", " sharp ")
+    base = _key(re.sub(r"[^\x00-\x7f]", lambda m: f"{ord(m[0]):x}", name))
+    if len(base) == 80:
+        base = f"{base[:71]}-{hashlib.sha1(name.encode()).hexdigest()[:8]}"
     taken = {str(r.get("id")) for r in records}
     jid, n = base, 1
     while jid in taken:
         n += 1
-        jid = f"{base}-{n}"
+        jid = f"{base}_{n}"
     return jid
 
 
