@@ -243,7 +243,7 @@ def test_insights_view_renders_with_sample_and_empty_data(tmp_path):
     sample = re.search(r"S\.insights=\{as_of[^\n]*", js).group(0)
     harness = """
 const text=n=>n.nodeType===3?n.data:(n.kids||[]).map(text).join(" ");
-global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},set className(v){this.attrs.class=v},
+global.document={createElement:t=>({nodeType:1,tag:t,querySelectorAll:()=>[],kids:[],attrs:{},set className(v){this.attrs.class=v},
   addEventListener(){},setAttribute(k,v){this.attrs[k]=v},append(c){this.kids.push(c)}}),
   createTextNode:s=>({nodeType:3,data:s})};
 const S={insights:{}};
@@ -274,13 +274,13 @@ def test_referrals_view_renders_with_sample_and_empty_data(tmp_path):
     sample = re.search(r"S\.referrals=\[[^\n]*?S\.asks=\[[^\n]*?S\.contacts=\[[^\n]*?\];", js).group(0)
     harness = """
 const text=n=>n==null?"":n.nodeType===3?n.data:(n.kids||[]).map(text).join(" ");
-global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},set className(v){this.attrs.class=v},
+global.document={createElement:t=>({nodeType:1,tag:t,querySelectorAll:()=>[],kids:[],attrs:{},set className(v){this.attrs.class=v},
   addEventListener(){},setAttribute(k,v){this.attrs[k]=v},append(c){this.kids.push(c)}}),
   createTextNode:s=>({nodeType:3,data:s})};
 const S={referrals:[],asks:[],contacts:[],sels:{},profile:{}};
 const chip=s=>({nodeType:3,data:"["+s+"]"}),link=(u,t)=>({nodeType:3,data:t}),fmt=t=>String(t).slice(0,10);
 const safeUrl=u=>/^https:\\/\\//.test(u||"")?u:null,save=()=>Promise.resolve(true),del=()=>{},toast=()=>{},render=()=>{},uid=p=>p+"1",confirmDel=()=>true;
-""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "pickRow", "split", "referralsView", "refBody")) + """
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "pickRow", "keepTyping", "split", "referralsView", "refBody")) + """
 const all=()=>referralsView().map(text).join(" ");
 let out=all();
 for(const need of ["People who can refer you","No contacts yet","No referrals yet","up to 10","Every 24 hours","at most 3"])
@@ -308,14 +308,14 @@ def test_approving_a_referral_draft_keeps_the_approved_text(tmp_path):
     harness = """
 const text=n=>n==null?"":n.nodeType===3?n.data:(n.kids||[]).map(text).join(" ");
 const all=n=>n&&n.nodeType===1?[n,...n.kids.flatMap(all)]:[];
-global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},on:{},value:"",set className(v){this.attrs.class=v},
+global.document={createElement:t=>({nodeType:1,tag:t,querySelectorAll:()=>[],kids:[],attrs:{},on:{},value:"",set className(v){this.attrs.class=v},
   addEventListener(k,f){this.on[k]=f},setAttribute(k,v){this.attrs[k]=v},append(c){this.kids.push(c);if(this.tag==="textarea"&&c.nodeType===3)this.value+=c.data}}),
   createTextNode:s=>({nodeType:3,data:s})};
 const S={referrals:[],asks:[],contacts:[],sels:{},profile:{}},saves=[];
 const chip=s=>({nodeType:3,data:"["+s+"]"}),link=(u,t)=>({nodeType:3,data:t}),fmt=t=>String(t).slice(0,10);
 const safeUrl=u=>/^https:\\/\\//.test(u||"")?u:null;let save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
 const toasts=[],del=()=>{},toast=m=>toasts.push(m),render=()=>{},uid=p=>p+"1",confirmDel=()=>true;
-""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "pickRow", "split", "referralsView", "refBody")) + """
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "pickRow", "keepTyping", "split", "referralsView", "refBody")) + """
 """ + sample + """
 S.sels={referrals:{key:"r2",at:0,open:true}};
 const nodes=()=>referralsView().flatMap(all),btn=l=>nodes().filter(n=>n.tag==="button"&&text(n).trim()===l);
@@ -482,14 +482,14 @@ def _outreach_harness(tmp_path, body: str) -> subprocess.CompletedProcess:
     harness = """
 const text=n=>n==null?"":n.nodeType===3?n.data:(n.kids||[]).map(text).join(" ");
 const all=n=>n&&n.nodeType===1?[n,...n.kids.flatMap(all)]:[];
-global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},on:{},value:"",set className(v){this.attrs.class=v},
+global.document={createElement:t=>({nodeType:1,tag:t,querySelectorAll:()=>[],kids:[],attrs:{},on:{},value:"",set className(v){this.attrs.class=v},
   addEventListener(k,f){this.on[k]=f},setAttribute(k,v){this.attrs[k]=v},append(c){this.kids.push(c);if(this.tag==="textarea"&&c.nodeType===3)this.value+=c.data}}),
   createTextNode:s=>({nodeType:3,data:s})};
 const S={outreach:[],sels:{},profile:{}},saves=[],toasts=[];
 const chip=s=>({nodeType:3,data:"["+s+"]"}),link=(u,t)=>({nodeType:3,data:t}),fmt=t=>String(t).slice(0,10);
 const safeUrl=u=>/^https:\\/\\//.test(u||"")?u:null;let save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
 const toast=m=>toasts.push(m),render=()=>{};
-""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "pickRow", "split", "outTodo", "outreachItem", "outreachView")) + """
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "pickRow", "keepTyping", "split", "outTodo", "outreachItem", "outreachView")) + """
 const nodes=()=>outreachView().flatMap(all),btn=(l,i=0)=>nodes().filter(n=>n.tag==="button"&&text(n).trim()===l)[i];
 const view=()=>outreachView().map(text).join(" ");
 const open=id=>{S.sels={outreach:{key:id,at:0,open:true}}};
@@ -573,7 +573,7 @@ def _telegram_harness(tmp_path, body: str) -> subprocess.CompletedProcess:
     pick = lambda name: re.search(rf"^function {name}\(.*?(?=^function |\Z)", js, re.S | re.M).group(0)
     harness = """
 const text=n=>n==null?"":n.nodeType===3?n.data:(n.kids||[]).map(text).join(" ");
-global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},on:{},value:"",set className(v){this.attrs.class=v},
+global.document={createElement:t=>({nodeType:1,tag:t,querySelectorAll:()=>[],kids:[],attrs:{},on:{},value:"",set className(v){this.attrs.class=v},
   addEventListener(k,f){this.on[k]=f},setAttribute(k,v){this.attrs[k]=v},append(c){this.kids.push(c)}}),
   createTextNode:s=>({nodeType:3,data:s})};
 const S={profile:{},meta:{}},toasts=[];const toast=m=>toasts.push(m);const fmt=t=>String(t).slice(0,10);
@@ -650,7 +650,7 @@ def test_profile_and_settings_views_render_and_save_only_their_own_fields(tmp_pa
     harness = """
 const text=n=>n==null?"":n.nodeType===3?n.data:(n.kids||[]).map(text).join(" ");
 const all=n=>n&&n.nodeType===1?[n,...n.kids.flatMap(all)]:[];
-global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},on:{},value:"",checked:false,set className(v){this.attrs.class=v},
+global.document={createElement:t=>({nodeType:1,tag:t,querySelectorAll:()=>[],kids:[],attrs:{},on:{},value:"",checked:false,set className(v){this.attrs.class=v},
   addEventListener(k,f){this.on[k]=f},setAttribute(k,v){this.attrs[k]=v;if(k==="value")this.value=v;if(k==="checked")this.checked=true},append(c){this.kids.push(c)}}),
   createTextNode:s=>({nodeType:3,data:s})};
 const updates=[],how=[];const S={profile:{name:"Sample Person",telegramMode:"off",outreachMode:"on",customFact:"x"},profileExists:false,meta:{},ready:{},

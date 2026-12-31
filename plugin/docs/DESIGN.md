@@ -11,7 +11,7 @@ A work tool that reads like a signage system: the person knows the area they are
 - A dark rail with five places (Today, Jobs, Messages, Insights, Setup), and above the page a row for the pages of the current place. At 860px and below the places move to a bottom bar.
 - Each place has one colour (`--a-today` and so on): its square in the rail, the rule under the page title and the key beside each row. Colour marks area and state, never decoration.
 - Your turn opens first. It has one row for everything its badge counts.
-- Things you act on one by one (Your turn, Applications, Inbox, Referrals, Outreach) use `split`: a list with the open item beside it, or one then the other on a phone. When an item is finished the next one is selected.
+- Things you act on one by one (Your turn, Applications, Inbox, Referrals, Outreach) use `split`: a list with the open item beside it, or one then the other on a phone. When the open item leaves the list, nothing else opens until you choose it. Unsaved text is kept only in fields marked `data-keep` with their record.
 - Settings and Profile: one row per field, with a sticky save bar. Platforms: rows that open.
 - Tables stack into cards at 860px and below; `labelCells` gives each cell its column name.
 

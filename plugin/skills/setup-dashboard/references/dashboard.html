@@ -336,6 +336,7 @@ h1{font-size:23px;letter-spacing:-.02em}
 <div id="toast" role="status"></div>
 <script>
 const ICONS={outreach:'<path d="M3 11l18-8-8 18-2-8z"/>',referrals:'<circle cx="8" cy="8" r="3"/><circle cx="17" cy="15" r="3"/><path d="M10.5 9.5l4 4"/><path d="M3 21c0-3 2-5 5-5"/>',insights:'<path d="M4 20h16"/><path d="M7 16v-5M12 16V6M17 16v-8"/>',sync:'<path d="M20 7a8 8 0 0 0-14-2L4 7"/><path d="M4 3v4h4"/><path d="M4 17a8 8 0 0 0 14 2l2-2"/><path d="M20 21v-4h-4"/>',accounts:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/>',memory:'<path d="M5 4h11l3 3v13H5z"/><path d="M8 11h8M8 15h6"/>',schedule:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',inbox:'<path d="M4 4h16v16H4z"/><path d="M4 14h5l1 2h4l1-2h5"/>',queue:'<path d="M4 6h16M4 12h10M4 18h6"/><path d="M18 15v6M15 18h6"/>',overview:'<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',attention:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>',applications:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',documents:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',platforms:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',answers:'<path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/>'};
+const ONE_PANE="(max-width:860px)"; // keep equal to the phone breakpoint in the styles
 const GROUPS=[["Today",[["attention","Your turn"],["overview","Overview"]]],["Jobs",[["applications","Applications"],["queue","Queue"],["documents","Documents"]]],["Messages",[["inbox","Inbox"],["referrals","Referrals"],["outreach","Outreach"]]],["Insights",[["insights","Insights"]]],["Setup",[["platforms","Platforms"],["sync","Platform sync"],["accounts","Accounts"],["profile","Profile"],["answers","Answers"],["settings","Settings"],["schedule","Schedule"],["memory","Memory"]]]];
 const PLACE_ICONS={Today:"attention",Jobs:"applications",Messages:"inbox",Insights:"insights",Setup:"settings"};
 const placeOf=id=>GROUPS.find(g=>g[1].some(x=>x[0]===id))||GROUPS[0];
@@ -401,7 +402,7 @@ return[h("div",{class:"stack"},list,h("div",{class:"above"},cCard))]}
 function outTodo(){return S.outreach.filter(o=>o.draftStatus==="proposed")}
 function outreachItem(o){const now=()=>new Date().toISOString();
 const k=o.draftKind||o.kind;const what=k==="email"?"email to "+(o.address||""):OUT_KIND[k]||"message";const prop=o.draftStatus==="proposed";
-const ta=h("textarea",{rows:k==="connect"?3:5,"aria-label":"Draft for "+(o.recruiterName||""),disabled:!prop},(o.draftStatus==="approved"&&o.approvedBody)||o.draft||"");
+const ta=h("textarea",{rows:k==="connect"?3:5,"data-keep":"out:"+o.id,"aria-label":"Draft for "+(o.recruiterName||""),disabled:!prop},(o.draftStatus==="approved"&&o.approvedBody)||o.draft||"");
 const fresh=()=>{const c=S.outreach.find(x=>x.id===o.id);if(c&&c.draftStatus===o.draftStatus&&(c.draftKind||c.kind)===k&&(c.draft||"")===(o.draft||""))return true;toast("This draft changed since you opened it. Look at it again.");render();return false};const to=k==="email"?o.address:o.recruiterProfile;const upd=d=>()=>{if(fresh())save("outreach",o.id,d,true)};const approve=()=>{const t=ta.value.trim();if(!fresh())return;if(!to){toast("This draft has no "+(k==="email"?"address":"profile")+" to send to, so it cannot be approved");return}if(!t){toast("Write a message first");return}if(/[\u2013\u2014]/.test(t)){toast("Take out the long dash: messages are sent without one");return}if(k==="connect"&&t.length>OUT_NOTE_MAX){toast("A connection note is at most "+OUT_NOTE_MAX+" characters ("+t.length+" now)");return}save("outreach",o.id,{draft:t,approvedBody:t,approvedKind:k,approvedTo:to,draftNote:"",draftStatus:"approved",approvedAt:now()},true).then(ok=>{if(ok)toast("Approved. Claude sends it next run.")})};
 const sent=(o.sent||[]).map(e=>e.kind==="connect"?"request sent":e.kind==="email"?"emailed":"messaged").join(", ");
 const conn=k==="email"?null:o.connection==="connected"?"connected":o.connection==="pending"?"request pending":o.connection==="none"?"not connected":null;
@@ -419,8 +420,8 @@ const asks=refAsks(r).sort((a,b)=>(a.wave||1)-(b.wave||1)||String(a.name).locale
 const done=ok=>{if(ok)toast("Saved. Claude acts on it next run.")};
 const tellJob=ua=>()=>save("referrals",r.id,{userAction:ua,userReplyAt:now()},true).then(done);
 const tas={};const approveAll=()=>{const text=a=>String(tas[a.id]?tas[a.id].value:a.draft||"").trim();const ready=props.filter(a=>text(a)),left=props.length-ready.length;return Promise.all(ready.map(a=>{const t=text(a);return save("referral_asks",a.id,{draft:t,approvedBody:t,draftNote:"",draftStatus:"approved",approvedAt:now()},true)})).then(rs=>{const n=rs.filter(Boolean).length;toast(n<ready.length?"Approved "+n+" of "+ready.length+". Try again for the rest.":"Approved "+n+" message"+(n===1?"":"s")+(left?", "+left+" empty draft"+(left===1?"":"s")+" left for you to write":""))})};
-const person=a=>{const self=a.channel!=="email"&&a.channel!=="linkedin";const ta=h("textarea",{rows:5,"aria-label":"Draft for "+(a.name||""),disabled:a.draftStatus!=="proposed"},(a.draftStatus==="approved"&&a.approvedBody)||a.draft||"");if(a.draftStatus==="proposed")tas[a.id]=ta;
-const ln=h("input",{type:"url","aria-label":"Referral link","placeholder":"Referral link, if they sent one (https://...)",value:a.referralLink||""});
+const person=a=>{const self=a.channel!=="email"&&a.channel!=="linkedin";const ta=h("textarea",{rows:5,"data-keep":"ref:"+a.id,"aria-label":"Draft for "+(a.name||""),disabled:a.draftStatus!=="proposed"},(a.draftStatus==="approved"&&a.approvedBody)||a.draft||"");if(a.draftStatus==="proposed")tas[a.id]=ta;
+const ln=h("input",{type:"url","data-keep":"link:"+a.id,"aria-label":"Referral link","placeholder":"Referral link, if they sent one (https://...)",value:a.referralLink||""});
 const tell=(ua,extra)=>()=>save("referral_asks",a.id,{userAction:ua,userReplyAt:now(),...(extra||{})},true).then(done);
 const where=a.channel+(a.channel==="linkedin"&&a.connection!=="connected"?(a.connection==="pending"?", request pending":", not connected yet"):"")+", wave "+(a.wave||1);
 return h("div",{class:"item",style:"display:block"},h("div",{class:"row"},h("b",{class:"grow"},(a.name||"")+(a.relation?" ("+a.relation+")":"")),chip(a.state||"queued"),h("span",{class:"sub"},where)),h("div",{class:"sub"},sentLine(a)),
@@ -501,11 +502,25 @@ const HANDOFF_LABEL={signup:"Sign up needed",login:"Sign in needed",otp:"Verific
 function handoffCard(x){const code=x.code?h("div",{class:"row",style:"margin-top:8px"},h("span",{class:"sub"},"Code from your email"),h("b",{style:"font-size:20px;letter-spacing:.12em"},x.code),h("button",{class:"btn ghost sm",onclick:()=>{try{navigator.clipboard.writeText(String(x.code));toast("Copied")}catch(e){toast("Select the code and copy it")}}},"Copy")):null;
 return h("div",{class:"card row"},h("div",{class:"sev bad"}),h("div",{class:"grow"},h("div",{class:"row"},h("b",{class:"grow"},(x.company||x.site||"Site")+(x.role?" - "+x.role:"")),h("span",{class:"chip failed"},HANDOFF_LABEL[x.kind]||HANDOFF_LABEL.other)),h("div",{class:"sub"},x.note||"Claude cannot do this step. You type passwords and codes yourself."),code,h("div",{class:"row",style:"margin-top:8px"},link(x.url,"Open the site"),h("button",{class:"btn sm",onclick:()=>save("handoffs",x.id,{status:"done",code:"",finishedAt:new Date().toISOString()},true)},"I did it"))))}
 /* list beside its open item; on phones one at a time */
-function pickRow(rows,st){let i=rows.findIndex(r=>r.key===st.key);if(i<0)i=Math.max(0,Math.min(st.at,rows.length-1));const r=rows[i];st.at=i;st.key=r?r.key:null;if(!r)st.open=false;return r}
-function split(name,rows){const st=S.sels[name]||(S.sels[name]={key:null,at:0,open:false});const cur=pickRow(rows,st);const list=[];let group="";
+function pickRow(rows,st){if(st.key==null&&rows.length)st.key=rows[0].key;
+  const r=rows.find(x=>x.key===st.key);if(!r)st.open=false;return r}
+function keepTyping(pane,typed){pane.querySelectorAll("[data-keep]").forEach(f=>{
+    const k=f.getAttribute("data-keep"),base=f.value,old=typed[k];
+    if(old&&old.base===base&&!f.disabled)f.value=old.value;else delete typed[k];
+    f.addEventListener("input",()=>{typed[k]={base,value:f.value}})})}
+function openItem(st,key){const phone=matchMedia(ONE_PANE).matches;if(phone)st.page=scrollY;
+  st.key=key;st.open=true;render();if(phone){scrollTo(0,0);return}
+  const d=document.querySelector(".detail-pane");
+  if(d&&d.getBoundingClientRect().top<0)d.scrollIntoView()}
+function backToList(st){st.open=false;render();if(matchMedia(ONE_PANE).matches)scrollTo(0,st.page||0)}
+function startOver(name){const st=S.sels[name];if(st){st.open=false;st.key=null;st.top=0}}
+function keepScroll(root){root.querySelectorAll(".list-pane").forEach(p=>{const st=S.sels[p.getAttribute("data-split")];if(st)p.scrollTop=st.top||0})}
+function split(name,rows){const st=S.sels[name]||(S.sels[name]={key:null,open:false});const cur=pickRow(rows,st);const list=[];let group="";
   rows.forEach(r=>{if(r.group&&r.group!==group){group=r.group;list.push(h("h2",{},group))}
-  list.push(h("button",{type:"button",class:"pick","data-area":typeof DESK_AREA!=="undefined"&&DESK_AREA[r.group]||null,id:"row:"+r.key,"aria-current":r===cur?"true":null,onclick:()=>{st.key=r.key;st.open=true;render();scrollTo(0,0)}},h("b",{},r.title),r.status?chip(r.status):r.tag?h("span",{class:"chip"},r.tag):null,r.sub?h("span",{class:"sub"},r.sub):null))});
-  return h("div",{class:"split"+(st.open?" open":"")},h("div",{class:"list-pane"},list),h("section",{class:"detail-pane","aria-label":"Selected item"},h("button",{type:"button",class:"btn ghost sm back",onclick:()=>{st.open=false;render()}},"Back to the list"),cur?cur.detail():null))}
+  list.push(h("button",{type:"button",class:"pick","data-area":typeof DESK_AREA!=="undefined"&&DESK_AREA[r.group]||null,id:"row:"+r.key,"aria-current":r===cur?"true":null,onclick:()=>openItem(st,r.key)},h("b",{},r.title),r.status?chip(r.status):r.tag?h("span",{class:"chip"},r.tag):null,r.sub?h("span",{class:"sub"},r.sub):null))});
+  const pane=h("section",{class:"detail-pane","aria-label":"Selected item"},h("button",{type:"button",class:"btn ghost sm back",onclick:()=>backToList(st)},"Back to the list"),cur?cur.detail():h("div",{class:"card empty"},"Choose an item from the list."));
+  keepTyping(pane,S.typed||(S.typed={}));
+  return h("div",{class:"split"+(st.open?" open":"")},h("div",{class:"list-pane","data-split":name,onscroll:e=>{st.top=e.target.scrollTop}},list),pane)}
   
 /* Your turn: one row for each thing the badge counts */
 const DESK_GROUPS=["Unblock applications","Send","Answer","Fix access","Check"];
@@ -527,7 +542,7 @@ function deskRows(at){const rows=[];const add=(group,key,title,sub,tag,detail)=>
   return rows}
 function deskCard(title,text,...kids){return h("div",{class:"card stack"},h("div",{},h("h2",{},title),text?h("p",{class:"help"},text):null),kids.length?h("div",{class:"row"},kids):null)}
 function checkDetail(a){return deskCard((a.company||"Unknown")+" - "+(a.role||""),"This job is parked at a site's \"are you human\" check with its answers saved. Open the page, clear the check, then press I cleared it. The next run finishes the application.",link(a.blockedUrl||a.link,"Open the page"),h("button",{class:"btn",onclick:()=>clearedCheck(a)},"I cleared it"))}
-function openApplication(a){S.tab="applications";S.sels.apps={key:a.id,at:0,open:true};S.f={status:"all",platform:"all",q:""};location.hash="applications";render()}
+function openApplication(a){S.tab="applications";S.sels.apps={key:a.id,open:true};S.f={status:"all",platform:"all",q:""};location.hash="applications";render()}
 function jobDetail(a){return h("div",{class:"stack"},h("div",{class:"row"},h("div",{class:"grow"},h("h2",{style:"margin:0"},(a.company||"Unknown")+" - "+(a.role||"")),h("div",{class:"sub"},a.platform||"")),chip(a.status)),replyBox(a),h("div",{class:"row"},a.status==="to_submit"?h("button",{class:"btn",onclick:()=>save("applications",a.id,{status:"applied",confirmation:"submitted by you",submittedBy:"user",submittedAt:new Date().toISOString()},true)},"I submitted it"):null,h("button",{class:"btn ghost",onclick:()=>save("applications",a.id,{status:"resolved"},true)},"Mark resolved"),h("button",{class:"btn ghost",onclick:()=>openApplication(a)},"All details")))}
 function uploadDetail(v){return deskCard("Resume uploads paused","Your base resume"+(v.name?" ("+v.name+")":"")+" changed since you last allowed uploads. Allow this version, or Claude asks you in chat before each upload.",h("button",{class:"btn",onclick:()=>approveUploads(v)},"Allow uploads of this resume"))}
 function answerDetail(x){const held=(x.jobs||[]).length;return h("div",{class:"card stack",onchange:e=>{if(e.target.blur)e.target.blur()}},h("div",{},h("h2",{},x.question||"Question"),h("p",{class:"help"},"Not in your profile, resume or LinkedIn. Answer once and "+(held?"every job waiting on it retries on the next run.":"later forms use it."))),ansInput(x),h("div",{class:"row"},h("button",{class:"btn ghost sm",onclick:()=>goTo("answers")},"All saved answers")))}
@@ -537,15 +552,15 @@ function weekRow(){const days=new Set(lastDays(7));const n=(v,l)=>h("span",{},h(
   return h("div",{class:"week"},n(S.apps.filter(a=>a.status==="applied"&&days.has(day(a))).length,"applied in 7 days"),n(S.apps.filter(a=>a.status==="applied").length,"applied in all"),n(upcoming().length,"interviews coming"),n(S.queue.filter(q=>q.status==="pending").length,"links queued"),h("button",{class:"btn ghost sm",onclick:()=>goTo("overview")},"See overview"))}
 function attentionView(){const at=attention();return[at.n?split("desk",deskRows(at)):h("div",{class:"card empty"},"Nothing needs attention. New questions, drafts and blocked jobs show up here."),weekRow()]}
 function applicationsView(){const f=S.f;const opts=["all","applied","to_submit","blocked","failed","skipped","expired","resolved"];const cnt=s=>s==="all"?S.apps.length:S.apps.filter(a=>a.status===s).length;
-  const closed=()=>{if(S.sels.apps)S.sels.apps.open=false};
+  const closed=()=>{startOver("apps")};
   const seg=h("div",{class:"seg",role:"group","aria-label":"Filter by status"},opts.map(s=>h("button",{"aria-pressed":f.status===s,onclick:()=>{f.status=s;closed();render()}},(FILTER_LABEL[s]||s)+" "+cnt(s))));
-  const q=h("input",{id:"appq",type:"text",value:f.q,placeholder:"Search company or role","aria-label":"Search applications",oninput:e=>{f.q=e.target.value;renderRows()}});
+  const q=h("input",{id:"appq",type:"text",value:f.q,placeholder:"Search company or role","aria-label":"Search applications",oninput:e=>{f.q=e.target.value;closed();renderRows()}});
   const pl=h("select",{id:"appplat","aria-label":"Filter by platform",onchange:e=>{f.platform=e.target.value;closed();render()}},...["all",...new Set(S.apps.map(a=>a.platform).filter(Boolean))].map(v=>h("option",{value:v,selected:f.platform===v},v==="all"?"all platforms":v)));
   return[h("div",{class:"stack"},h("div",{class:"above stack"},addLinkBox(),h("div",{class:"row"},seg,h("span",{class:"grow"}),q,pl)),h("div",{id:"rows"},appList()))]}
 function filtered(){const f=S.f;return S.apps.filter(a=>(f.status==="all"||a.status===f.status)&&(f.platform==="all"||a.platform===f.platform)&&((a.company||"")+" "+(a.role||"")).toLowerCase().includes(f.q.toLowerCase())).sort((a,b)=>day(b).localeCompare(day(a)))}
 function appList(){const rows=filtered();if(!rows.length)return h("div",{class:"card empty"},"No applications match.");
   return split("apps",rows.map(a=>({key:a.id,title:a.company||"Unknown",status:a.status,sub:[a.role,a.platform,day(a),a.userAction?"you replied: "+(REPLY_LABEL[a.userAction]||a.userAction):""].filter(Boolean).join("  |  "),detail:()=>h("div",{class:"card"},appBody(a))})))}
-function renderRows(){const r=$("rows");if(r)r.replaceChildren(appList())}
+function renderRows(){const r=$("rows");if(r){r.replaceChildren(appList());keepScroll(r)}}
 const REPLY_LABEL={done:"You did it",retry:"Try again",skip:"Skip",info:"You sent info"};
 function replyChip(a){return a.userAction?h("span",{class:"chip "+(a.userAction==="skip"?"skipped":"proposed"),title:a.userNote||""},REPLY_LABEL[a.userAction]||a.userAction):null}
 S.shots={};
@@ -556,7 +571,7 @@ box.textContent="Loading screenshot...";
 if(S.shots[id]){show(S.shots[id])}else if(S.dbh){S.dbh.collection("shots").doc(id).get().then(d=>{const u=d.exists?(d.data()||{}).dataUrl:"";S.shots[id]=u;show(u)}).catch(()=>{box.textContent="Screenshot unavailable"})}else box.textContent="Screenshot unavailable";
 return box}
 function lightbox(u){const o=h("div",{class:"lightbox",role:"dialog","aria-label":"Screenshot",onclick:()=>o.remove()},h("img",{src:u,alt:"Screenshot, full size"}));document.body.appendChild(o);const k=e=>{if(e.key==="Escape"){o.remove();removeEventListener("keydown",k)}};addEventListener("keydown",k)}
-function replyBox(a){const note=h("textarea",{id:"replynote",rows:3,maxlength:1000,placeholder:"Comment for Claude: what you did, or the answer it needs",value:a.userNote||""});
+function replyBox(a){const note=h("textarea",{id:"replynote","data-keep":"note:"+a.id,rows:3,maxlength:1000,placeholder:"Comment for Claude: what you did, or the answer it needs",value:a.userNote||""});
 note.value=a.userNote||"";
 const send=(action)=>{const t=note.value.trim();if(action==="info"&&!t){toast("Write the information in the comment first");return}
 const d={userAction:action,userNote:t,userReplyAt:new Date().toISOString(),replyHandled:false};if(action==="skip")d.status="skipped";save("applications",a.id,d,true).then(saved=>{if(saved)toast("Reply saved. Claude reads it on the next run.")})};
@@ -594,7 +609,7 @@ const MAIL_CAT={opportunity:"Opportunity",interview_invite:"Interview",assessmen
 const mailDate=m=>String(m.receivedAt||"").slice(0,16).replace("T"," ");
 function upcoming(){return S.inbox.filter(m=>m.schedule&&m.schedule.start&&new Date(m.schedule.start)>=new Date(Date.now()-36e5)).sort((a,b)=>new Date(a.schedule.start)-new Date(b.schedule.start))}
 function inboxView(){const f=S.mailFilter||(S.mailFilter="all");const cats=["all",...Object.keys(MAIL_CAT)];const cnt=c=>c==="all"?S.inbox.length:S.inbox.filter(m=>m.category===c).length;
-  const seg=h("div",{class:"seg",role:"group","aria-label":"Filter by type"},cats.filter(c=>c==="all"||cnt(c)).map(c=>h("button",{"aria-pressed":f===c,onclick:()=>{S.mailFilter=c;if(S.sels.inbox)S.sels.inbox.open=false;render()}},(c==="all"?"all":MAIL_CAT[c])+" "+cnt(c))));
+  const seg=h("div",{class:"seg",role:"group","aria-label":"Filter by type"},cats.filter(c=>c==="all"||cnt(c)).map(c=>h("button",{"aria-pressed":f===c,onclick:()=>{S.mailFilter=c;startOver("inbox");render()}},(c==="all"?"all":MAIL_CAT[c])+" "+cnt(c))));
   const up=upcoming();
   const upCard=h("div",{class:"card"},h("h2",{},"Upcoming interviews and calls"),h("p",{class:"help"},"Times Claude found in your emails. Check the original email before you rely on one."),up.length?h("div",{class:"list"},up.map(m=>h("div",{class:"item"},h("div",{class:"t"},h("b",{},(m.company||m.fromName||"")+(m.role?" - "+m.role:"")),h("span",{class:"sub"},new Date(m.schedule.start).toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+(m.schedule.tz?" ("+m.schedule.tz+")":"")+(m.schedule.mode?"  |  "+m.schedule.mode:""))),safeUrl(m.schedule.link)?link(m.schedule.link,"Join link"):null,prepOf(m)?h("button",{class:"btn ghost sm",onclick:()=>{S.selPrep=m.id;render()}},"Prep pack"):h("span",{class:"sub"},"Prep pack on the next run")))):h("div",{class:"empty"},"Nothing scheduled in the emails checked."));
   const rows=S.inbox.filter(m=>f==="all"||m.category===f).sort((a,b)=>mailRank(a)-mailRank(b)||String(b.receivedAt||"").localeCompare(String(a.receivedAt||"")));
@@ -614,7 +629,7 @@ sec("Likely questions",h("ul",{},(p.likelyQuestions||[]).map(q=>h("li",{},h("b",
 sec("Checklist",ul(p.checklist||[])),sec("Questions to ask them",ul(p.questionsToAsk||[])),
 h("p",{class:"help",style:"margin-top:10px"},"Made "+fmt(p.generatedAt)+" from your profile, the posting and the company's own site. Check anything you will say out loud."))}
 function mailBody(m,close){const locked=m.draftStatus==="approved"||m.draftStatus==="sent";
-  const ta=h("textarea",{id:"mdraft",rows:9,"aria-label":"Reply draft",disabled:locked,placeholder:m.draftStatus==="none"?"No reply suggested. Type one if you want to send something.":""},m.draft||"");
+  const ta=h("textarea",{id:"mdraft","data-keep":"mail:"+m.id,rows:9,"aria-label":"Reply draft",disabled:locked,placeholder:m.draftStatus==="none"?"No reply suggested. Type one if you want to send something.":""},m.draft||"");
   const sc=m.schedule&&m.schedule.start?[["When",new Date(m.schedule.start).toLocaleString()+(m.schedule.tz?" ("+m.schedule.tz+")":"")],["Mode",m.schedule.mode],["Where",m.schedule.location]].filter(([,v])=>v):[];
   const act=(st,extra)=>()=>{const d={draftStatus:st,...(extra||{})};save("inbox",m.id,d,true)};
   return[h("div",{class:"row"},h("div",{class:"grow"},h("h2",{},m.subject||"(no subject)"),h("div",{class:"sub"},(m.fromName||"")+" "+(m.from?"<"+m.from+">":""))),close),
@@ -724,11 +739,11 @@ h("div",{class:"tbl"},h("table",{},h("thead",{},h("tr",{},["Form","Steps","Used"
 h("td",{},h("button",{class:"btn ghost sm",onclick:()=>save("recipes",r.id,{userDisabled:!r.userDisabled},true).then(ok=>ok&&toast(r.userDisabled?"Recipe on":"Recipe off"))},r.userDisabled?"Turn on":"Turn off"))))))))}
 const FOUND_IN={resume:"from your resume",linkedin:"from your LinkedIn"};
 function ansInput(r){const put=v=>save("answers",r.id,{answer:v,pending:false,updated:new Date().toISOString(),...(r.foundIn?{userEdited:true}:{})},true).then(ok=>{if(ok&&S.tab==="attention"){document.activeElement.blur();render()}});
-if(r.kind==="essay"||r.draft){const t=h("textarea",{rows:"5","aria-label":"Written answer for "+r.question,placeholder:"Write your answer"},r.pending?(r.draft||""):(r.answer||""));
+if(r.kind==="essay"||r.draft){const t=h("textarea",{rows:"5","data-keep":"ans:"+r.id,"aria-label":"Written answer for "+r.question,placeholder:"Write your answer"},r.pending?(r.draft||""):(r.answer||""));
 return h("div",{class:"stack"},t,r.pending&&r.draft?h("div",{class:"help"},"Drafted from your "+(r.draftFrom||[]).join(" and ")+". Edit it if you like. It is used only after you approve it."):null,
 h("div",{},h("button",{class:"btn sm",onclick:()=>{const v=t.value.trim();if(v)put(v)}},r.pending?"Approve this answer":"Save changes")))}
 if(Array.isArray(r.options)&&r.options.length&&!r.skill)return h("select",{"aria-label":"Answer for "+r.question,onchange:e=>{if(e.target.value)put(e.target.value)}},h("option",{value:""},r.pending?"Pick your answer":"Pick"),...r.options.map(o=>h("option",{value:o,selected:String(r.answer)===o},o)));
-return h("input",{type:r.kind==="years"?"number":"text",step:r.kind==="years"?"0.1":null,min:r.kind==="years"?"0":null,"aria-label":"Answer for "+r.question,value:r.kind==="years"?yearsNum(r.answer):r.answer,placeholder:r.kind==="years"&&r.answer!=null&&String(r.answer).trim()&&!yearsNum(r.answer)?"You wrote "+String(r.answer).trim()+": enter one number, e.g. 3.5":r.pending?(r.kind==="years"?"Years, e.g. 3.5":"Waiting for your answer"):"",onchange:e=>put(e.target.value)})}
+return h("input",{type:r.kind==="years"?"number":"text",step:r.kind==="years"?"0.1":null,"data-keep":"ans:"+r.id,min:r.kind==="years"?"0":null,"aria-label":"Answer for "+r.question,value:r.kind==="years"?yearsNum(r.answer):r.answer,placeholder:r.kind==="years"&&r.answer!=null&&String(r.answer).trim()&&!yearsNum(r.answer)?"You wrote "+String(r.answer).trim()+": enter one number, e.g. 3.5":r.pending?(r.kind==="years"?"Years, e.g. 3.5":"Waiting for your answer"):"",onchange:e=>put(e.target.value)})}
 function answersView(){const q=h("input",{id:"aq",type:"text",placeholder:"Question, e.g. Notice period in days"});const a=h("input",{id:"aa",type:"text",placeholder:"Answer"});const s=h("select",{id:"as"},h("option",{value:"stated"},"stated by you"),h("option",{value:"estimate"},"estimate"));
 const est=S.answers.filter(x=>x.source==="estimate").length;
 const add=h("div",{class:"card"},h("h2",{},"Saved screening answers"),h("p",{class:"help"},"Claude answers forms from your profile, these answers, and what your resume and LinkedIn state, and saves anything it finds there here with where it came from. Only what none of them says is asked, once, and every job waiting on it retries on the next run. Edit or remove any answer. "+S.answers.length+" saved, "+est+" marked as estimate."),h("div",{class:"grid2"},h("div",{},h("label",{for:"aq"},"Question"),q),h("div",{},h("label",{for:"aa"},"Answer"),a),h("div",{},h("label",{for:"as"},"Source"),s)),h("div",{style:"margin-top:10px"},h("button",{class:"btn",onclick:()=>{if(!q.value.trim()||!a.value.trim()){toast("Fill question and answer");return}save("answers",uid("a_"),{question:q.value.trim(),answer:a.value.trim(),source:s.value,updated:new Date().toISOString()});q.value=a.value=""}},"Add answer")));
@@ -785,12 +800,13 @@ const sub={sync:"Is each site up to date with your base profile? Anything only y
 m.classList.toggle("enter",!!S.anim);m.replaceChildren(...[S.demo?h("div",{class:"banner"},"Sample data. Nothing here is saved."):null,S.meta&&S.meta.redeployNeeded?h("div",{class:"banner"},"Runs are stopped: this panel can't store something the plugin needs. Ask Claude to upgrade the plugin, which redeploys the panel and keeps your data."):null,S.tab==="attention"||S.tab==="overview"?whatsNew():null,h("div",{class:"top"},h("div",{},h("h1",{},TITLES[S.tab]),h("div",{class:"sub"},sub))),...(VIEWS[S.tab]||attentionView)().flat()].filter(Boolean));
 labelCells(m);
 if(S.anim){countUp(m);S.anim=false}
-if(keepId&&(keepId==="appq"||keepId.startsWith("row:"))){const i=$(keepId);if(i){i.focus();try{i.setSelectionRange(keepVal.length,keepVal.length)}catch(e){}}}}
+keepScroll(m);
+if(keepId&&(keepId==="appq"||keepId.startsWith("row:"))){const i=$(keepId);if(i){i.focus({preventScroll:true});try{i.setSelectionRange(keepVal.length,keepVal.length)}catch(e){}}}}
 function labelCells(root){root.querySelectorAll("table").forEach(t=>{const names=[...t.querySelectorAll("thead th")].map(x=>x.textContent);
   t.querySelectorAll("tbody tr").forEach(r=>[...r.children].forEach((c,i)=>{c.setAttribute("data-label",names[i]||"");if(/^\d{4}-\d\d-\d\d/.test(c.textContent))c.setAttribute("data-nowrap","")}))})}
 function countUp(root){root.querySelectorAll(".kpi b").forEach(b=>{const t=b.textContent.trim();if(!/^\d+$/.test(t))return;const n=+t;if(n<2||matchMedia("(prefers-reduced-motion:reduce)").matches)return;const t0=performance.now();const step=now=>{const k=Math.min(1,(now-t0)/700);b.textContent=String(Math.round(n*(1-Math.pow(1-k,3))));if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)})}
 function toggleTheme(){const r=document.documentElement;const dark=r.dataset.theme?r.dataset.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;r.dataset.theme=dark?"light":"dark"}
-function goTo(id){Object.values(S.sels).forEach(x=>x.open=false);S.anim=true;S.tab=id;location.hash=id;render()}
+function goTo(id){Object.values(S.sels).forEach(x=>{x.open=false});S.anim=true;S.tab=id;location.hash=id;render()}
 (function palette(){const el=document.getElementById("cmd"),q=document.getElementById("cmdq"),ul=document.getElementById("cmdl");let shown=[],idx=0;
 const all=()=>[...GROUPS.flatMap(([g,it])=>it.map(([id,l])=>({label:l,hint:g,run:()=>goTo(id)}))),{label:"Switch light or dark theme",hint:"Appearance",run:toggleTheme}];
 function draw(){const t=q.value.trim().toLowerCase();shown=all().filter(a=>!t||a.label.toLowerCase().includes(t)||a.hint.toLowerCase().includes(t));idx=Math.min(idx,Math.max(0,shown.length-1));

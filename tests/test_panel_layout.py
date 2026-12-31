@@ -15,7 +15,7 @@ needs_node = pytest.mark.skipif(not shutil.which("node"), reason="node not insta
 DOM = """
 const text=n=>n==null?"":n.nodeType===3?n.data:(n.kids||[]).map(text).join(" ");
 const all=n=>n&&n.nodeType===1?[n,...n.kids.flatMap(all)]:[];
-const mk=t=>({nodeType:1,tag:t,kids:[],attrs:{},on:{},value:"",set className(v){this.attrs.class=v},set innerHTML(v){},
+const mk=t=>({nodeType:1,tag:t,querySelectorAll:()=>[],kids:[],attrs:{},on:{},value:"",set className(v){this.attrs.class=v},set innerHTML(v){},
   addEventListener(k,f){this.on[k]=f},setAttribute(k,v){this.attrs[k]=v},append(...c){this.kids.push(...c)},
   replaceChildren(...c){this.kids=c}});
 const els={};
@@ -108,23 +108,10 @@ if(JSON.stringify(order)!==JSON.stringify(DESK_GROUPS))throw new Error(order.joi
 
 
 @needs_node
-def test_a_finished_item_hands_over_to_the_next_one(tmp_path):
-    run_node(tmp_path, function("pickRow") + """
-const rows=k=>k.map(key=>({key}));const st={key:null,at:0,open:false};
-const is=(r,k)=>{if((r&&r.key)!==k)throw new Error((r&&r.key)+" != "+k)};
-is(pickRow(rows(["a","b","c"]),st),"a");
-st.key="b";st.open=true;is(pickRow(rows(["new","a","b","c"]),st),"b");  // a new arrival does not steal the selection
-is(pickRow(rows(["new","a","c"]),st),"c");if(!st.open)throw new Error("closed");
-is(pickRow(rows(["new","a"]),st),"a");
-is(pickRow([],st),undefined);if(st.open)throw new Error("open on nothing");
-""")
-
-
-@needs_node
 def test_a_list_shows_the_chosen_item_beside_it(tmp_path):
     run_node(tmp_path, """
-const S={sels:{}};let renders=0;const render=()=>{renders++},scrollTo=()=>{};
-""" + "\n".join(function(n) for n in ("h", "pickRow", "split")) + """
+const S={sels:{}};let renders=0;const render=()=>{renders++},scrollTo=()=>{},matchMedia=()=>({matches:true}),scrollY=0;
+""" + const("ONE_PANE") + "\n" + "\n".join(function(n) for n in ("h", "pickRow", "keepTyping", "split", "openItem", "backToList")) + """
 const rows=["a","b"].map(k=>({key:k,group:"G",title:"Title "+k,sub:"sub "+k,tag:"tag",detail:()=>h("p",{},"Detail "+k)}));
 const pane=v=>text(all(v).find(n=>(n.attrs.class||"").includes("detail-pane")));
 let v=split("desk",rows);
@@ -152,7 +139,7 @@ const $=id=>document.getElementById(id),render=()=>{},scrollTo=()=>{},toast=m=>t
 const save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
 const chip=s=>h("span",{},STATUS_LABEL[s]||s),appBody=a=>[h("p",{},"Detail of "+a.company)],isAttn=()=>false;
 """ + "\n".join([const("STATUS_LABEL"), const("FILTER_LABEL"), const("REPLY_LABEL"), const("day"), const("safeUrl")]
-                   + [function(n) for n in ("h", "pickRow", "split", "addToQueue", "addLinkBox", "filtered", "appList", "applicationsView")]) + """
+                   + [function(n) for n in ("h", "pickRow", "keepTyping", "split", "addToQueue", "addLinkBox", "filtered", "appList", "applicationsView")]) + """
 const v=applicationsView(),nodes=()=>v.flatMap(all),words=v.map(text).join(" ");
 for(const need of ["to submit 1","Acme","Detail of Acme"])if(!words.includes(need))throw new Error("missing "+need+": "+words);
 if(words.includes("to_submit"))throw new Error("raw status shown");
@@ -172,7 +159,7 @@ const saves=[];const S={sels:{},preps:[],inbox:[
 const render=()=>{},scrollTo=()=>{},toast=()=>{},chip=s=>h("span",{},s),link=()=>null,upcoming=()=>[];
 const save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
 """ + "\n".join([const("MAIL_CAT"), const("mailDate"), const("mailRank"), const("prepOf"), const("safeUrl")]
-                   + [function(n) for n in ("h", "pickRow", "split", "inboxView", "mailBody")]) + """
+                   + [function(n) for n in ("h", "pickRow", "keepTyping", "split", "inboxView", "mailBody")]) + """
 const nodes=inboxView().flatMap(all),titles=nodes.filter(n=>n.attrs.class==="pick").map(text);
 if(!titles[0].includes("Sample Sender"))throw new Error("waiting drafts come first: "+titles);
 const ta=nodes.find(n=>n.tag==="textarea");ta.value="  New text  ";
@@ -228,3 +215,70 @@ def test_each_place_and_desk_group_has_its_own_colour():
 
 def test_no_side_bar_marks_the_selected_row():
     assert "inset 2px 0 0" not in HTML
+
+
+@needs_node
+def test_the_list_keeps_its_scroll(tmp_path):
+    run_node(tmp_path, function("keepScroll") + """
+const S={sels:{inbox:{top:240}}};const p={scrollTop:0,getAttribute:()=>"inbox"};
+keepScroll({querySelectorAll:()=>[p]});if(p.scrollTop!==240)throw new Error(p.scrollTop);
+""")
+
+
+@needs_node
+def test_nothing_the_user_did_not_choose_opens_itself(tmp_path):
+    run_node(tmp_path, function("pickRow") + """
+const rows=k=>k.map(key=>({key}));const st={key:null,open:false};
+const is=(r,k)=>{if((r&&r.key)!==k)throw new Error((r&&r.key)+" != "+k)};
+is(pickRow(rows(["a","b"]),st),"a");                       // a first showing opens the top item
+is(pickRow(rows(["new","a","b"]),st),"a");                 // a new arrival does not steal the selection
+st.open=true;is(pickRow(rows(["new","b"]),st),undefined);  // gone: its neighbour does not take its place
+if(st.open)throw new Error("a phone would hide the list behind nothing");
+is(pickRow(rows(["new","b"]),st),undefined);
+is(pickRow([],st),undefined);
+is(pickRow(rows(["a"]),st),"a");                           // the same item coming back is shown again
+""")
+
+
+@needs_node
+def test_unsaved_typing_belongs_to_one_record(tmp_path):
+    run_node(tmp_path, function("keepTyping") + """
+const field=(keep,value,disabled)=>({value,disabled,getAttribute:n=>n==="data-keep"?keep:null,addEventListener(k,f){this.input=f}});
+const typed={};const show=(...f)=>{keepTyping({querySelectorAll:q=>{if(q!=="[data-keep]")throw new Error(q);return f}},typed);return f};
+const type=(f,v)=>{f.value=v;f.input()};
+const [a,b]=show(field("link:a",""),field("link:b",""));type(a,"for A");
+const [a2,b2]=show(field("link:a",""),field("link:b",""));
+if(a2.value!=="for A"||b2.value!=="")throw new Error("leaked: "+a2.value+"|"+b2.value);
+if(show(field("link:a","saved by a run"))[0].value!=="saved by a run")throw new Error("overwrote a newer value");
+type(show(field("mail:m","saved"))[0],"unsaved");
+if(show(field("mail:m","saved",true))[0].value!=="saved")throw new Error("a locked draft shows text that will not be sent");
+""")
+
+
+def test_every_field_in_an_open_item_names_its_record():
+    for name, keys in {"outreachItem": ['"out:"+o.id'], "refBody": ['"ref:"+a.id', '"link:"+a.id'],
+                       "mailBody": ['"mail:"+m.id'], "replyBox": ['"note:"+a.id'], "ansInput": ['"ans:"+r.id']}.items():
+        body = re.search(rf"^function {name}\(.*?(?=^function )", JS, re.S | re.M).group(0)
+        for key in keys:
+            assert f'"data-keep":{key}' in body, (name, key)
+
+
+@needs_node
+def test_a_filter_change_picks_afresh(tmp_path):
+    run_node(tmp_path, function("startOver") + """
+const S={sels:{apps:{key:"a",open:true,top:90}}};startOver("apps");startOver("missing");
+const st=S.sels.apps;if(st.key!==null||st.open||st.top)throw new Error(JSON.stringify(st));
+""")
+
+
+@needs_node
+def test_opening_a_row_keeps_your_place(tmp_path):
+    run_node(tmp_path, const("ONE_PANE") + "\n" + function("openItem") + function("backToList") + """
+let phone=true,y=640,top=100,jumped=0;const render=()=>{};const matchMedia=()=>({matches:phone});
+Object.defineProperty(global,"scrollY",{get:()=>y});const scrollTo=(_,to)=>{y=to};
+document.querySelector=()=>({getBoundingClientRect:()=>({top}),scrollIntoView:()=>{jumped++}});
+const st={};openItem(st,"a");if(y!==0||st.key!=="a"||!st.open)throw new Error("phone open "+y);
+backToList(st);if(y!==640||st.open)throw new Error("back lost the place: "+y);
+phone=false;y=300;openItem(st,"b");if(jumped||y!==300)throw new Error("moved a page that already shows the item");
+top=-200;openItem(st,"c");if(jumped!==1)throw new Error("the new item opens part-way down");
+""")
