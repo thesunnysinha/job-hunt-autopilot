@@ -59,7 +59,7 @@ def test_header_keeps_the_ids_the_script_writes_to():
     assert '<div class="side"' not in header and "<aside" not in header
     for i in ("nav", "sub", "main", "cmdbtn", "themebtn", "conn", "dot", "nextrun", "ver"):
         assert f'id="{i}"' in header, i
-    assert 'class="brand"' in header  # the Codex build adds its import button here
+    assert 'class="brand"' in header
 
 
 @needs_node
@@ -211,3 +211,9 @@ if(got!==JSON.stringify([{"data-label":"Company"},{"data-label":"Date","data-now
 def test_settings_use_switches_and_say_when_something_is_unsaved():
     for s in ('class:"switch"', 'class:"savebar"', "Not saved yet"):
         assert s in JS, s
+
+
+def test_the_codex_import_button_lives_in_settings():
+    ui = (DASH.parents[3] / "codex-site/import-ui.js").read_text()
+    assert '.brand' not in ui and "S.extras" in ui
+    assert '...(S.extras||[]).map(f=>f())' in function("settingsView")

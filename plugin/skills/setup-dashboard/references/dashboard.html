@@ -665,7 +665,7 @@ if(settings){const t=SETTINGS_SECTIONS.findIndex(x=>x[0]==="Telegram");groups.sp
 const dirty=e=>{const bar=e.currentTarget&&e.currentTarget.lastChild;if(bar&&bar.classList)bar.classList.add("dirty")};
 return[h("div",{class:"stack",oninput:dirty,onchange:dirty},h("p",{class:"help"},settings?"How the hunt runs. Each run reads these; changes apply from the next run.":"The only source of facts for forms. Leave a field empty if you do not want it answered; Claude then skips it or phrases around it instead of guessing."),groups,h("div",{class:"savebar"},h("span",{class:"unsaved"},"Not saved yet"),h("button",{class:"btn",onclick:async()=>{if(S.demo){toast("Sample data: changes are not saved");return}if(!S.dbh){toast("Saving is not available right now");return}if(!(S.ready&&S.ready.profile)){toast("Still loading your saved profile. Try again in a moment.");return}try{const ref=S.dbh.collection("profile").doc("main");const d=read();S.profileExists?await ref.update(d):await ref.set(d);S.profileExists=true;const bar=$("main").querySelector(".savebar");if(bar)bar.classList.remove("dirty");toast("Saved")}catch(e){toast("Could not save")}}},settings?"Save settings":"Save profile")))]}
 function profileView(){return formView("profile")}
-function settingsView(){return formView("settings")}
+function settingsView(){return[...formView("settings"),...(S.extras||[]).map(f=>f())]}
 
 /* shell */
 const ACCT_LABEL={needs_user:"Needs you",verify_pending:"Enter the emailed code",created:"Created",verified:"Verified",exists:"Already exists",blocked:"Blocked"};

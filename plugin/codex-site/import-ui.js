@@ -8,13 +8,12 @@ transfer.innerHTML = '<h2 id="import-title">Import Claude dashboard data</h2>'
   + '<button class="btn" type="button" disabled>Import new records</button>'
   + '<p class="sub" role="status"></p><form method="dialog"><button class="btn ghost" type="submit">Close</button></form>';
 document.body.prepend(transfer);
-const toggleImport = document.createElement("button");
-toggleImport.type = "button";
-toggleImport.textContent = "Import Claude data";
-toggleImport.className = "btn ghost sm";
-toggleImport.style.marginLeft = "auto";
-toggleImport.onclick = () => transfer.showModal();
-document.querySelector(".brand").append(toggleImport);
+// Settings shows this under its own cards; the page calls every S.extras builder when it draws them.
+S.extras = [() => h("div", { class: "card row" },
+  h("div", { class: "grow" }, h("h2", {}, "Import Claude data"),
+    h("div", { class: "sub" }, "Bring records over from a Claude panel export. Existing records are kept.")),
+  h("button", { type: "button", class: "btn ghost", onclick: () => transfer.showModal() }, "Choose file"))];
+if (S.tab === "settings") render();
 const input = transfer.querySelector("input");
 const apply = transfer.querySelector("button");
 const output = transfer.querySelector("[role=status]");

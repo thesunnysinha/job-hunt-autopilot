@@ -10,6 +10,7 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 - Applications is a list with the job beside it instead of a table and a slide-over, with a box on top to paste a job link. The filters use plain words.
 - Inbox, Referrals and Outreach use the same list with the open item beside it. Your contacts sit under the referral list.
 - Settings and Profile show one row per setting with on and off switches, and a save bar that says when something is not saved yet. Platforms are rows that open to their fields. On a phone, tables show as cards.
+- In the Codex copy, Import Claude data is now in Settings.
 
 ## [0.44.0] - 2026-12-31
 
