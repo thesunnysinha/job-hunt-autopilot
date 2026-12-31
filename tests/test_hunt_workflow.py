@@ -37,7 +37,7 @@ def test_agents_it_names_exist():
     assert "job-hunt-autopilot:run-pipeline" in source()
 
 
-def run_harness(tmp_path, plan_js, record_js="'report'", check_js="{ status: 'warn', findings: [{ id: 'x', severity: 'warn', message: 'Lane slow.', for: 'claude' }, { id: 'y', severity: 'fail', message: 'Task disabled.', for: 'user', fix: 'Turn it on.' }, { id: 'z', severity: 'info', message: 'fine' }], user_actions: ['Turn on the schedule'] }", lock_js=None):
+def run_harness(tmp_path, plan_js, record_js="'report'", check_js="{ status: 'warn', findings: [{ id: 'x', severity: 'warn', message: 'Lane slow.', for: 'claude' }, { id: 'y', severity: 'fail', message: 'Task disabled.', for: 'user', fix: 'Turn it on.' }, { id: 'z', severity: 'info', message: 'fine' }], user_actions: ['Turn on the schedule'] }", lock_js=None, lane_js=None):
     body = source().replace("export const meta", "const meta", 1)
     harness = tmp_path / "h.mjs"
     harness.write_text(
@@ -51,6 +51,7 @@ def run_harness(tmp_path, plan_js, record_js="'report'", check_js="{ status: 'wa
         f"  if (opts.label === 'record and report') return {record_js};\n"
         f"  if (opts.label === 'run check') return {check_js};\n"
         + (f"  if (opts.label === 'lock') return {lock_js};\n" if lock_js else "")
+        + (f"  if (opts.label === 'Naukri') return {lane_js};\n" if lane_js else "")
         + "  return { ok: true };\n"
         "};\n"
         "const run = async () => {\n" + body + "\n};\n"
@@ -221,3 +222,83 @@ def test_deliberate_stop_whose_doc_is_not_skipped_is_checked_as_unfinished(tmp_p
     second = res["prompts"]["run check"]
     assert '"final":true' in second and '"unfinished":' in second and "not marked skipped" in second
     assert res["out"].startswith("Run check: fail.")
+
+
+def lane_input(prompt):
+    return json.loads(prompt.split("Input (JSON): ", 1)[1])
+
+
+def referral_plan(extra):
+    return FULL_PLAN[:-1] + ", " + extra + " }"
+
+
+# Made-up people and jobs.
+REFERRAL_DATA = ("contacts: [{ id: 'c1', name: 'Person One', company: 'Acme', channel: 'email', address: 'one', userNote: 'private' },"
+                 " { id: 'c2', name: 'Person Two', company: 'Acme', channel: 'email', disabled: true }], "
+                 "referrals: [{ id: 'acme-ml', company: 'Acme', role: 'ML Engineer', listingId: 'l1', state: 'asking', createdAt: 't1', deadline: 't2', handledAt: 't3', userReplyAt: 't4', userNote: 'private' }]")
+
+
+@needs_node
+def test_every_lane_gets_what_referral_routing_needs_and_no_more(tmp_path):
+    res = run_harness(tmp_path, referral_plan(REFERRAL_DATA + ", referralSettings: { referralWaveSize: 4, expectedCtc: 'private' }"))
+    for label in ("LinkedIn", "Naukri", "Company site"):
+        got = lane_input(res["prompts"][label])
+        assert got["contacts"] == [{"id": "c1", "name": "Person One", "company": "Acme", "channel": "email", "address": "one"}]
+        assert got["referrals"] == [{"id": "acme-ml", "company": "Acme", "role": "ML Engineer", "listingId": "l1", "state": "asking",
+                                     "createdAt": "t1", "deadline": "t2", "handledAt": "t3", "userReplyAt": "t4"}]
+        assert got["referralSettings"] == {"referralWaveSize": 4}
+    for label, prompt in res["prompts"].items():
+        if label not in ("LinkedIn", "Naukri", "Company site", "pre-work"):
+            assert "Person One" not in prompt, label
+
+
+@needs_node
+def test_lanes_get_no_contacts_when_referrals_are_off_or_none_are_saved(tmp_path):
+    for extra in (REFERRAL_DATA + ", referralSettings: { referralMode: 'off' }", "contacts: [], referrals: [], referralSettings: {}"):
+        got = lane_input(run_harness(tmp_path, referral_plan(extra))["prompts"]["Naukri"])
+        assert got["contacts"] == [] and got["referrals"] == [], extra
+        assert "referralSettings" in got
+
+
+@needs_node
+def test_pre_work_must_return_the_referral_data(tmp_path):
+    pre = run_harness(tmp_path, FULL_PLAN)["prompts"]["pre-work"]
+    assert "contacts" in pre and "referralSettings" in pre
+    for key in ("contacts", "referrals", "referralSettings"):
+        assert re.search(rf"required: \[[^\]]*'{key}'", source()), key
+
+
+@needs_node
+def test_returned_referrals_are_written_by_the_record_step(tmp_path):
+    lane = "{ platform: 'Naukri', referral: [{ key: 'k', record: { id: 'acme-ml' }, asks: [{ id: 'acme-ml--c1' }], reason: 'r' }] }"
+    res = run_harness(tmp_path, FULL_PLAN, lane_js=lane)
+    rec = res["prompts"]["record and report"]
+    assert "acme-ml--c1" in rec and "referrals/{record.id}" in rec and "referral_asks/{id}" in rec
+    assert "send nothing" in rec
+    assert "even when the record already exists" in rec
+    # Discovery triage has no contacts, so it must not hold jobs back for a referral: the lanes route them.
+    assert "lanes route referrals" in res["prompts"]["triage"]
+
+
+def test_platform_runner_routes_referrals_but_never_writes_them():
+    agent = (ROOT / "agents" / "platform-runner.md").read_text()
+    assert "jobhunt_referrals.py route" in agent and "Never write `referrals` or `referral_asks`" in agent
+    assert "referral: [{key, job, record, asks, reason}]" in agent
+    for name in ("contacts", "referrals", "referralSettings"):
+        assert f"`{name}`" in agent, name
+    skill = (ROOT / "skills" / "run-pipeline" / "SKILL.md").read_text()
+    assert "referralSettings" in skill
+    for field in ("id", "name", "company", "relation", "channel", "address", "linkedinUrl", "connected", "priority",
+                  "role", "listingId", "state", "createdAt", "deadline", "handledAt",
+                  "userReplyAt", "referralMode", "referralWaveSize", "referralFollowUpHours",
+                  "referralMaxFollowUps", "referralMaxPostingAgeDays"):
+        assert f"`{field}`" in skill, field
+
+
+@needs_node
+def test_pre_work_is_asked_for_named_referral_fields_only(tmp_path):
+    pre = run_harness(tmp_path, FULL_PLAN)["prompts"]["pre-work"]
+    assert "every panel `contacts` doc" not in pre
+    assert "only these fields: id, name, company, relation, channel, address, linkedinUrl, connected, priority" in pre
+    assert "only these fields: id, company, role, listingId, state, createdAt, deadline, handledAt, userReplyAt" in pre
+    assert "[] for both when referralMode is off" in pre

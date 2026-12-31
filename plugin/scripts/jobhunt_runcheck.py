@@ -5,7 +5,7 @@ Pure standard library, no network. The run-checker agent reads the panel, the sc
 Drive link sharing, builds one snapshot, and this script decides pass, warn or fail per check. Exit 0 for
 pass or warn, 3 for fail, 2 for invalid input.
 
-Snapshot: {now, run, platforms[], inbox[], applications[], queue[], profile, schedule, crawl, min_seconds, final, unfinished, stopped}
+Snapshot: {now, run, platforms[], inbox[], applications[], queue[], profile, contactsSaved, schedule, crawl, min_seconds, final, unfinished, stopped}
 final: true only when the check is the run's own last step (a run still marked running then fails).
 unfinished: a reason the runner knows the run did not finish (for example no report), which fails run_complete.
 close: in the result when a run still marked running is checked with final or unfinished: set the run's status,
@@ -287,6 +287,13 @@ def check(s: dict) -> dict:
             out.append(_f("schedule_alive", "fail", "The scheduled task is disabled.", "user", "Turn it on in Schedule."))
         elif not nxt or nxt <= now:
             out.append(_f("schedule_alive", "warn", "The scheduled task has no upcoming run time."))
+    # Referrals need people to ask: with none saved every job is applied to directly, which the user may not expect.
+    if prof and s.get("contactsSaved") == 0:
+        from jobhunt_referrals import settings_of
+        if settings_of({"settings": {"referralMode": prof.get("referralMode")}})["mode"] != "off":
+            fix = "Add the people who can refer you in the panel (Referrals), or set referrals to off."
+            out.append(_f("referral_contacts", "info", "Referrals are on but no contacts are saved, so every job is applied to directly.", "user", fix))
+            actions.append(fix)
     # screening questions waiting for the user (one pending answer each, shared by every job that asked it)
     pend = [a for a in s.get("answers") or [] if isinstance(a, dict) and a.get("pending") and not str(a.get("answer") or "").strip()]
     if pend:

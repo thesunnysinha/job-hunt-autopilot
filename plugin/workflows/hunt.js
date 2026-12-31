@@ -30,10 +30,14 @@ function asAgent(name, task, data) {
   ].join('\n\n')
 }
 
+// What `jobhunt_referrals.py route` reads, and nothing else: contacts are personal data.
+const CONTACT_FIELDS = ['id', 'name', 'company', 'relation', 'channel', 'address', 'linkedinUrl', 'connected', 'priority']
+const REFERRAL_FIELDS = ['id', 'company', 'role', 'listingId', 'state', 'createdAt', 'deadline', 'handledAt', 'userReplyAt']
+
 const anyObject = { type: 'object' }
 const planSchema = {
   type: 'object',
-  required: ['stop', 'deliberate', 'runId', 'slug', 'waves', 'lanes', 'discover'],
+  required: ['stop', 'deliberate', 'runId', 'slug', 'waves', 'lanes', 'discover', 'contacts', 'referrals', 'referralSettings'],
   properties: {
     stop: { type: 'boolean' },
     stopReason: { type: 'string' },
@@ -49,6 +53,9 @@ const planSchema = {
       items: { type: 'object', required: ['platform', 'input'], properties: { platform: { type: 'string' }, input: anyObject } },
     },
     notes: { type: 'array', items: { type: 'string' } },
+    contacts: { type: 'array', items: anyObject },
+    referrals: { type: 'array', items: anyObject },
+    referralSettings: anyObject,
   },
 }
 
@@ -119,6 +126,18 @@ async function finish(runId, slug, how, text, broken, deliberate = '') {
   return `${checkText(check)}\n\n${text}`
 }
 
+const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]))
+const referralInput = () => {
+  const referralSettings = pick(plan.referralSettings || {}, ['referralMode', 'referralWaveSize', 'referralFollowUpHours', 'referralMaxFollowUps', 'referralMaxPostingAgeDays'])
+  const off = ['off', 'false', '0', 'no'].includes(String(referralSettings.referralMode).toLowerCase())
+  const rows = (list, keys) => (off ? [] : (list || []).filter(x => x && !x.disabled).map(x => pick(x, keys)))
+  return {
+    contacts: rows(plan.contacts, CONTACT_FIELDS),
+    referrals: rows(plan.referrals, REFERRAL_FIELDS),
+    referralSettings,
+  }
+}
+
 // Release the run lock this run holds, as run-pipeline's last step says.
 const release = () => agent([RULES, `Release the run lock as the run-pipeline skill's last step says, only when lock/run holds run ${plan.runId}. Do nothing else and return "ok".`].join('\n\n'), { label: 'release lock', stallMs: 600000 })
 
@@ -129,7 +148,7 @@ const plan = await agent([
   `Write the runs doc with trigger "${trigger}" and runner "workflow".`,
   'Do not start any platform-runner, job-crawler, explorer or run-checker: this workflow starts them. Do not apply to anything.',
   'If you stop the run on purpose (for example the schedule is paused) after writing its runs doc, first set that doc to status "skipped" with finishedAt and a note giving the reason, so the run check reads it as a run that was skipped on purpose. If you stop because something failed, leave the doc as it is.',
-  'Return JSON: stop (true when the run must not go on, for example the schedule period ended), stopReason, deliberate (true only when you stopped on purpose, false when something failed), runId (this run\'s own runs doc id, never another run\'s, or "" when you wrote no runs doc), slug (the panel slug from job-hunt-config.md, or "" when you could not read it), lanes (one per planned lane: platform and the full lane input the skill describes, including its queue items), waves (lane platform names per wave, from the plan), discover (true when the plan\'s explore list is not empty), explore (the plan\'s explore list), knownUrls (links from applications, queue, leads and the tracker, so discovery skips them) and notes (anything the report must say, such as platforms skipped as signed out).',
+  'Return JSON: stop (true when the run must not go on, for example the schedule period ended), stopReason, deliberate (true only when you stopped on purpose, false when something failed), runId (this run\'s own runs doc id, never another run\'s, or "" when you wrote no runs doc), slug (the panel slug from job-hunt-config.md, or "" when you could not read it), lanes (one per planned lane: platform and the full lane input the skill describes, including its queue items), waves (lane platform names per wave, from the plan), discover (true when the plan\'s explore list is not empty), explore (the plan\'s explore list), knownUrls (links from applications, queue, leads and the tracker, so discovery skips them) and notes (anything the report must say, such as platforms skipped as signed out), contacts (each panel `contacts` doc not disabled, with only these fields: ' + CONTACT_FIELDS.join(', ') + '), referrals (each panel `referrals` doc, with only these fields: ' + REFERRAL_FIELDS.join(', ') + '; [] for both when referralMode is off) and referralSettings (the profile\'s referral settings, or {}). Do not copy those three into the lane inputs: this workflow adds them.',
 ].join('\n\n'), { schema: planSchema, label: 'pre-work', stallMs: 1800000 })
 
 if (!plan) return finish(null, '', 'the pre-work stopped', 'The hunt stopped before planning. Relaunch the workflow to try again. If the relaunch says another run is in progress, the lock this attempt took frees itself 75 minutes after its last beat.', true)
@@ -161,7 +180,7 @@ if (plan.discover) {
   ])
   const triaged = await agent([
     RULES,
-    'You are the orchestrator for discovery results. Do steps 2 and 3 of "Company-site hunt" in the `job-hunt-autopilot:run-pipeline` skill on the jobs below: link-validator on every link not on a saved platform, drop closed and old postings, then fit-triager with the applied keys. Write jobs returned under review as leads with status "review", and write platform proposals as disabled discovered platforms, as the skill says. Apply to nothing.',
+    'You are the orchestrator for discovery results. Do steps 2 and 3 of "Company-site hunt" in the `job-hunt-autopilot:run-pipeline` skill on the jobs below: link-validator on every link not on a saved platform, drop closed and old postings, then fit-triager with the applied keys. Give fit-triager no contacts or referrals: the lanes route referrals. Write jobs returned under review as leads with status "review", and write platform proposals as disabled discovered platforms, as the skill says. Apply to nothing.',
     beat(plan.runId),
     `Discovery results (JSON): ${JSON.stringify(finds.filter(Boolean))}`,
     'Return JSON: companySite (kept jobs whose apply_mode is external), byPlatform (kept quick or easy apply jobs keyed by saved platform name), review (count), searched, found.',
@@ -203,7 +222,7 @@ for (const wave of plan.waves || []) {
   if (!(await holds())) { skipped = true; break }
   const runs = wave.filter(p => laneOf[p]).map(platform => {
     const extra = platform === 'Company site' ? discovered.companySite || [] : (discovered.byPlatform || {})[platform] || []
-    const laneInput = { ...laneOf[platform].input, discoveredJobs: extra, runId: plan.runId }
+    const laneInput = { ...laneOf[platform].input, discoveredJobs: extra, runId: plan.runId, ...referralInput() }
     return agent(
       asAgent('platform-runner', `Run the whole hunt for the ${platform} lane, in its own browser tab, as the agent file says. Return the lane result.`, laneInput),
       { label: platform, stallMs: 3600000 },
@@ -219,6 +238,7 @@ phase('Record')
 const report = await agent([
   RULES,
   'You are the orchestrator for the post-work of one run. Load the `job-hunt-autopilot:run-pipeline` skill and do step 6 and 6b of "Parallel lanes" and steps 7 and 8 of "Every run" with the lane results below: drive-organizer once (then merge each saved resume link into its applications doc as `resumeFile`), sheet-tracker once, sign-up codes through gmail-handler, the runs doc (mode from the lanes\' real start and finish times, runner "workflow", companySites from the discovery counts, questionnaires and invites summed as steps 6b and 6c of "Every run" say, each lane\'s skipped invites with their reason in the report), and lessons through the memory gate. A lane whose result is null stopped or failed: record it as failed with "lane stopped" and do not rerun it.',
+  'A lane result may hold `referral` entries: jobs it did not apply to because saved contacts are asked first. Write `record` to `referrals/{record.id}` only when no doc exists there, and each of its `asks` to `referral_asks/{id}` only when that ask has no doc, even when the record already exists (another lane may have returned the same job), then draft the first messages as step 3 of the `referrals` skill says. They are drafts for the user to approve: send nothing.',
   `runId: ${plan.runId}`,
   // When the lock was lost the record step must still finish, so it gets no beat (whose stop clause would end it).
   ...(lost

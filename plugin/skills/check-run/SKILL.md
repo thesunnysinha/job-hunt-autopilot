@@ -19,6 +19,7 @@ Every run ends here, scheduled or manual, even a run that stopped early. A run t
    - `applied_verified`, `tracker_logged`: applied jobs have verifier evidence and a tracker row.
    - `tailoring_recorded`: with `tailorResume` `needed` or `always`, every job this run applied to says `tailor: {decision, why}`, a `tailored` one has its saved file (`resumeFile`), and `always` has no `not_needed`. Otherwise `fail`. A snapshot without a profile is a finding too.
    - `applied_recorded`: the run and lane `applied` totals are not higher than the applications carrying this run id.
+   - `referral_contacts`: information only, never changes the status. Referrals are on (`referralMode` not `off`) and `contactsSaved` is 0, so the user is told to add the people who can refer them.
    - `explore_ran`: the crawler ran when it is on.
    - `schedule_alive`: the scheduled task exists, is enabled and has a next run.
 3. The agent writes `check` on the run doc. A `fail` on a `done` run sets its status to `needs_attention`.

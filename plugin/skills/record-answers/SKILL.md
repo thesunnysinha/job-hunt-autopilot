@@ -24,7 +24,7 @@ The user may answer in the panel (the Answers tab sets `pending: false`) or in c
 2. If the answer is a profile field (`noticeDays`, CTC fields, `totalExp`, `aiExp`, locations), tell the user which field it matches and update `profile/main` only if they say so.
 3. Read the doc back after writing. Say in one line what was saved.
 4. When the user says an answer also covers a question worded differently ("same as the office question"), add that wording to the answer's `aliases` list (at most 20) instead of saving a second answer, so the answer bank matches it next time.
-5. Jobs waiting on that answer go back to the next run: set their applications `blocked` reason to "answer saved, retry" so `report-blocker` picks them up.
+5. Jobs waiting on that answer go back to the next run: into each such application merge only `reason`, "Reply saved, this job is retried on the next run". Leave `status` and `waitingOn` as they are (a write that restates `status` without the blocker fields is refused), so the next run finds the job and retries it.
 
 ## Rules
 

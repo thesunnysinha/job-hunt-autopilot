@@ -23,20 +23,22 @@ by gmail-handler and LinkedIn by the LinkedIn lane, each through the `referral_s
 LinkedIn caps. WhatsApp, phone and other channels are sent by the user, who marks them sent.
 Nobody is asked twice for the same job. Stdlib only; this script sends and writes nothing.
 
-route  {now, settings, job: {id, company, role, url, listing_id, posted_at, origin}, contacts, referrals}
+route  {now, settings, job: {company, role, url, listing_id, posted_at, origin}, contacts, referrals}
        -> {route: ask_referral|apply_now|already_waiting|already_done, reason, record?, asks?}
 plan   {now, settings, referrals, asks, contacts, inbox, live: {url: open|closed|unclear}, outreach?}
        -> {actions: [...], counts, settings, linkedin: {connects_left, messages_left}}
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote
 
-from jobhunt_followups import _address, _same_company, _when
+from jobhunt_followups import SUFFIX, _address, _same_company, _when
 from jobhunt_outreach import declined as _outreach_declined
 
 TERMINAL = {"done", "closed", "skipped"}
@@ -49,6 +51,7 @@ LIMITS = {"wave_size": (1, 25), "followup_hours": (8, 168), "max_followups": (0,
           "connects_per_day": (0, 25), "linkedin_messages_per_day": (0, 50)}
 REPLIED_GRACE_HOURS = 48  # someone who answered gets two more days to submit before the direct apply
 MAX_DRAFTS_PER_RUN = 40
+COPY_WINDOW_DAYS = 30  # a finished job seen on another site within this is the same opening
 OPEN_DRAFT = {"proposed", "approved"}
 OUTREACH = {"connect", "ask", "followup"}
 SENDABLE = {"email", "linkedin"}
@@ -85,6 +88,18 @@ def _key(*parts) -> str:
     return re.sub(r"[^a-z0-9]+", "-", " ".join(str(p or "") for p in parts).lower()).strip("-")[:80]
 
 
+def _norm(s) -> str:
+    """Case, punctuation and spacing dropped; `+` and `#` kept (C++ and C# are different roles)."""
+    # letters, their vowel signs and numbers of any alphabet; everything else separates words
+    kept = (c if c in "+#" or unicodedata.category(c)[0] in "LMN" else " " for c in str(s or "").lower())
+    return " ".join("".join(kept).split())
+
+
+def _identity(company, role) -> tuple[str, str]:
+    """What makes two jobs the same company and role, for matching records and for naming them."""
+    return " ".join(SUFFIX.sub(" ", _norm(company)).split()), _norm(role)
+
+
 def _usable(c) -> bool:
     return isinstance(c, dict) and bool(str(c.get("name", "")).strip()) and bool(c.get("channel")) and not c.get("disabled")
 
@@ -98,11 +113,65 @@ def _cid(c: dict) -> str:
     return str(c.get("id") or _key(c.get("name"), c.get("company")))
 
 
-def _same_job(r: dict, job: dict) -> bool:
+def _same_listing(r: dict, job: dict) -> bool | None:
+    """None when either side has no listing id, so the listings cannot be compared."""
     if job.get("listing_id") and r.get("listingId"):
         return str(job["listing_id"]).lower() == str(r["listingId"]).lower()
-    return _same_company(r.get("company"), job.get("company")) and \
-        str(r.get("role", "")).strip().lower() == str(job.get("role", "")).strip().lower()
+    return None
+
+
+def _site(listing_id) -> str:
+    """The platform or ATS of a `platform:id` listing id; empty when it names none."""
+    site, sep, _ = str(listing_id or "").lower().partition(":")
+    return site if sep else ""
+
+
+def _finished_at(r: dict, now: datetime) -> datetime:
+    """Records keep no finish time, so the latest past timestamp stands for it; with none it counts as now."""
+    stamps = (_when(r.get(k)) for k in ("createdAt", "deadline", "handledAt", "userReplyAt"))
+    return max((t for t in stamps if t and t <= now), default=now)
+
+
+def _covering(records: list[dict], job: dict, now: datetime) -> tuple[str, dict] | None:
+    """The route and record when an earlier record already covers this job, else None (it is a new opening).
+
+    Its own listing, then a live record for the same company and role (copies on other sites are one opening),
+    then a finished one that no listing id tells apart. Otherwise the listing id differs from every finished
+    one: on the same site as the last of them it is a repost; on another site, within the window, a copy."""
+    identity = _identity(job.get("company"), job.get("role"))
+    same_role = [r for r in records if identity[0] and _identity(r.get("company"), r.get("role")) == identity]
+    held = next((r for r in records if _same_listing(r, job)), None) \
+        or next((r for r in same_role if r.get("state") not in TERMINAL), None) \
+        or next((r for r in same_role if _same_listing(r, job) is None), None)
+    if held:
+        return ("already_done" if held.get("state") in TERMINAL else "already_waiting"), held
+    if not same_role:
+        return None
+    last = max(same_role, key=lambda r: _finished_at(r, now))
+    if _site(job.get("listing_id")) == _site(last.get("listingId")):
+        return None
+    recent = [r for r in same_role if now - _finished_at(r, now) <= timedelta(days=COPY_WINDOW_DAYS)]
+    done = next((r for r in recent if r.get("state") != "closed"), None)
+    if done:
+        return "already_done", done
+    return ("apply_now", recent[0]) if recent else None
+
+
+def _new_record_id(records: list[dict], job: dict) -> str:
+    """From company and role only, so every lane names one opening the same; numbered past earlier records.
+
+    Ids are ASCII: symbols and other alphabets are spelled out, and a long name ends in a hash, so that two
+    different jobs never share one. A number follows `_`, which no name contains."""
+    name = " ".join(_identity(job.get("company"), job.get("role"))).replace("+", " plus ").replace("#", " sharp ")
+    base = _key(re.sub(r"[^\x00-\x7f]", lambda m: f"{ord(m[0]):x}", name))
+    if len(base) == 80:
+        base = f"{base[:71]}-{hashlib.sha1(name.encode()).hexdigest()[:8]}"
+    taken = {str(r.get("id")) for r in records}
+    jid, n = base, 1
+    while jid in taken:
+        n += 1
+        jid = f"{base}_{n}"
+    return jid
 
 
 def new_ask(job_id: str, c: dict, wave: int, now: datetime) -> dict:
@@ -118,11 +187,14 @@ def route(d: dict) -> dict:
     s = settings_of(d)
     now = _when(d.get("now")) or datetime.now(timezone.utc)
     job = d.get("job") or {}
-    for r in d.get("referrals") or []:
-        if isinstance(r, dict) and _same_job(r, job):
-            if r.get("state") in TERMINAL:
-                return {"route": "already_done", "reason": f"referral record is {r.get('state')}", "referral_id": r.get("id")}
-            return {"route": "already_waiting", "reason": f"waiting on a referral ({r.get('state')})", "referral_id": r.get("id")}
+    records = [r for r in d.get("referrals") or [] if isinstance(r, dict)]
+    covered = _covering(records, job, now)
+    if covered:
+        verdict, r = covered
+        reason = {"already_done": f"referral record is {r.get('state')}",
+                  "already_waiting": f"waiting on a referral ({r.get('state')})",
+                  "apply_now": "a copy of a posting that closed while waiting on a referral: apply directly, ask no one again"}[verdict]
+        return {"route": verdict, "reason": reason, "referral_id": r.get("id")}
     if s["mode"] == "off":
         return {"route": "apply_now", "reason": "referrals are off"}
     people = contacts_at(job.get("company"), d.get("contacts"))
@@ -135,7 +207,7 @@ def route(d: dict) -> dict:
         if age + wait_days > s["max_posting_age_days"]:
             return {"route": "apply_now",
                     "reason": f"posted {age} days ago: waiting {wait_days:g} more days for a referral risks the opening closing"}
-    jid = str(job.get("id") or _key(job.get("company"), job.get("role")))
+    jid = _new_record_id(records, job)
     record = {"id": jid, "company": job.get("company"), "role": job.get("role"), "url": job.get("url"),
               "listingId": job.get("listing_id"), "postedAt": job.get("posted_at"), "origin": job.get("origin"),
               "state": "wanted", "createdAt": _iso(now), "waves": 1, "contactsAtCompany": len(people),

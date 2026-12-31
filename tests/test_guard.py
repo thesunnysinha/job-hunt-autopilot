@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -265,3 +266,12 @@ def test_partial_edit_cannot_spoil_a_blocked_record():
     assert edit("nextStep", "") and edit("reason", " ")
     assert edit("nextStep", "you answer it in the panel") is None
     assert edit("blockedKind", "x", "leads/l1") is None
+
+
+def test_the_reason_record_answers_tells_to_merge_passes_the_guard_and_the_run_check():
+    skill = (Path(__file__).resolve().parents[1] / "plugin" / "skills" / "record-answers" / "SKILL.md").read_text()
+    step = next(line for line in skill.splitlines() if line.startswith("5. Jobs waiting on that answer"))
+    reason = re.search(r'"([^"]+)"', step).group(1)
+    assert len(reason.split()) >= 5 and "merge" in step and "`status`" in step
+    assert not re.search(r"\b(answer|question|years of|skill years|rounding|screening)\b", reason, re.I)  # run check's pattern
+    assert _app({"reason": reason}) is None
