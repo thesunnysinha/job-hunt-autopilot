@@ -276,7 +276,6 @@ def test_opening_a_row_keeps_your_place(tmp_path):
     run_node(tmp_path, const("ONE_PANE") + "\n" + function("openItem") + function("backToList") + """
 let phone=true,y=640,top=100,jumped=0;const render=()=>{};const matchMedia=()=>({matches:phone});
 Object.defineProperty(global,"scrollY",{get:()=>y});const scrollTo=(_,to)=>{y=to};
-global.getComputedStyle=()=>({scrollMarginTop:"62px"});
 document.querySelector=()=>({getBoundingClientRect:()=>({top}),scrollIntoView:()=>{jumped++}});
 const st={};openItem(st,"a");if(y!==0||st.key!=="a"||!st.open)throw new Error("phone open "+y);
 backToList(st);if(y!==640||st.open)throw new Error("back lost the place: "+y);

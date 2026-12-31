@@ -172,7 +172,7 @@ legend{font-size:14px;padding:0}
 .pick:hover{background:var(--soft)}
 .pick[aria-current=true]{background:var(--accent-bg)}
 .pick:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.detail-pane{min-width:0;display:flex;flex-direction:column;gap:14px;overflow-wrap:anywhere;scroll-margin-top:62px}
+.detail-pane{min-width:0;display:flex;flex-direction:column;gap:14px;overflow-wrap:anywhere}
 .back{display:none;align-self:flex-start}
 .addbox{flex-wrap:nowrap}
 .week{display:flex;gap:6px 20px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--mute);border-top:1px solid var(--line);padding-top:12px}
@@ -288,7 +288,7 @@ h1{font-size:23px;letter-spacing:-.02em}
 .split{grid-template-columns:minmax(280px,440px) minmax(0,1fr);gap:0;border-top:1px solid var(--line)}
 .list-pane{border:0;border-right:1px solid var(--line);border-radius:0;top:0;max-height:100vh}
 .list-pane h2{background:var(--surface);padding:14px 14px 6px 20px}
-.detail-pane{padding:20px 0 0 32px;max-width:720px;scroll-margin-top:0}
+.detail-pane{padding:20px 0 0 32px;max-width:720px}
 .detail-pane>.card{border:0;padding:0;border-radius:0}
 @media (min-width:861px){
   body{padding-left:216px}
@@ -511,7 +511,7 @@ function keepTyping(pane,typed){pane.querySelectorAll("[data-keep]").forEach(f=>
 function openItem(st,key){const phone=matchMedia(ONE_PANE).matches;if(phone)st.page=scrollY;
   st.key=key;st.open=true;render();if(phone){scrollTo(0,0);return}
   const d=document.querySelector(".detail-pane");
-  if(d&&d.getBoundingClientRect().top<(parseFloat(getComputedStyle(d).scrollMarginTop)||0))d.scrollIntoView()}
+  if(d&&d.getBoundingClientRect().top<0)d.scrollIntoView()}
 function backToList(st){st.open=false;render();if(matchMedia(ONE_PANE).matches)scrollTo(0,st.page||0)}
 function startOver(name){const st=S.sels[name];if(st){st.open=false;st.key=null;st.top=0}}
 function keepScroll(root){root.querySelectorAll(".list-pane").forEach(p=>{const st=S.sels[p.getAttribute("data-split")];if(st)p.scrollTop=st.top||0})}
