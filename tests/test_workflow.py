@@ -319,3 +319,51 @@ def test_saved_platform_names_match_job_boards_loosely():
     assert p.queue_lanes == {"LinkedIn Jobs": ["q1"]}
     why = {u["id"]: u["reason"] for u in p.queue_unrouted}
     assert why["q2"].startswith("Naukri.com is signed out") and why["q3"].startswith("Indeed India is turned off")
+
+
+def _catchup_input(**kw):
+    from jobhunt.workflow import CatchUpInput
+    return CatchUpInput(**{"now": "2026-12-13T15:00:00Z", "interval_hours": 4, **kw})
+
+
+@pytest.mark.parametrize("value", [None, "", "any", "Any time", "all day", "always", "24 hours", "none", False, [], {}, "00:00-24:00", [0, 23]])
+def test_catchup_active_hours_any_means_no_limit(value):
+    assert _catchup_input(active_hours=value).active_hours is None
+
+
+@pytest.mark.parametrize("value, window", [
+    ("daytime only (09:00 to 21:00)", (9, 21)),  # the wording setup-schedule offers
+    ("Daytime only (09:00 to 21:00 in the user's timezone)", (9, 21)),
+    ("daytime only", (9, 21)),
+    ("daytime", (9, 21)),
+    ("daytime only (08:00 to 20:00)", (8, 20)),
+    ([9, 21], (9, 21)),  # what the panel writes
+    (["9 AM", "9 PM"], (9, 21)),
+    ({"start": "09:00", "end": "21:00"}, (9, 21)),
+    ("9:30 AM to 9 PM", (10, 21)),
+    ("21:00-02:00", (21, 2)),
+    ("6 PM to 12 AM", (18, 24)),
+])
+def test_catchup_active_hours_saved_forms(value, window):
+    assert _catchup_input(active_hours=value).active_hours == window
+
+
+@pytest.mark.parametrize("value", ["weekends", "daytime from 8", "9-5", "25:00 to 26:00", [9], [9, 30], ["soon", 21], {"start": 9}, True, 9])
+def test_catchup_active_hours_unreadable_is_refused(value):
+    with pytest.raises(ValueError, match="active_hours"):
+        _catchup_input(active_hours=value)
+
+
+def test_catchup_stale_next_run_is_ignored():
+    from jobhunt.workflow import catch_up
+    assert catch_up(_catchup_input(next_run_at="2026-12-12T15:00:00Z")).catch_up is True
+    assert catch_up(_catchup_input(next_run_at="2026-12-13T15:00:00Z")).catch_up is False
+
+
+def test_catchup_blank_next_run_is_unknown():
+    assert _catchup_input(next_run_at="").next_run_at is None
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_catchup_null_budget_is_zero(value):
+    assert _catchup_input(budget_minutes=value).budget_minutes == 0

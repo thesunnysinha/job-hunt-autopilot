@@ -4,6 +4,9 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Fixed
+- Catch-up runs: the check now reads the allowed hours and other values as the panel stores them. "any" no longer stops the check with an error, daytime-only wording is understood, hours it cannot read stop the check instead of allowing any hour, and a next run time already in the past no longer causes a missed run to be skipped.
+
 ## [0.43.3] - 2026-12-19
 
 ### Fixed

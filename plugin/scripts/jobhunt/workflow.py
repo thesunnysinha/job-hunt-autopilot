@@ -351,6 +351,60 @@ class RunRecord(Strict):
     check: Any = Field(None, description="the run check written on the doc; a run its own check closed as aborted is made up")
 
 
+# activeHours on schedule/main is free text or a pair; these forms match the panel's savedWindow.
+_NO_LIMIT = re.compile(r"any|any ?time|all day|always|24 ?h(ours)?|none")
+_HOUR = r"\d{1,2}(?::\d{2})?\s*(?:am|pm)?"
+_WINDOW = re.compile(rf"(?:daytime(?:\s+only)?\s*)?\(?\s*({_HOUR})\s*(?:-|\u2013|\u2014|to)\s*({_HOUR})\s*\)?")
+
+
+def _hour(v: Any, up: bool = False) -> int | None:
+    """An hour from 9, "09:00" or "9 PM"; `up` rounds a start with minutes to the next hour."""
+    m = re.fullmatch(r"\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*", str(v), re.IGNORECASE)
+    if not m:
+        return None
+    h = int(m[1])
+    if m[3]:
+        if not 1 <= h <= 12:
+            return None
+        h = h % 12 + (12 if m[3].lower() == "pm" else 0)
+    if up and m[2] and int(m[2]):
+        h += 1
+    return h if h <= 24 else None
+
+
+def _active_window(v: Any) -> tuple[int, int] | None:
+    """The allowed hours as (start, end), or None for any hour. Raises when unreadable, so a typo never lifts the limit."""
+    if v is None or v is False or v in ("", [], (), {}):
+        return None
+    pair = None
+    if isinstance(v, (list, tuple)) and len(v) == 2:
+        pair = v
+    elif isinstance(v, dict):
+        pair = (v.get("start"), v.get("end"))
+    elif isinstance(v, str):
+        text = v.strip().lower()
+        m = _WINDOW.fullmatch(text)
+        if m:
+            # "9-5" does not say whether 5 is in the morning or the evening.
+            bare = not re.search(r":|am|pm", m[1] + m[2])
+            if not (bare and int(m[1]) > int(m[2])):
+                pair = (m[1], m[2])
+        elif text.startswith("daytime") and not re.search(r"\d", re.sub(r"\(?\s*0?9:00\s*(?:-|\u2013|\u2014|to)\s*21:00\s*\)?", "", text)):
+            return (9, 21)  # setup-schedule's "daytime only (09:00 to 21:00 ...)"
+        elif _NO_LIMIT.fullmatch(text):
+            return None
+    if pair is not None:
+        lo, hi = _hour(pair[0], up=True), _hour(pair[1])
+        if lo is not None and hi is not None:
+            if hi == 0 and lo > 0:
+                hi = 24
+            if lo == 0 and hi >= 23:
+                return None
+            if lo <= 23:
+                return (lo, hi)
+    raise ValueError(f"active_hours {v!r} is not a readable window; use [start, end] or \"any\"")
+
+
 class CatchUpInput(Strict):
     now: datetime
     interval_hours: float = Field(..., gt=0, le=168, description="schedule interval; 24 for once a day")
@@ -360,6 +414,21 @@ class CatchUpInput(Strict):
     enabled: bool = True
     active_hours: tuple[int, int] | None = Field(None, description="local start and end hour when runs may happen, e.g. (9, 21)")
     local_hour: int | None = Field(None, ge=0, le=23, description="the user's local hour now, needed with active_hours")
+
+    @field_validator("active_hours", mode="before")
+    @classmethod
+    def _saved_hours(cls, v: Any) -> tuple[int, int] | None:
+        return _active_window(v)
+
+    @field_validator("next_run_at", mode="before")
+    @classmethod
+    def _blank_next_run(cls, v: Any) -> Any:
+        return None if v == "" else v  # the panel saves "" when the task has no next run
+
+    @field_validator("budget_minutes", mode="before")
+    @classmethod
+    def _blank_budget(cls, v: Any) -> Any:
+        return 0 if v is None or v == "" else v
 
 
 class CatchUp(Strict):
@@ -399,7 +468,8 @@ def catch_up(i: CatchUpInput) -> CatchUp:
         reasons.append("no finished run in the last " + (f"{i.interval_hours * 1.5:g} hours" if last else "records"))
     if not (aborted or closed or missed):
         return CatchUp(catch_up=False, reasons=["last scheduled run finished on time"])
-    if i.next_run_at and _utc(i.next_run_at) - now <= timedelta(minutes=30):
+    # A time already past is a stale copy, not a run about to start.
+    if i.next_run_at and timedelta(0) <= _utc(i.next_run_at) - now <= timedelta(minutes=30):
         return CatchUp(catch_up=False, aborted=aborted, missed=missed, reasons=reasons + ["the next scheduled run starts within 30 minutes"])
     if i.active_hours and i.local_hour is not None:
         lo, hi = i.active_hours
