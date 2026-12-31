@@ -110,8 +110,8 @@ if(JSON.stringify(order)!==JSON.stringify(DESK_GROUPS))throw new Error(order.joi
 @needs_node
 def test_a_list_shows_the_chosen_item_beside_it(tmp_path):
     run_node(tmp_path, """
-const S={sels:{}};let renders=0;const render=()=>{renders++},scrollTo=()=>{},matchMedia=()=>({matches:true});
-""" + const("ONE_PANE") + "\n" + "\n".join(function(n) for n in ("h", "pickRow", "keepTyping", "split")) + """
+const S={sels:{}};let renders=0;const render=()=>{renders++},scrollTo=()=>{},matchMedia=()=>({matches:true}),scrollY=0;
+""" + const("ONE_PANE") + "\n" + "\n".join(function(n) for n in ("h", "pickRow", "keepTyping", "split", "openItem", "backToList")) + """
 const rows=["a","b"].map(k=>({key:k,group:"G",title:"Title "+k,sub:"sub "+k,tag:"tag",detail:()=>h("p",{},"Detail "+k)}));
 const pane=v=>text(all(v).find(n=>(n.attrs.class||"").includes("detail-pane")));
 let v=split("desk",rows);
@@ -268,4 +268,18 @@ def test_a_filter_change_picks_afresh(tmp_path):
     run_node(tmp_path, function("startOver") + """
 const S={sels:{apps:{key:"a",open:true,top:90}}};startOver("apps");startOver("missing");
 const st=S.sels.apps;if(st.key!==null||st.open||st.top)throw new Error(JSON.stringify(st));
+""")
+
+
+@needs_node
+def test_opening_a_row_keeps_your_place(tmp_path):
+    run_node(tmp_path, const("ONE_PANE") + "\n" + function("openItem") + function("backToList") + """
+let phone=true,y=640,top=100,jumped=0;const render=()=>{};const matchMedia=()=>({matches:phone});
+Object.defineProperty(global,"scrollY",{get:()=>y});const scrollTo=(_,to)=>{y=to};
+global.getComputedStyle=()=>({scrollMarginTop:"62px"});
+document.querySelector=()=>({getBoundingClientRect:()=>({top}),scrollIntoView:()=>{jumped++}});
+const st={};openItem(st,"a");if(y!==0||st.key!=="a"||!st.open)throw new Error("phone open "+y);
+backToList(st);if(y!==640||st.open)throw new Error("back lost the place: "+y);
+phone=false;y=300;openItem(st,"b");if(jumped||y!==300)throw new Error("moved a page that already shows the item");
+top=-200;openItem(st,"c");if(jumped!==1)throw new Error("the new item opens part-way down");
 """)
