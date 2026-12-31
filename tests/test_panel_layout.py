@@ -80,3 +80,62 @@ eq(buttons("nav").map(b=>b.attrs["aria-current"]||null),[null,"page",null,null,n
 buttons("nav")[3].on.click();eq(S.tab,"insights");eq(names("sub"),[]);
 buttons("nav")[1].on.click();eq(S.tab,"queue");  // a place reopens the page you last had there
 """)
+
+
+DESK_AT = """
+const at={ans:[{id:"q1",question:"Sample question",jobs:["a","b"]}],
+  jobs:[{id:"j1",company:"Acme",role:"Engineer",status:"blocked",blockedKind:"captcha"},{id:"j2",company:"Globex",status:"to_submit"}],
+  up:{version:"v1"},mail:[{id:"m1",fromName:"Sample Sender",subject:"Hello"}],outr:[{id:"o1",recruiterName:"Sample Recruiter"}],
+  refs:[{id:"r1",company:"Initech"}],hand:[{id:"h1",site:"example.com",kind:"login"}],bad:[{id:"p1",name:"Board"}],
+  sync:Array.from({length:8},(_,i)=>({platform:{id:"p2",name:"Other board"},label:"Step "+i})),
+  chk:{id:"run1",check:{status:"warn"}},nosched:1};
+at.checks=[at.jobs[0]];
+at.n=at.ans.length+at.jobs.length+1+at.mail.length+at.outr.length+at.refs.length+at.hand.length+at.bad.length+at.sync.length+1+at.nosched;
+"""
+
+
+@needs_node
+def test_your_turn_has_one_row_for_everything_the_badge_counts(tmp_path):
+    run_node(tmp_path, DESK_AT + """
+const STATUS_LABEL={to_submit:"filled, you submit",blocked:"blocked"},HANDOFF_LABEL={login:"Sign in needed",other:"Needs you"};
+""" + "\n".join([const("isCheck"), const("DESK_GROUPS"), function("deskRows")]) + """
+const rows=deskRows(at);
+if(rows.length!==at.n)throw new Error(rows.length+" rows for "+at.n);
+if(new Set(rows.map(r=>r.key)).size!==rows.length)throw new Error("keys repeat");
+const order=[...new Set(rows.map(r=>r.group))];
+if(JSON.stringify(order)!==JSON.stringify(DESK_GROUPS))throw new Error(order.join());
+""")
+
+
+@needs_node
+def test_a_finished_item_hands_over_to_the_next_one(tmp_path):
+    run_node(tmp_path, function("pickRow") + """
+const rows=k=>k.map(key=>({key}));const st={key:null,at:0,open:false};
+const is=(r,k)=>{if((r&&r.key)!==k)throw new Error((r&&r.key)+" != "+k)};
+is(pickRow(rows(["a","b","c"]),st),"a");
+st.key="b";st.open=true;is(pickRow(rows(["new","a","b","c"]),st),"b");  // a new arrival does not steal the selection
+is(pickRow(rows(["new","a","c"]),st),"c");if(!st.open)throw new Error("closed");
+is(pickRow(rows(["new","a"]),st),"a");
+is(pickRow([],st),undefined);if(st.open)throw new Error("open on nothing");
+""")
+
+
+@needs_node
+def test_a_list_shows_the_chosen_item_beside_it(tmp_path):
+    run_node(tmp_path, """
+const S={sels:{}};let renders=0;const render=()=>{renders++},scrollTo=()=>{};
+""" + "\n".join(function(n) for n in ("h", "pickRow", "split")) + """
+const rows=["a","b"].map(k=>({key:k,group:"G",title:"Title "+k,sub:"sub "+k,tag:"tag",detail:()=>h("p",{},"Detail "+k)}));
+const pane=v=>text(all(v).find(n=>(n.attrs.class||"").includes("detail-pane")));
+let v=split("desk",rows);
+if(!pane(v).includes("Detail a")||pane(v).includes("Detail b"))throw new Error(pane(v));
+all(v).find(n=>n.tag==="button"&&text(n).includes("Title b")).on.click();
+v=split("desk",rows);
+if(!pane(v).includes("Detail b")||renders!==1||!v.attrs.class.includes("open"))throw new Error("not opened");
+all(v).find(n=>n.tag==="button"&&text(n).includes("Back")).on.click();
+if(split("desk",rows).attrs.class.includes("open"))throw new Error("still open");
+""")
+
+
+def test_whats_new_shows_on_the_page_that_opens_first():
+    assert 'S.tab==="attention"||S.tab==="overview"?whatsNew():null' in HTML
