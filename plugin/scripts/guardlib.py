@@ -13,6 +13,10 @@ import time
 from pathlib import Path
 
 LEDGER_TTL = 15 * 60
+# Why an application is blocked or failed. The transition gate and the guard share this list.
+BLOCKER_KINDS = {"captcha", "login", "signup", "password", "otp", "upload", "form", "external", "answer", "unconfirmed",
+                 "time_budget", "other"}
+APPLICATION_PATH = re.compile(r"^/*applications/")
 SECRET_WORDS = re.compile(r"password|passcode|passwd|\botp\b|one[- ]time|verification code|captcha|\bcvv\b|card number|\bssn\b", re.I)
 PASSWORD_FIELD = re.compile(r"type\s*=\s*['\"]?password|input\[type=password\]|autocomplete\s*=\s*['\"]?(one-time-code|current-password|new-password)", re.I)
 EM = ("—", "–")
@@ -97,6 +101,57 @@ STR_REPLACE_REFUSED = {"draftStatus", "status", "approvedBody", "approvedAt", "u
                        "uploadApproval", "alwaysAllow", "userDisabled"}
 
 
+def check_application_write(data: dict) -> str | None:
+    """Why this application write is refused, or None. Only a write that sets status blocked or failed is checked:
+    a merge that leaves status alone keeps what the record already has."""
+    if not isinstance(data, dict) or data.get("status") not in ("blocked", "failed"):
+        return None
+    need = []
+    if not (isinstance(data.get("blockedKind"), str) and data["blockedKind"] in BLOCKER_KINDS):
+        need.append("blockedKind, one of " + ", ".join(repr(k) for k in sorted(BLOCKER_KINDS))
+                    + " (a job waiting on a question is 'answer', with waitingOn)")
+    if not _filled(data.get("reason")):
+        need.append("reason (one sentence: what stopped and what is needed)")
+    if not _filled(data.get("nextStep")):
+        need.append("nextStep (the one thing that unblocks it and who does it)")
+    if not need:
+        return None
+    return f"a {data['status']} record needs, in this same write: " + "; ".join(need)
+
+
+def _filled(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _parsed(value):
+    """A tool argument that arrived as JSON text, decoded; anything else as it is."""
+    if not isinstance(value, str):
+        return value
+    try:
+        return json.loads(value)
+    except ValueError:
+        return value
+
+
+def _application_writes_reason(tool_input: dict) -> str | None:
+    """check_application_write over every applications/ document a db_write touches, batched or not."""
+    ops = _parsed(tool_input.get("ops"))
+    if isinstance(ops, str):
+        return "send ops as a list, so each application record can be checked" if "applications/" in ops else None
+    refused = []
+    for op in ops if isinstance(ops, list) else [tool_input]:
+        if not isinstance(op, dict) or op.get("op") == "delete":
+            continue
+        path = str(op.get("path", ""))
+        if not APPLICATION_PATH.search(path):
+            continue
+        data = _parsed(op.get("data"))
+        reason = "send data as an object, so it can be checked" if isinstance(data, str) else check_application_write(data)
+        if reason:
+            refused.append(f"{path}: {reason}")
+    return ". ".join(refused) or None
+
+
 def check_tool(name: str, tool_input: dict, mail_rules: bool = True, panel_rules: bool = True) -> str | None:
     """Return a denial reason, or None to allow. The hook turns mail and panel rules off outside job hunt work
     (guardscope); typing rules always apply."""
@@ -128,6 +183,9 @@ def check_tool(name: str, tool_input: dict, mail_rules: bool = True, panel_rules
                 return f"write {field} with db_write, so the guard sees the whole new value"
             if str(tool_input.get("path", "")).startswith("memory/"):
                 return "write memory with db_write, so the guard sees the whole new text"
+            if APPLICATION_PATH.search(str(tool_input.get("path", ""))) and (
+                    field == "blockedKind" or field in ("reason", "nextStep") and not _filled(tool_input.get("new_str"))):
+                return f"write {field} with db_write, so the guard sees the whole new value"
             blob += json.dumps({"path": tool_input.get("path"), "data": {field: tool_input.get("new_str")}}, ensure_ascii=False)
         if re.search(r"inbox/", blob) and re.search(r"draftStatus\W+approved", blob):
             return "only the user approves a draft, in the panel"
@@ -157,7 +215,7 @@ def check_tool(name: str, tool_input: dict, mail_rules: bool = True, panel_rules
             reason = memory_reason(" ".join(_texts(tool_input)))
             if reason:
                 return "memory write refused: " + reason
-        return None
+        return _application_writes_reason(tool_input)
     if TYPING_TOOL.search(name):
         texts = _chrome_typed(name, tool_input) if CHROME.search(name) else _texts(tool_input, numbers=True)
         if PASSWORD_FIELD.search(json.dumps(texts, ensure_ascii=False)):

@@ -60,7 +60,7 @@ After the enabled platforms, do the company-site hunt from `run-pipeline` ("Comp
 
 ## Recording results
 
-After each job, write one `applications/{id}` document: company, role, platform, status (`applied`, `blocked`, `failed` or `skipped`), date, reason (what blocked it: CAPTCHA, account needed, upload needed, 406), link. For every new screening answer used, write or update an `answers` document with source `stated` if it came from the profile, `estimate` if it was a judgment call. Writes need `ifVersion` for existing documents; read first.
+After each job, write one `applications/{id}` document: company, role, platform, status (`applied`, `blocked`, `failed` or `skipped`), date, reason (what blocked it: CAPTCHA, account needed, upload needed, 406), link. A `blocked` or `failed` record also carries `blockedKind`, `blockedUrl` and `nextStep` as `report-blocker` lists them, in the same write. For every new screening answer used, write or update an `answers` document with source `stated` if it came from the profile, `estimate` if it was a judgment call. Writes need `ifVersion` for existing documents; read first.
 
 ## Report
 

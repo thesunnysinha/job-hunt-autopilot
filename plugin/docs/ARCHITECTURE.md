@@ -233,7 +233,7 @@ stateDiagram-v2
 ```
 
 A blocked job carries `blockedKind` (`captcha`, `login`, `signup`, `password`, `otp`, `upload`, `form`, `external`,
-`answer`, `unconfirmed`, `other`), the exact page, a screenshot and the next step. A job waiting on your answer
+`answer`, `unconfirmed`, `time_budget`, `other`), the exact page, a screenshot and the next step. A job waiting on your answer
 carries `waitingOn` and is retried as soon as every answer is in (`jobhunt_answers.py ready`).
 
 ### Screening answers
