@@ -280,7 +280,7 @@ global.document={createElement:t=>({nodeType:1,tag:t,querySelectorAll:()=>[],kid
 const S={referrals:[],asks:[],contacts:[],sels:{},profile:{}};
 const chip=s=>({nodeType:3,data:"["+s+"]"}),link=(u,t)=>({nodeType:3,data:t}),fmt=t=>String(t).slice(0,10);
 const safeUrl=u=>/^https:\\/\\//.test(u||"")?u:null,save=()=>Promise.resolve(true),del=()=>{},toast=()=>{},render=()=>{},uid=p=>p+"1",confirmDel=()=>true;
-""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "pickRow", "markActed", "keepTyping", "split", "referralsView", "refBody")) + """
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "pickRow", "keepTyping", "split", "referralsView", "refBody")) + """
 const all=()=>referralsView().map(text).join(" ");
 let out=all();
 for(const need of ["People who can refer you","No contacts yet","No referrals yet","up to 10","Every 24 hours","at most 3"])
@@ -315,7 +315,7 @@ const S={referrals:[],asks:[],contacts:[],sels:{},profile:{}},saves=[];
 const chip=s=>({nodeType:3,data:"["+s+"]"}),link=(u,t)=>({nodeType:3,data:t}),fmt=t=>String(t).slice(0,10);
 const safeUrl=u=>/^https:\\/\\//.test(u||"")?u:null;let save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
 const toasts=[],del=()=>{},toast=m=>toasts.push(m),render=()=>{},uid=p=>p+"1",confirmDel=()=>true;
-""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "pickRow", "markActed", "keepTyping", "split", "referralsView", "refBody")) + """
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "pickRow", "keepTyping", "split", "referralsView", "refBody")) + """
 """ + sample + """
 S.sels={referrals:{key:"r2",at:0,open:true}};
 const nodes=()=>referralsView().flatMap(all),btn=l=>nodes().filter(n=>n.tag==="button"&&text(n).trim()===l);
@@ -489,7 +489,7 @@ const S={outreach:[],sels:{},profile:{}},saves=[],toasts=[];
 const chip=s=>({nodeType:3,data:"["+s+"]"}),link=(u,t)=>({nodeType:3,data:t}),fmt=t=>String(t).slice(0,10);
 const safeUrl=u=>/^https:\\/\\//.test(u||"")?u:null;let save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
 const toast=m=>toasts.push(m),render=()=>{};
-""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "pickRow", "markActed", "keepTyping", "split", "outTodo", "outreachItem", "outreachView")) + """
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "pickRow", "keepTyping", "split", "outTodo", "outreachItem", "outreachView")) + """
 const nodes=()=>outreachView().flatMap(all),btn=(l,i=0)=>nodes().filter(n=>n.tag==="button"&&text(n).trim()===l)[i];
 const view=()=>outreachView().map(text).join(" ");
 const open=id=>{S.sels={outreach:{key:id,at:0,open:true}}};

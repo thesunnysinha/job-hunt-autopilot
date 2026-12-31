@@ -108,23 +108,10 @@ if(JSON.stringify(order)!==JSON.stringify(DESK_GROUPS))throw new Error(order.joi
 
 
 @needs_node
-def test_a_finished_item_hands_over_to_the_next_one(tmp_path):
-    run_node(tmp_path, const("ACTED_MS") + "\n" + function("pickRow") + """
-const rows=k=>k.map(key=>({key}));const st={key:null,at:0,open:false};
-const is=(r,k)=>{if((r&&r.key)!==k)throw new Error((r&&r.key)+" != "+k)};
-is(pickRow(rows(["a","b","c"]),st),"a");
-st.key="b";st.open=true;is(pickRow(rows(["new","a","b","c"]),st),"b");  // a new arrival does not steal the selection
-st.acted="b";st.actedAt=Date.now();is(pickRow(rows(["new","a","c"]),st),"c");if(!st.open)throw new Error("closed");
-st.acted="c";st.actedAt=Date.now();is(pickRow(rows(["new","a"]),st),"a");
-st.acted="a";st.actedAt=Date.now();is(pickRow([],st),undefined);if(st.open)throw new Error("open on nothing");
-""")
-
-
-@needs_node
 def test_a_list_shows_the_chosen_item_beside_it(tmp_path):
     run_node(tmp_path, """
 const S={sels:{}};let renders=0;const render=()=>{renders++},scrollTo=()=>{},matchMedia=()=>({matches:true});
-""" + const("ACTED_MS") + "\n" + const("ONE_PANE") + "\n" + "\n".join(function(n) for n in ("h", "pickRow", "markActed", "keepTyping", "split")) + """
+""" + const("ONE_PANE") + "\n" + "\n".join(function(n) for n in ("h", "pickRow", "keepTyping", "split")) + """
 const rows=["a","b"].map(k=>({key:k,group:"G",title:"Title "+k,sub:"sub "+k,tag:"tag",detail:()=>h("p",{},"Detail "+k)}));
 const pane=v=>text(all(v).find(n=>(n.attrs.class||"").includes("detail-pane")));
 let v=split("desk",rows);
@@ -152,7 +139,7 @@ const $=id=>document.getElementById(id),render=()=>{},scrollTo=()=>{},toast=m=>t
 const save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
 const chip=s=>h("span",{},STATUS_LABEL[s]||s),appBody=a=>[h("p",{},"Detail of "+a.company)],isAttn=()=>false;
 """ + "\n".join([const("STATUS_LABEL"), const("FILTER_LABEL"), const("REPLY_LABEL"), const("day"), const("safeUrl")]
-                   + [function(n) for n in ("h", "pickRow", "markActed", "keepTyping", "split", "addToQueue", "addLinkBox", "filtered", "appList", "applicationsView")]) + """
+                   + [function(n) for n in ("h", "pickRow", "keepTyping", "split", "addToQueue", "addLinkBox", "filtered", "appList", "applicationsView")]) + """
 const v=applicationsView(),nodes=()=>v.flatMap(all),words=v.map(text).join(" ");
 for(const need of ["to submit 1","Acme","Detail of Acme"])if(!words.includes(need))throw new Error("missing "+need+": "+words);
 if(words.includes("to_submit"))throw new Error("raw status shown");
@@ -172,7 +159,7 @@ const saves=[];const S={sels:{},preps:[],inbox:[
 const render=()=>{},scrollTo=()=>{},toast=()=>{},chip=s=>h("span",{},s),link=()=>null,upcoming=()=>[];
 const save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
 """ + "\n".join([const("MAIL_CAT"), const("mailDate"), const("mailRank"), const("prepOf"), const("safeUrl")]
-                   + [function(n) for n in ("h", "pickRow", "markActed", "keepTyping", "split", "inboxView", "mailBody")]) + """
+                   + [function(n) for n in ("h", "pickRow", "keepTyping", "split", "inboxView", "mailBody")]) + """
 const nodes=inboxView().flatMap(all),titles=nodes.filter(n=>n.attrs.class==="pick").map(text);
 if(!titles[0].includes("Sample Sender"))throw new Error("waiting drafts come first: "+titles);
 const ta=nodes.find(n=>n.tag==="textarea");ta.value="  New text  ";
@@ -231,38 +218,6 @@ def test_no_side_bar_marks_the_selected_row():
 
 
 @needs_node
-def test_an_item_a_run_removes_is_not_swapped_for_another(tmp_path):
-    run_node(tmp_path, const("ACTED_MS") + "\n" + function("pickRow") + """
-const rows=k=>k.map(key=>({key}));const st={key:"b",at:1,open:true};
-if(pickRow(rows(["a","c"]),st)!==undefined||!st.gone||!st.open)throw new Error("swapped");
-if(pickRow(rows(["a","c"]),st)!==undefined)throw new Error("swapped on the next update");
-if(pickRow(rows(["a","b","c"]),st).key!=="b"||st.gone)throw new Error("did not come back");
-""")
-
-
-@needs_node
-def test_only_a_press_or_a_choice_counts_as_acting(tmp_path):
-    run_node(tmp_path, function("markActed") + """
-const run=(type,target,key)=>{const st={};markActed(st,"a")({type,target,key});return st.acted==="a"};
-const yes=[["click",{tagName:"BUTTON"}],["change",{tagName:"SELECT"}],["change",{tagName:"INPUT",type:"text"}]];
-const no=[["click",{tagName:"TEXTAREA"}],["click",{tagName:"A"}],["change",{tagName:"TEXTAREA"}]];
-if(!yes.every(a=>run(...a))||no.some(a=>run(...a)))throw new Error("wrong");
-""")
-
-
-@needs_node
-def test_unsaved_typing_comes_back_until_the_saved_draft_changes(tmp_path):
-    run_node(tmp_path, function("keepTyping") + """
-const field=value=>({value,id:"",tagName:"TEXTAREA",getAttribute:n=>n==="aria-label"?"Draft":null,addEventListener(k,f){this.input=f}});
-const pane=f=>({querySelectorAll:()=>[f]});const st={};
-const a=field("saved");keepTyping(pane(a),st,"m1");a.value="typed";a.input();
-const again=field("saved");keepTyping(pane(again),st,"m1");if(again.value!=="typed")throw new Error("lost: "+again.value);
-const other=field("saved");keepTyping(pane(other),st,"m2");if(other.value!=="saved")throw new Error("leaked to another item");
-const changed=field("new from a run");keepTyping(pane(changed),st,"m1");if(changed.value!=="new from a run")throw new Error("overwrote a newer draft");
-""")
-
-
-@needs_node
 def test_the_list_keeps_its_scroll(tmp_path):
     run_node(tmp_path, function("keepScroll") + """
 const S={sels:{inbox:{top:240}}};const p={scrollTop:0,getAttribute:()=>"inbox"};
@@ -271,8 +226,46 @@ keepScroll({querySelectorAll:()=>[p]});if(p.scrollTop!==240)throw new Error(p.sc
 
 
 @needs_node
+def test_nothing_the_user_did_not_choose_opens_itself(tmp_path):
+    run_node(tmp_path, function("pickRow") + """
+const rows=k=>k.map(key=>({key}));const st={key:null,open:false};
+const is=(r,k)=>{if((r&&r.key)!==k)throw new Error((r&&r.key)+" != "+k)};
+is(pickRow(rows(["a","b"]),st),"a");                       // a first showing opens the top item
+is(pickRow(rows(["new","a","b"]),st),"a");                 // a new arrival does not steal the selection
+st.open=true;is(pickRow(rows(["new","b"]),st),undefined);  // gone: its neighbour does not take its place
+if(st.open)throw new Error("a phone would hide the list behind nothing");
+is(pickRow(rows(["new","b"]),st),undefined);
+is(pickRow([],st),undefined);
+is(pickRow(rows(["a"]),st),"a");                           // the same item coming back is shown again
+""")
+
+
+@needs_node
+def test_unsaved_typing_belongs_to_one_record(tmp_path):
+    run_node(tmp_path, function("keepTyping") + """
+const field=(keep,value,disabled)=>({value,disabled,getAttribute:n=>n==="data-keep"?keep:null,addEventListener(k,f){this.input=f}});
+const typed={};const show=(...f)=>{keepTyping({querySelectorAll:q=>{if(q!=="[data-keep]")throw new Error(q);return f}},typed);return f};
+const type=(f,v)=>{f.value=v;f.input()};
+const [a,b]=show(field("link:a",""),field("link:b",""));type(a,"for A");
+const [a2,b2]=show(field("link:a",""),field("link:b",""));
+if(a2.value!=="for A"||b2.value!=="")throw new Error("leaked: "+a2.value+"|"+b2.value);
+if(show(field("link:a","saved by a run"))[0].value!=="saved by a run")throw new Error("overwrote a newer value");
+type(show(field("mail:m","saved"))[0],"unsaved");
+if(show(field("mail:m","saved",true))[0].value!=="saved")throw new Error("a locked draft shows text that will not be sent");
+""")
+
+
+def test_every_field_in_an_open_item_names_its_record():
+    for name, keys in {"outreachItem": ['"out:"+o.id'], "refBody": ['"ref:"+a.id', '"link:"+a.id'],
+                       "mailBody": ['"mail:"+m.id'], "replyBox": ['"note:"+a.id'], "ansInput": ['"ans:"+r.id']}.items():
+        body = re.search(rf"^function {name}\(.*?(?=^function )", JS, re.S | re.M).group(0)
+        for key in keys:
+            assert f'"data-keep":{key}' in body, (name, key)
+
+
+@needs_node
 def test_a_filter_change_picks_afresh(tmp_path):
     run_node(tmp_path, function("startOver") + """
-const S={sels:{apps:{key:"a",at:3,open:true,top:90}}};startOver("apps");startOver("missing");
-const st=S.sels.apps;if(st.key!==null||st.at||st.open||st.top)throw new Error(JSON.stringify(st));
+const S={sels:{apps:{key:"a",open:true,top:90}}};startOver("apps");startOver("missing");
+const st=S.sels.apps;if(st.key!==null||st.open||st.top)throw new Error(JSON.stringify(st));
 """)
