@@ -26,6 +26,10 @@ Before any search, take every `queue` doc with `status: "pending"`, oldest `adde
 
 Never invent queue items, and never write `pending` yourself. Only the user adds links.
 
+## Parked jobs
+
+Before opening a job, skip it if it is parked: (a) an `applications` record with `blockedKind: "upload"`, or a `review` lead whose `result` starts "needs a file upload", in an unattended run where Chrome is not connected; (b) a record blocked for a refused approval (its `reason` starts "The resume upload needs your approval" or "Chrome asks to allow"), until the user presses Try again (`userAction: "retry"` not yet handled). Match by link, or by company and role. Write nothing for a skipped job, except that a queue item still gets `lastRunId` and a `result` saying why it is parked. This holds for queue links, platform searches and company sites alike ("Resume uploads" in `browser-fallback`).
+
 ## For each enabled platform
 
 ### Company invites
