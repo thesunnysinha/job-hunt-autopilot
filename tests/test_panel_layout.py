@@ -179,3 +179,35 @@ const ta=nodes.find(n=>n.tag==="textarea");ta.value="  New text  ";
 nodes.find(n=>n.tag==="button"&&text(n).trim()==="Approve to send").on.click();
 const [c,id,d]=saves[0];if(saves.length!==1||c!=="inbox"||id!=="m1"||d.approvedBody!=="New text"||d.draftStatus!=="approved")throw new Error(JSON.stringify(saves));
 """)
+
+
+@needs_node
+def test_a_platform_is_one_row_that_opens_to_its_fields(tmp_path):
+    run_node(tmp_path, """
+const S={openPlats:{}},saves=[];const chip=s=>h("span",{},s),toast=()=>{},del=()=>{},confirmDel=()=>false;
+const save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
+""" + "\n".join([const("fmt")] + [function(n) for n in ("h", "platformCard")]) + """
+let v=platformCard({id:"p1",name:"Sample Board",loginStatus:"ok"});
+const head=all(v).find(n=>n.tag==="summary");
+if(v.tag!=="details"||!text(head).includes("Sample Board")||"open" in v.attrs)throw new Error("not a closed row");
+if(!all(head).some(n=>n.attrs.type==="checkbox"))throw new Error("enabled switch is not on the row");
+if(!all(v).some(n=>n.tag==="button"&&text(n).includes("Save changes")))throw new Error("no save");
+v.open=true;v.on.toggle({target:v});if(!("open" in platformCard({id:"p1",name:"Sample Board"}).attrs))throw new Error("a live update closed it");
+""")
+
+
+@needs_node
+def test_table_cells_carry_their_column_name_for_phones(tmp_path):
+    run_node(tmp_path, function("labelCells") + """
+const cell=t=>({textContent:t,attrs:{},setAttribute(k,v){this.attrs[k]=v}});
+const cells=[cell("Acme"),cell("2026-01-02"),cell("")];
+const table={querySelectorAll:q=>q==="thead th"?[cell("Company"),cell("Date"),cell("")]:q==="tbody tr"?[{children:cells}]:[]};
+labelCells({querySelectorAll:()=>[table]});
+const got=JSON.stringify(cells.map(c=>c.attrs));
+if(got!==JSON.stringify([{"data-label":"Company"},{"data-label":"Date","data-nowrap":""},{"data-label":""}]))throw new Error(got);
+""")
+
+
+def test_settings_use_switches_and_say_when_something_is_unsaved():
+    for s in ('class:"switch"', 'class:"savebar"', "Not saved yet"):
+        assert s in JS, s
