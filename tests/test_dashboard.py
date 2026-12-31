@@ -280,7 +280,7 @@ global.document={createElement:t=>({nodeType:1,tag:t,kids:[],attrs:{},set classN
 const S={referrals:[],asks:[],contacts:[],selRef:null,profile:{}};
 const chip=s=>({nodeType:3,data:"["+s+"]"}),link=(u,t)=>({nodeType:3,data:t}),fmt=t=>String(t).slice(0,10);
 const safeUrl=u=>/^https:\\/\\//.test(u||"")?u:null,save=()=>Promise.resolve(true),del=()=>{},toast=()=>{},render=()=>{},uid=p=>p+"1",confirmDel=()=>true;
-""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "referralsView", "refDrawer")) + """
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "referralsView", "refDrawer", "refBody")) + """
 const all=()=>referralsView().map(text).join(" ");
 let out=all();
 for(const need of ["People who can refer you","No contacts yet","No referrals yet","up to 10","Every 24 hours","at most 3"])
@@ -315,7 +315,7 @@ const S={referrals:[],asks:[],contacts:[],selRef:null,profile:{}},saves=[];
 const chip=s=>({nodeType:3,data:"["+s+"]"}),link=(u,t)=>({nodeType:3,data:t}),fmt=t=>String(t).slice(0,10);
 const safeUrl=u=>/^https:\\/\\//.test(u||"")?u:null;let save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
 const toasts=[],del=()=>{},toast=m=>toasts.push(m),render=()=>{},uid=p=>p+"1",confirmDel=()=>true;
-""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "referralsView", "refDrawer")) + """
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "refAsks", "daysLeft", "sentLine", "referralsView", "refDrawer", "refBody")) + """
 """ + sample + """
 S.selRef="r2";
 const nodes=()=>referralsView().flatMap(all),btn=l=>nodes().filter(n=>n.tag==="button"&&text(n).trim()===l);
@@ -412,7 +412,7 @@ def test_answers_show_where_they_came_from_and_how_many_jobs_wait():
 
 
 def test_your_turn_lists_questions_drafts_and_linkedin_submits():
-    for s in ('["attention","Your turn"]', 'to_submit:"filled, you submit"', '"I submitted it"', 'goTo("answers")},"Answer")',
+    for s in ('["attention","Your turn"]', 'to_submit:"filled, you submit"', '"I submitted it"', 'ansInput(x)',
               '["linkedinSubmit","LinkedIn Easy Apply: who presses Submit",["you","claude"]]', '!(a.status==="blocked"&&(a.waitingOn||[]).length)'):
         assert s in HTML, s
     assert "Needs attention" not in HTML
@@ -489,7 +489,7 @@ const S={outreach:[],profile:{}},saves=[],toasts=[];
 const chip=s=>({nodeType:3,data:"["+s+"]"}),link=(u,t)=>({nodeType:3,data:t}),fmt=t=>String(t).slice(0,10);
 const safeUrl=u=>/^https:\\/\\//.test(u||"")?u:null;let save=(c,id,d)=>{saves.push([c,id,d]);return Promise.resolve(true)};
 const toast=m=>toasts.push(m),render=()=>{};
-""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "outTodo", "outreachView")) + """
+""" + consts + "\n" + "\n".join(pick(n) for n in ("h", "outTodo", "outreachItem", "outreachView")) + """
 const nodes=()=>outreachView().flatMap(all),btn=(l,i=0)=>nodes().filter(n=>n.tag==="button"&&text(n).trim()===l)[i];
 const view=()=>outreachView().map(text).join(" ");
 (async()=>{
