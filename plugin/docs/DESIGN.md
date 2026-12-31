@@ -23,10 +23,17 @@ All colours are CSS variables at the top of the file, with a light and a dark se
 | Page, cards, sunken fields | `--bg`, `--surface`, `--soft` |
 | Text | `--ink`, `--mute` |
 | Actions and selection | `--accent`, `--accent-bg`, `--btnink` |
-| Top and bottom bars | `--bar`, `--onbar`, `--barmark` |
+| Control borders | `--strong` |
 | Waiting on you, done, failed | `--warn`, `--ok`, `--bad` (with `bg` variants) |
 
-Headings use `--display` (Avenir Next or the system display face), text uses the system font. No web fonts or other outside files.
+One system typeface at 13.5px; headings are the same face at weight 600. No web fonts or other outside files.
+
+## Components
+
+- Controls are 32px high (38px on phones) with 6px corners; panels have 8px corners and a hairline border, no shadows.
+- One primary button per place; others are outlined.
+- A list or a section is one panel divided by rules, not a stack of cards.
+- Status is a coloured dot with words. Filters are one segmented control.
 
 ## Rules
 
