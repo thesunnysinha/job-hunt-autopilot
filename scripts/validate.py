@@ -2,6 +2,7 @@
 """Validate plugin structure and block personal data before commit or release."""
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -147,8 +148,19 @@ patterns = {
     "password assignment": re.compile(r"(?i)password\s*[:=]\s*\S+"),
 }
 skip = {"LICENSE", "validate.py"}
-for f in repo.rglob("*"):
-    if not f.is_file() or f.name in skip or ".git" in f.parts or f.suffix in {".plugin", ".zip"}:
+# Only what can be committed: tracked files and new files git does not ignore.
+try:
+    listed = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                            cwd=repo, capture_output=True, check=True).stdout
+except (OSError, subprocess.CalledProcessError):
+    listed = None
+names = [name.decode() for name in (listed or b"").split(b"\0") if name]
+if listed is None:
+    errors.append("cannot list files with git, personal-data scan did not run")
+elif "scripts/validate.py" not in names:  # an ignored copy lists nothing, or not this repo's files
+    errors.append("git does not list scripts/validate.py, personal-data scan did not run")
+for f in (repo / name for name in names):
+    if not f.is_file() or f.name in skip or f.suffix in {".plugin", ".zip"}:
         continue
     try:
         text = f.read_text()
