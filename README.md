@@ -110,7 +110,7 @@ The 18 agents behind them are listed in [plugin/docs/ARCHITECTURE.md](plugin/doc
 ## Control panel
 
 - **Overview**: today's runs and counts.
-- **Your turn**: one list of everything that waits on you, with counts on the sidebar badges: questions to answer
+- **Your turn**: one list of everything that waits on you, with counts on the tab badges: questions to answer
   (with how many jobs each unblocks), written-answer drafts to approve, reply drafts, LinkedIn applications to
   submit, human checks to clear, sign-ins and sign-ups, and blocked jobs.
 - **Applications**: every job with status, filters and search; blocked ones show the reason, the page and a screenshot.
