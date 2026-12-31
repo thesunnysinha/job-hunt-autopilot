@@ -336,6 +336,8 @@ h1{font-size:23px;letter-spacing:-.02em}
 <div id="toast" role="status"></div>
 <script>
 const ICONS={outreach:'<path d="M3 11l18-8-8 18-2-8z"/>',referrals:'<circle cx="8" cy="8" r="3"/><circle cx="17" cy="15" r="3"/><path d="M10.5 9.5l4 4"/><path d="M3 21c0-3 2-5 5-5"/>',insights:'<path d="M4 20h16"/><path d="M7 16v-5M12 16V6M17 16v-8"/>',sync:'<path d="M20 7a8 8 0 0 0-14-2L4 7"/><path d="M4 3v4h4"/><path d="M4 17a8 8 0 0 0 14 2l2-2"/><path d="M20 21v-4h-4"/>',accounts:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/>',memory:'<path d="M5 4h11l3 3v13H5z"/><path d="M8 11h8M8 15h6"/>',schedule:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',inbox:'<path d="M4 4h16v16H4z"/><path d="M4 14h5l1 2h4l1-2h5"/>',queue:'<path d="M4 6h16M4 12h10M4 18h6"/><path d="M18 15v6M15 18h6"/>',overview:'<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',attention:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>',applications:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',documents:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',platforms:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',answers:'<path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/>'};
+const ACTED_MS=10000; // how long after your own press a vanished item counts as finished by you
+const ONE_PANE="(max-width:860px)"; // keep equal to the phone breakpoint in the styles
 const GROUPS=[["Today",[["attention","Your turn"],["overview","Overview"]]],["Jobs",[["applications","Applications"],["queue","Queue"],["documents","Documents"]]],["Messages",[["inbox","Inbox"],["referrals","Referrals"],["outreach","Outreach"]]],["Insights",[["insights","Insights"]]],["Setup",[["platforms","Platforms"],["sync","Platform sync"],["accounts","Accounts"],["profile","Profile"],["answers","Answers"],["settings","Settings"],["schedule","Schedule"],["memory","Memory"]]]];
 const PLACE_ICONS={Today:"attention",Jobs:"applications",Messages:"inbox",Insights:"insights",Setup:"settings"};
 const placeOf=id=>GROUPS.find(g=>g[1].some(x=>x[0]===id))||GROUPS[0];
@@ -501,11 +503,26 @@ const HANDOFF_LABEL={signup:"Sign up needed",login:"Sign in needed",otp:"Verific
 function handoffCard(x){const code=x.code?h("div",{class:"row",style:"margin-top:8px"},h("span",{class:"sub"},"Code from your email"),h("b",{style:"font-size:20px;letter-spacing:.12em"},x.code),h("button",{class:"btn ghost sm",onclick:()=>{try{navigator.clipboard.writeText(String(x.code));toast("Copied")}catch(e){toast("Select the code and copy it")}}},"Copy")):null;
 return h("div",{class:"card row"},h("div",{class:"sev bad"}),h("div",{class:"grow"},h("div",{class:"row"},h("b",{class:"grow"},(x.company||x.site||"Site")+(x.role?" - "+x.role:"")),h("span",{class:"chip failed"},HANDOFF_LABEL[x.kind]||HANDOFF_LABEL.other)),h("div",{class:"sub"},x.note||"Claude cannot do this step. You type passwords and codes yourself."),code,h("div",{class:"row",style:"margin-top:8px"},link(x.url,"Open the site"),h("button",{class:"btn sm",onclick:()=>save("handoffs",x.id,{status:"done",code:"",finishedAt:new Date().toISOString()},true)},"I did it"))))}
 /* list beside its open item; on phones one at a time */
-function pickRow(rows,st){let i=rows.findIndex(r=>r.key===st.key);if(i<0)i=Math.max(0,Math.min(st.at,rows.length-1));const r=rows[i];st.at=i;st.key=r?r.key:null;if(!r)st.open=false;return r}
+function pickRow(rows,st){let i=rows.findIndex(r=>r.key===st.key);
+  const acted=st.acted===st.key&&Date.now()-st.actedAt<ACTED_MS;
+  st.gone=i<0&&st.key!=null&&rows.length>0&&!acted;if(st.gone)return undefined;
+  if(i<0)i=Math.max(0,Math.min(st.at,rows.length-1));
+  const r=rows[i];st.at=i;st.key=r?r.key:null;if(!r)st.open=false;return r}
+function markActed(st,key){return e=>{const tag=e.target&&e.target.tagName;
+  if(e.type==="click"?tag==="BUTTON":tag==="SELECT"||tag==="INPUT"){st.acted=key;st.actedAt=Date.now()}}}
+function keepTyping(pane,st,key){const typed=st.typed||(st.typed={});
+  pane.querySelectorAll('textarea,input[type="text"],input[type="url"]').forEach((f,i)=>{
+    const k=key+"|"+(f.id||f.getAttribute("aria-label")||i),base=f.value,old=typed[k];
+    if(old&&old.base===base)f.value=old.value;else delete typed[k];
+    f.addEventListener("input",()=>{typed[k]={base,value:f.value}})})}
+function startOver(name){const st=S.sels[name];if(st){st.open=false;st.key=null;st.at=0;st.top=0}}
+function keepScroll(root){root.querySelectorAll(".list-pane").forEach(p=>{const st=S.sels[p.getAttribute("data-split")];if(st)p.scrollTop=st.top||0})}
 function split(name,rows){const st=S.sels[name]||(S.sels[name]={key:null,at:0,open:false});const cur=pickRow(rows,st);const list=[];let group="";
   rows.forEach(r=>{if(r.group&&r.group!==group){group=r.group;list.push(h("h2",{},group))}
-  list.push(h("button",{type:"button",class:"pick","data-area":typeof DESK_AREA!=="undefined"&&DESK_AREA[r.group]||null,id:"row:"+r.key,"aria-current":r===cur?"true":null,onclick:()=>{st.key=r.key;st.open=true;render();scrollTo(0,0)}},h("b",{},r.title),r.status?chip(r.status):r.tag?h("span",{class:"chip"},r.tag):null,r.sub?h("span",{class:"sub"},r.sub):null))});
-  return h("div",{class:"split"+(st.open?" open":"")},h("div",{class:"list-pane"},list),h("section",{class:"detail-pane","aria-label":"Selected item"},h("button",{type:"button",class:"btn ghost sm back",onclick:()=>{st.open=false;render()}},"Back to the list"),cur?cur.detail():null))}
+  list.push(h("button",{type:"button",class:"pick","data-area":typeof DESK_AREA!=="undefined"&&DESK_AREA[r.group]||null,id:"row:"+r.key,"aria-current":r===cur?"true":null,onclick:()=>{st.key=r.key;st.open=true;render();if(matchMedia(ONE_PANE).matches)scrollTo(0,0)}},h("b",{},r.title),r.status?chip(r.status):r.tag?h("span",{class:"chip"},r.tag):null,r.sub?h("span",{class:"sub"},r.sub):null))});
+  const pane=h("section",{class:"detail-pane","aria-label":"Selected item"},h("button",{type:"button",class:"btn ghost sm back",onclick:()=>{st.open=false;render()}},"Back to the list"),cur?cur.detail():st.gone?h("div",{class:"card empty"},"This item is no longer waiting. Choose another from the list."):null);
+  if(cur){const acted=markActed(st,cur.key);pane.addEventListener("click",acted);pane.addEventListener("change",acted);keepTyping(pane,st,cur.key)}
+  return h("div",{class:"split"+(st.open?" open":"")},h("div",{class:"list-pane","data-split":name,onscroll:e=>{st.top=e.target.scrollTop}},list),pane)}
   
 /* Your turn: one row for each thing the badge counts */
 const DESK_GROUPS=["Unblock applications","Send","Answer","Fix access","Check"];
@@ -537,15 +554,15 @@ function weekRow(){const days=new Set(lastDays(7));const n=(v,l)=>h("span",{},h(
   return h("div",{class:"week"},n(S.apps.filter(a=>a.status==="applied"&&days.has(day(a))).length,"applied in 7 days"),n(S.apps.filter(a=>a.status==="applied").length,"applied in all"),n(upcoming().length,"interviews coming"),n(S.queue.filter(q=>q.status==="pending").length,"links queued"),h("button",{class:"btn ghost sm",onclick:()=>goTo("overview")},"See overview"))}
 function attentionView(){const at=attention();return[at.n?split("desk",deskRows(at)):h("div",{class:"card empty"},"Nothing needs attention. New questions, drafts and blocked jobs show up here."),weekRow()]}
 function applicationsView(){const f=S.f;const opts=["all","applied","to_submit","blocked","failed","skipped","expired","resolved"];const cnt=s=>s==="all"?S.apps.length:S.apps.filter(a=>a.status===s).length;
-  const closed=()=>{if(S.sels.apps)S.sels.apps.open=false};
+  const closed=()=>{startOver("apps")};
   const seg=h("div",{class:"seg",role:"group","aria-label":"Filter by status"},opts.map(s=>h("button",{"aria-pressed":f.status===s,onclick:()=>{f.status=s;closed();render()}},(FILTER_LABEL[s]||s)+" "+cnt(s))));
-  const q=h("input",{id:"appq",type:"text",value:f.q,placeholder:"Search company or role","aria-label":"Search applications",oninput:e=>{f.q=e.target.value;renderRows()}});
+  const q=h("input",{id:"appq",type:"text",value:f.q,placeholder:"Search company or role","aria-label":"Search applications",oninput:e=>{f.q=e.target.value;closed();renderRows()}});
   const pl=h("select",{id:"appplat","aria-label":"Filter by platform",onchange:e=>{f.platform=e.target.value;closed();render()}},...["all",...new Set(S.apps.map(a=>a.platform).filter(Boolean))].map(v=>h("option",{value:v,selected:f.platform===v},v==="all"?"all platforms":v)));
   return[h("div",{class:"stack"},h("div",{class:"above stack"},addLinkBox(),h("div",{class:"row"},seg,h("span",{class:"grow"}),q,pl)),h("div",{id:"rows"},appList()))]}
 function filtered(){const f=S.f;return S.apps.filter(a=>(f.status==="all"||a.status===f.status)&&(f.platform==="all"||a.platform===f.platform)&&((a.company||"")+" "+(a.role||"")).toLowerCase().includes(f.q.toLowerCase())).sort((a,b)=>day(b).localeCompare(day(a)))}
 function appList(){const rows=filtered();if(!rows.length)return h("div",{class:"card empty"},"No applications match.");
   return split("apps",rows.map(a=>({key:a.id,title:a.company||"Unknown",status:a.status,sub:[a.role,a.platform,day(a),a.userAction?"you replied: "+(REPLY_LABEL[a.userAction]||a.userAction):""].filter(Boolean).join("  |  "),detail:()=>h("div",{class:"card"},appBody(a))})))}
-function renderRows(){const r=$("rows");if(r)r.replaceChildren(appList())}
+function renderRows(){const r=$("rows");if(r){r.replaceChildren(appList());keepScroll(r)}}
 const REPLY_LABEL={done:"You did it",retry:"Try again",skip:"Skip",info:"You sent info"};
 function replyChip(a){return a.userAction?h("span",{class:"chip "+(a.userAction==="skip"?"skipped":"proposed"),title:a.userNote||""},REPLY_LABEL[a.userAction]||a.userAction):null}
 S.shots={};
@@ -594,7 +611,7 @@ const MAIL_CAT={opportunity:"Opportunity",interview_invite:"Interview",assessmen
 const mailDate=m=>String(m.receivedAt||"").slice(0,16).replace("T"," ");
 function upcoming(){return S.inbox.filter(m=>m.schedule&&m.schedule.start&&new Date(m.schedule.start)>=new Date(Date.now()-36e5)).sort((a,b)=>new Date(a.schedule.start)-new Date(b.schedule.start))}
 function inboxView(){const f=S.mailFilter||(S.mailFilter="all");const cats=["all",...Object.keys(MAIL_CAT)];const cnt=c=>c==="all"?S.inbox.length:S.inbox.filter(m=>m.category===c).length;
-  const seg=h("div",{class:"seg",role:"group","aria-label":"Filter by type"},cats.filter(c=>c==="all"||cnt(c)).map(c=>h("button",{"aria-pressed":f===c,onclick:()=>{S.mailFilter=c;if(S.sels.inbox)S.sels.inbox.open=false;render()}},(c==="all"?"all":MAIL_CAT[c])+" "+cnt(c))));
+  const seg=h("div",{class:"seg",role:"group","aria-label":"Filter by type"},cats.filter(c=>c==="all"||cnt(c)).map(c=>h("button",{"aria-pressed":f===c,onclick:()=>{S.mailFilter=c;startOver("inbox");render()}},(c==="all"?"all":MAIL_CAT[c])+" "+cnt(c))));
   const up=upcoming();
   const upCard=h("div",{class:"card"},h("h2",{},"Upcoming interviews and calls"),h("p",{class:"help"},"Times Claude found in your emails. Check the original email before you rely on one."),up.length?h("div",{class:"list"},up.map(m=>h("div",{class:"item"},h("div",{class:"t"},h("b",{},(m.company||m.fromName||"")+(m.role?" - "+m.role:"")),h("span",{class:"sub"},new Date(m.schedule.start).toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+(m.schedule.tz?" ("+m.schedule.tz+")":"")+(m.schedule.mode?"  |  "+m.schedule.mode:""))),safeUrl(m.schedule.link)?link(m.schedule.link,"Join link"):null,prepOf(m)?h("button",{class:"btn ghost sm",onclick:()=>{S.selPrep=m.id;render()}},"Prep pack"):h("span",{class:"sub"},"Prep pack on the next run")))):h("div",{class:"empty"},"Nothing scheduled in the emails checked."));
   const rows=S.inbox.filter(m=>f==="all"||m.category===f).sort((a,b)=>mailRank(a)-mailRank(b)||String(b.receivedAt||"").localeCompare(String(a.receivedAt||"")));
@@ -785,12 +802,13 @@ const sub={sync:"Is each site up to date with your base profile? Anything only y
 m.classList.toggle("enter",!!S.anim);m.replaceChildren(...[S.demo?h("div",{class:"banner"},"Sample data. Nothing here is saved."):null,S.meta&&S.meta.redeployNeeded?h("div",{class:"banner"},"Runs are stopped: this panel can't store something the plugin needs. Ask Claude to upgrade the plugin, which redeploys the panel and keeps your data."):null,S.tab==="attention"||S.tab==="overview"?whatsNew():null,h("div",{class:"top"},h("div",{},h("h1",{},TITLES[S.tab]),h("div",{class:"sub"},sub))),...(VIEWS[S.tab]||attentionView)().flat()].filter(Boolean));
 labelCells(m);
 if(S.anim){countUp(m);S.anim=false}
-if(keepId&&(keepId==="appq"||keepId.startsWith("row:"))){const i=$(keepId);if(i){i.focus();try{i.setSelectionRange(keepVal.length,keepVal.length)}catch(e){}}}}
+keepScroll(m);
+if(keepId&&(keepId==="appq"||keepId.startsWith("row:"))){const i=$(keepId);if(i){i.focus({preventScroll:true});try{i.setSelectionRange(keepVal.length,keepVal.length)}catch(e){}}}}
 function labelCells(root){root.querySelectorAll("table").forEach(t=>{const names=[...t.querySelectorAll("thead th")].map(x=>x.textContent);
   t.querySelectorAll("tbody tr").forEach(r=>[...r.children].forEach((c,i)=>{c.setAttribute("data-label",names[i]||"");if(/^\d{4}-\d\d-\d\d/.test(c.textContent))c.setAttribute("data-nowrap","")}))})}
 function countUp(root){root.querySelectorAll(".kpi b").forEach(b=>{const t=b.textContent.trim();if(!/^\d+$/.test(t))return;const n=+t;if(n<2||matchMedia("(prefers-reduced-motion:reduce)").matches)return;const t0=performance.now();const step=now=>{const k=Math.min(1,(now-t0)/700);b.textContent=String(Math.round(n*(1-Math.pow(1-k,3))));if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)})}
 function toggleTheme(){const r=document.documentElement;const dark=r.dataset.theme?r.dataset.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;r.dataset.theme=dark?"light":"dark"}
-function goTo(id){Object.values(S.sels).forEach(x=>x.open=false);S.anim=true;S.tab=id;location.hash=id;render()}
+function goTo(id){Object.values(S.sels).forEach(x=>{x.open=false;if(x.gone)x.key=null});S.anim=true;S.tab=id;location.hash=id;render()}
 (function palette(){const el=document.getElementById("cmd"),q=document.getElementById("cmdq"),ul=document.getElementById("cmdl");let shown=[],idx=0;
 const all=()=>[...GROUPS.flatMap(([g,it])=>it.map(([id,l])=>({label:l,hint:g,run:()=>goTo(id)}))),{label:"Switch light or dark theme",hint:"Appearance",run:toggleTheme}];
 function draw(){const t=q.value.trim().toLowerCase();shown=all().filter(a=>!t||a.label.toLowerCase().includes(t)||a.hint.toLowerCase().includes(t));idx=Math.min(idx,Math.max(0,shown.length-1));
