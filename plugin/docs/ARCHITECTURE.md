@@ -153,6 +153,7 @@ flowchart TD
     DATA --> TRI
     PAGES --> TRI[fit-triager: fit gate,<br/>dates, dead links, duplicates, reposts]
     TRI --> CLAIM[claim the job<br/>no second lane can take it]
+    CLAIM -. contacts at the company .-> REF[return a referral record and asks<br/>written after all lanes, you approve each message]
     CLAIM --> STAGES[prepare, tailor, apply, verify, record]
     STAGES --> NEXT{more jobs and<br/>time budget left?}
     NEXT -->|yes| CLAIM

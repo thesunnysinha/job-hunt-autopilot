@@ -1,6 +1,6 @@
 ---
 name: referrals
-description: Asks saved contacts for a referral in waves of 10 before applying, follows up every 24 hours (at most 3) while asking the next 10, thanks everyone once someone refers, and applies directly after the follow-ups. Every message is a draft the user approves. Use from run-pipeline every run, from fit-triager for kept jobs, or for "ask for a referral".
+description: Asks saved contacts for a referral in waves of 10 before applying, follows up every 24 hours (at most 3) while asking the next 10, thanks everyone once someone refers, and applies directly after the follow-ups. Every message is a draft the user approves. Use from run-pipeline every run, from fit-triager or a platform-runner lane for kept jobs, or for "ask for a referral".
 ---
 
 # Referrals
@@ -24,11 +24,13 @@ A referral helps, but a job can close while you wait for one. So when the user h
 
 Job states: `wanted` (nothing sent yet) → `asking` → `given` → `done`; or `asking` → `done` (applied directly); or `closed` (the posting closed) or `skipped` (the user dropped it). `done` carries `outcome` `applied_via_referral`, `applied_direct` or `submitted_by_contact`. Every job move goes through the `referral` gate (`jobhunt_gates.py referral`); a deny is final for that run.
 
-## 1. Route each kept job (fit-triager, then the orchestrator)
+## 1. Route each kept job (fit-triager or a platform lane, then the orchestrator)
 
-For each kept job run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_referrals.py route` with `{now, settings, job: {id, company, role, url, listing_id, posted_at, origin}, contacts, referrals}`:
+In a parallel run each `platform-runner` lane routes the jobs its `fit` gate keeps and returns them under `referral`; the orchestrator does the writing below after the lanes finish. A lane never writes `referrals` or `referral_asks`.
 
-- `ask_referral`: write `record` to `referrals/{record.id}` and each of `asks` to `referral_asks/{id}`, and do not apply this run. The job leaves the apply list.
+For each kept job run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_referrals.py route` with `{now, settings, job: {company, role, url, listing_id, posted_at, origin}, contacts, referrals}`. The script names the record from the company and role; use `record.id` as returned. A live record for the same company and role covers every listing of it. After it finishes, a new listing id on the same site is a repost and gets a new record; one from another site within 30 days is a copy, so a `done` or `skipped` job stays `already_done` and a `closed` one is applied to directly, asking no one again:
+
+- `ask_referral`: write `record` to `referrals/{record.id}` only when no doc exists there, and each of `asks` to `referral_asks/{id}` only when that ask has no doc, even when the record already exists. Do not apply this run. The job leaves the apply list.
 - `apply_now`: apply as usual.
 - `already_waiting`: skip this run; the plan handles it. `already_done`: drop as already handled.
 
