@@ -13,7 +13,7 @@ Take the run lock first (step 1 of "Every run", as far as the lock), then do thi
 
 1. Load config and panel data exactly as `run-platforms` does (slug from `job-hunt-config.md`, enabled platforms, profile, answers, applications).
 2. If `trackerEnabled` is true, call `sheet-tracker` in read mode and add its keys to the applied list. If `trackerEnabled` is unset and the Drive connector exists, offer `setup-drive-tracker` once in the report.
-3. Build the plan: `echo '{"platforms":[...]}' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_workflow.py plan`. Platforms whose `loginStatus` is not `ok` get one recheck in the user's Chrome first when `useChromeWhenSignedOut` is not false and Claude in Chrome is connected ("Signed out in the run's browser" in `browser-fallback`): signed in there, the platform is planned with `browser: "chrome"`; otherwise it is skipped and reported. The plan adds a `Company site` lane on every run (see "Company-site hunt" below) unless profile `companySiteHunt` is false or `quickApplyOnly` is true; it also adds one, for queued links only, whenever the queue has links (see "Queue first").
+3. Build the plan: `echo '{"platforms":[...]}' | python3 ${CLAUDE_PLUGIN_ROOT}/scripts/jobhunt_workflow.py plan`. Platforms whose `loginStatus` is not `ok` get one recheck in the user's Chrome first when `useChromeWhenSignedOut` is not false and Claude in Chrome is connected ("Signed out in the run's browser" in `browser-fallback`): signed in there, the platform is planned with `browser: "chrome"`; otherwise it is skipped and reported. Either way close that tab after the recheck. The plan adds a `Company site` lane on every run (see "Company-site hunt" below) unless profile `companySiteHunt` is false or `quickApplyOnly` is true; it also adds one, for queued links only, whenever the queue has links (see "Queue first").
 4. `max_retries` for every ticket is the profile's `maxRetries` (default 3, range 1 to 10).
 
 ## Every run, in this order
@@ -134,8 +134,6 @@ Handoffs are structured data, not chat. Pass each agent only what it needs. Save
 - Inside one platform, browser stages run one job at a time. Different platforms run in parallel lanes, each in its own tab with its own `tabId`; a platform never has two lanes.
 - If subagents are unavailable, run the same stages yourself in order, still calling the workflow CLI between them. Do the `Company site` lane after the saved platforms, never skip it for lack of subagents.
 - If Python is unavailable, follow the table and loop by hand and say so in the report.
-
-Before the run check, close the browser tabs this run opened, except a tab that waits on the user ("Close the tabs you opened" in `browser-fallback`).
 
 ## Last step: check the run
 

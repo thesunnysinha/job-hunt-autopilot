@@ -73,7 +73,6 @@ These tools need Node.js on the computer. The plugin starts them with `npx`, whi
 
 Chrome keeps a session's tab group until its last tab is closed, so a run that leaves tabs behind adds one more group to the user's window every time.
 
-- Close each Chrome tab you created with `tabs_close_mcp` as soon as you are done with it.
-- Before you finish, list what is left with `tabs_context_mcp` (without `createIfEmpty`, which would open a new group) and close the ones this run opened.
-- Keep a tab only when it waits on the user, such as a human check or a form filled for them to submit, and say which tab and why.
-- Never close a tab you did not create.
+- Close each Chrome tab you created with `tabs_close_mcp` as soon as you are done with it, and before you finish, however you finish.
+- Close only your own. Parallel lanes work in the same tab group, so another tab there may be in use.
+- Keep a tab only when it waits on the user, such as a human check or a form filled for them to submit. Say which tab and why, and open a new tab for your next job.
