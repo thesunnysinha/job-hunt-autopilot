@@ -31,3 +31,7 @@ Claude prepares and assists. The user owns the password, the verification code a
 | `verified` | email verified |
 | `exists` | site said the email is already registered: hand off a sign-in |
 | `blocked` | site refused or errored: reason in `note`, not retried |
+
+## Browser tabs
+
+Close each tab you open as soon as you are done with it, and only your own. Keep one that waits on the user, and open a new tab for your next job ("Close the tabs you opened" in `browser-fallback`).

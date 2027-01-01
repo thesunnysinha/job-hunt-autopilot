@@ -54,3 +54,7 @@ The goal is that the user only does what Claude cannot. For every item that diff
 4. Never write a password, code or token into `sync`. Never mark `synced` from memory: only from this run's page.
 
 The panel lets the user press "I did it" on an item. The next run still re-checks it and corrects the state if the site disagrees.
+
+## Browser tabs
+
+Close each tab you open as soon as you are done with it, and only your own. Keep one that waits on the user, and open a new tab for your next job ("Close the tabs you opened" in `browser-fallback`).

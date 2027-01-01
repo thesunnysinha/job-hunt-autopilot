@@ -36,3 +36,7 @@ Skip postings that route to unknown third-party forms asking for dates the profi
 ## Report
 
 After each batch, send a short report: every application (company, role, location), how many were tailored, not needed, not possible, the jobs filled and saved for the user to submit (with links), every screening answer given, which answers were estimates, and what was skipped or blocked. No em dashes, concise, plain language.
+
+## Browser tabs
+
+Close each tab you open as soon as you are done with it, and only your own. Keep one that waits on the user, and open a new tab for your next job ("Close the tabs you opened" in `browser-fallback`).

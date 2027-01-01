@@ -18,3 +18,7 @@ Rules you do not bend:
 - Record the account on the panel (`accounts/{domain}`) without any secret, then return control.
 
 Return `{status: created|verify_pending|needs_user|exists|blocked, domain, handoff_id: string|null, note}`. Do not claim success: `created` only after the site shows the account page or a sign-in works for the user.
+
+## Browser tabs
+
+Close each tab you open as soon as you are done with it, and only your own. Keep one that waits on the user, and open a new tab for your next job ("Close the tabs you opened" in `browser-fallback`).

@@ -95,3 +95,7 @@ Foundit, Hirist and Instahyre: open the job, use the site's own Apply or Express
 ## Report
 
 Per batch: every application (company, role, platform), how many were tailored, not needed, not possible, every answer given, estimates flagged, rejected (406) jobs, and every blocked company-site form with the reason.
+
+## Browser tabs
+
+Close each tab you open as soon as you are done with it, and only your own. Keep one that waits on the user, and open a new tab for your next job ("Close the tabs you opened" in `browser-fallback`).

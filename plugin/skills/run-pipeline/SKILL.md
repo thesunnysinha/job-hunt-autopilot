@@ -142,3 +142,7 @@ After the reporter, always start the `run-checker` agent (the `check-run` skill)
 Then release the run lock: read `lock/run` and, when its `runId` is this run's, merge `releasedAt` (now) into it with the version you read as `ifVersion` (it is not deleted, so the next run's create is refused and it reads the lock, which `lock` then calls free). Release it the same way whenever the run stops after taking it, even early (but not when the lock stopped it, because then the lock is another run's), so the next run need not wait for the lock to go stale (75 minutes with no beat).
 
 End with the reporter's report, led by the run-checker result, then real recruiter replies first (interviews with times, then other replies that need the user; automatic confirmations, rejections and job alerts only as one count line), then recruiter questionnaires answered and waiting, then screening questions waiting for the user's answer, then sent per platform (with `Company site` as its own line: searched, found, applied, blocked, left for review), one line of resumes tailored, not needed, not possible, tailored packs saved (Drive folder links), tracker mode and any rows not logged, retries used, jobs dropped and why, answers flagged as estimates, gaps the job asked for that the resume lacks.
+
+## Browser tabs
+
+Close each tab you open as soon as you are done with it, and only your own. Keep one that waits on the user, and open a new tab for your next job ("Close the tabs you opened" in `browser-fallback`).

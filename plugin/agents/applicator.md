@@ -24,3 +24,7 @@ When blocked, follow `report-blocker`: record the reason, the exact page link an
 Say which resume went: return `tailor: {decision: "tailored"|"not_needed"|"not_possible", why}` as "Tailoring record" in `apply-job-boards` says (`not_possible` when the form sends a stored resume). If the job was meant to be tailored and no tailored file was supplied, run the `tailor-resume` skill before the upload, unless Drive is not set up ("Tailoring record"). A tailored file goes through the upload gate with `file_version` = its `basedOn` and `tailor_allowed` from the tailor gate.
 
 Return `{submitted: bool, safety_allowed: bool, blocked_reason: string|null, blocked_url: string|null, link, posting_flag: string|null, path: [...], recipe_key: string|null, recipe_fallback: object|null, tailor: {decision, why}}`. Do not claim success; the verifier confirms.
+
+## Browser tabs
+
+Close each tab you open as soon as you are done with it, and only your own. Keep one that waits on the user, and open a new tab for your next job ("Close the tabs you opened" in `browser-fallback`).

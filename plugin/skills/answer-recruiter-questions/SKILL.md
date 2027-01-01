@@ -31,3 +31,7 @@ Run it inside the platform lane, after the queue and before discovery, for every
 - Answers come only from the profile and saved answers; estimates are flagged in the report.
 - One failing item never stops the lane.
 - No CAPTCHA, password or code is ever typed or solved.
+
+## Browser tabs
+
+Close each tab you open as soon as you are done with it, and only your own. Keep one that waits on the user, and open a new tab for your next job ("Close the tabs you opened" in `browser-fallback`).
