@@ -69,3 +69,7 @@ After each job, write one `applications/{id}` document: company, role, platform,
 ## Report
 
 End with a short report: applications sent per platform (company sites as their own line), one line of resumes tailored, not needed, not possible, platforms needing login or failed, blocked jobs with exactly what the user must do, and answers flagged as estimates. Point the user to the control panel's "Your turn" tab. No em dashes.
+
+## Browser tabs
+
+Close each tab you open as soon as you are done with it, and only your own. Keep one that waits on the user, and open a new tab for your next job ("Close the tabs you opened" in `browser-fallback`).

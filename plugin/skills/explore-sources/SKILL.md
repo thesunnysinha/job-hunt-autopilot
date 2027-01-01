@@ -12,3 +12,7 @@ description: Looks for jobs and hiring platforms beyond the saved ones (Google J
 4. Send `jobs` to the `fit-triager` and then the normal stages; jobs on an unknown external site go through `validate-link` and `create-account` rules as usual (account creation still needs the user's approval).
 5. Write each proposed platform as `platforms/{id}` with `discovered: true`, `enabled: false`, `notes` (why) and `loginStatus: unknown`. Never enable it and never sign in: the user turns it on in the panel, and a login is a hand-off.
 6. Add one line to the `runs` doc: sources searched, jobs found, platforms proposed, minutes used.
+
+## Browser tabs
+
+Close each tab you open as soon as you are done with it, and only your own. Keep one that waits on the user, and open a new tab for your next job ("Close the tabs you opened" in `browser-fallback`).

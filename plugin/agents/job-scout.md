@@ -16,3 +16,7 @@ Before reading the description, take the page's HTML (`document.documentElement.
 Set `apply_mode` from the apply button: `easy` (LinkedIn Easy Apply), `quick` (Foundit Quick Apply and similar), `one_click` (Hirist and Instahyre one-click apply), `external` (Apply or Apply on company site that leaves the platform), `manual` (needs the user); null only when the page does not show it. Do not click Apply to find out.
 
 Return a JSON list only: `[{company, role, location, exp_min, exp_max, salary_max_lpa, remote, mnc, ats, description, link, apply_mode, posting_check}]`. Leave a field null when the page does not say; never guess.
+
+## Browser tabs
+
+Close each tab you open as soon as you are done with it, and only your own. Keep one that waits on the user, and open a new tab for your next job ("Close the tabs you opened" in `browser-fallback`).

@@ -68,3 +68,11 @@ If the only way forward is one of those, mark the job `blocked` with the reason 
 ## Setup note for the user
 
 These tools need Node.js on the computer. The plugin starts them with `npx`, which downloads them on first use. If they are missing or fail to start, continue with the main browser and tell the user once.
+
+## Close the tabs you opened
+
+Chrome keeps a session's tab group until its last tab is closed, so a run that leaves tabs behind adds one more group to the user's window every time.
+
+- Close each Chrome tab you created with `tabs_close_mcp` as soon as you are done with it, and before you finish, however you finish.
+- Close only your own. Parallel lanes work in the same tab group, so another tab there may be in use.
+- Keep a tab only when it waits on the user, such as a human check or a form filled for them to submit. Say which tab and why, and open a new tab for your next job.

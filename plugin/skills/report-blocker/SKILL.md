@@ -38,3 +38,7 @@ After acting set `replyHandled: true`, `handledAt` and `handledNote` (one senten
 ## Report
 
 List blocked jobs with the reason, page link and whether a screenshot is on the panel, and every reply you acted on.
+
+## Browser tabs
+
+Close each tab you open as soon as you are done with it, and only your own. Keep one that waits on the user, and open a new tab for your next job ("Close the tabs you opened" in `browser-fallback`).
