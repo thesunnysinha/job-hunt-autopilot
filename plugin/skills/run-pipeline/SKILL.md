@@ -135,6 +135,8 @@ Handoffs are structured data, not chat. Pass each agent only what it needs. Save
 - If subagents are unavailable, run the same stages yourself in order, still calling the workflow CLI between them. Do the `Company site` lane after the saved platforms, never skip it for lack of subagents.
 - If Python is unavailable, follow the table and loop by hand and say so in the report.
 
+Before the run check, close the browser tabs this run opened, except a tab that waits on the user ("Close the tabs you opened" in `browser-fallback`).
+
 ## Last step: check the run
 
 After the reporter, always start the `run-checker` agent (the `check-run` skill) with the panel slug, the run id and `final: true`, even when the run stopped early or only some lanes ran. When you stop a run on purpose after its `runs` doc exists, first set that doc to `status: "skipped"` with `finishedAt` and a `note` giving the reason, so the check reads a deliberate stop and not an unfinished run. When the run stopped before its `runs` doc was written (as when the lock stopped it or the panel needs redeploying), there is nothing to check: say so in the report instead of starting the checker, which would check an earlier run. It checks the run independently and writes `check` on the `runs` doc; a `fail` turns a `done` run into `needs_attention`, and a run whose own last check says it did not finish is closed as `aborted`. Put its status and every fail and warn, user actions first, at the top of the final report. Never skip it, and never report the run as clean before it returns.

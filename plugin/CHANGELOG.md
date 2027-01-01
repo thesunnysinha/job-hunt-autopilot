@@ -4,6 +4,9 @@ Keep a Changelog format. Newest first. Add entries under Unreleased as you work;
 
 ## [Unreleased]
 
+### Fixed
+- Runs close the Chrome tabs they opened when they are done, so a new tab group no longer stays behind after every run. A tab that waits on you is kept.
+
 ## [0.45.0] - 2026-12-31
 
 ### Changed
